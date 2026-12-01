@@ -4,7 +4,11 @@
   "type": "commonjs",
   "scripts": {
     "compile": "npx hardhat compile",
+    "test": "npx hardhat test",
+    "test:gas": "REPORT_GAS=true npx hardhat test",
     "deploy:local": "npx hardhat run scripts/deploy.cjs --network localhost",
+    "deploy:sepolia": "npx hardhat run scripts/deploy.cjs --network sepolia",
+    "verify:sepolia": "npx hardhat verify --network sepolia",
     "node:local": "npx hardhat node"
   },
   "devDependencies": {
