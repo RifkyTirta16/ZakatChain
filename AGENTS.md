@@ -75,7 +75,7 @@ Frontend (React 19 + Vite 8 + Tailwind 3 + React Router 7 + TanStack Query + vie
 - frontend/src/assets/       zakatchain-logo.png (mark logo geometris ETH)
 - frontend/tailwind.config.js  token desain (lihat docs/design/DESIGN_SYSTEM.md & DESIGN.md)
 
-Blockchain: kanonik di `blockchain/` (ZakatVerify.sol, Hardhat 2.29, Solidity 0.8.24). Workspace lama (`contracts/` dan `backend/contracts/`) telah dikonsolidasikan dan dihapus.
+Blockchain: kanonik di `blockchain/` (`contracts/ZakatVerify.sol`, `test/ZakatVerify.test.cjs` 28 unit tests, `scripts/deploy.cjs`, serta `hardhat.config.cjs` dengan verifikasi Etherscan V2 Sepolia + Sourcify). Workspace lama (`contracts/` dan `backend/contracts/`) telah dikonsolidasikan dan dihapus.
 
 ## 4. Hak akses (diturunkan dari routes, verifikasi ulang bila route berubah)
 Role: USER, ADMIN, AMIL, AUDITOR. Login memakai USERNAME. Register selalu membuat USER.
@@ -123,7 +123,7 @@ payments, payment_events, anomalies, audit_logs, reconciliation_logs, poverty_st
 
 ## 7. Masalah yang sudah diketahui (jangan diperbaiki diam-diam, laporkan dulu)
 - Workspace kontrak sudah terkonsolidasi ke `blockchain/` (workspace lama `contracts/` & `backend/contracts/` sudah dihapus per `DEC-007`).
-- File test & orphan telah dibersihkan atas permintaan pengguna (verifikasi melalui `tsc`, `oxlint`, `vite build`, `hardhat compile`, dan uji manual/live server).
+- Unit test smart contract kini tersedia di `blockchain/test/ZakatVerify.test.cjs` (`28` kasus uji lulus dan dijalankan otomatis di GitHub Actions CI); tes integrasi backend/frontend tetap mengandalkan `tsc`, `oxlint`, `vite build`, dan uji live/script eksternal sesuai kebijakan pembersihan repo.
 - paymentRoutes masih menjaga alias endpoint pembuat sesi (`generate`/`session`/`create`) dan legacy `/api/payment/generate` untuk kompatibilitas.
 - Data kemiskinan `poverty_stats` kini mencakup 38 Provinsi BPS dan 114 Kota/Kabupaten kalibrasi referensi (dapat ditimpa dengan impor JSON BPS resmi tingkat kota lewat `POST /api/mapping/import`).
 Sumber lengkap: agent-memory/KNOWN_ISSUES.md. Temuan baru dicatat di sana.

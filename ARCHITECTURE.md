@@ -1,6 +1,6 @@
 # ZakatChain — Architecture Reference
 
-**Updated:** 2026-11-28 · Synchronized with [agent-memory/ARCHITECTURE.md](agent-memory/ARCHITECTURE.md).
+**Updated:** 2026-12-02 · Synchronized with [agent-memory/ARCHITECTURE.md](agent-memory/ARCHITECTURE.md).
 
 ## Monorepo Layout
 
@@ -26,8 +26,18 @@ ZakatChain/
 
 ## On-Chain (`blockchain/`)
 
-- **Contract:** `ZakatVerify.sol` — owner-only `registerReport(bytes32, uint256)` and `revokeReport(bytes32, string)` with sticky revocation, zero-hash protection, original timestamp preservation, and `owner()` / `verifyReport(bytes32)` views.
+- **Contract:** `ZakatVerify.sol` — owner-only `registerReport(bytes32, uint256)`, `revokeReport(bytes32, string)`, and `transferOwnership(address)` with sticky revocation, zero-hash protection, original timestamp preservation, and `owner()` / `verifyReport(bytes32)` views.
+- **Automated Tests & Gas Profiling:** `blockchain/test/ZakatVerify.test.cjs` runs `28` Hardhat + Chai unit tests covering deployment, registration, validation/check-order edge cases, sticky revocation invariants, ownership transfer, and ABI compatibility (`npm test` / `npm run test:gas`).
+- **Deployment & Verification:** `scripts/deploy.cjs` supports local Hardhat (`31337`) and Sepolia Testnet (`11155111`, waiting 5 confirmations before Etherscan V2 verification); `hardhat.config.cjs` configures Etherscan V2 single API key verification and Sourcify (`@nomicfoundation/hardhat-verify`).
 - **Local Startup Recovery:** `hardhat.config.cjs` hooks `TASK_NODE_SERVER_READY` to deploy `ZakatVerify` and invoke `backend/blockchain/sync_local_chain.ts` (verifying `contract.owner() === signerAddress` before replaying `CONFIRMED`/`REVOKED` hashes onto restarted local Hardhat nodes).
+
+## Threat Model & Security Assumptions
+
+- **Trust Boundary of On-Chain Registry:** `ZakatVerify` proves **hash existence & revocation status only** — never real-world delivery truth. Operational assurance relies on `/uploads` magic-byte/SHA-256 verification, Auditor review (`APPROVED`/`REJECTED`), anomaly scans, and 3-way reconciliation.
+- **Single-Owner EOA vs Multisig Safe:** Currently a single `owner` key (`BLOCKCHAIN_PRIVATE_KEY`) in the backend signs `registerReport`, permanent `revokeReport`, and 1-step `transferOwnership`. If the server key is compromised, reports can be maliciously revoked or ownership hijacked; if lost, the registry is permanently bricked. Production deployments should immediately call `transferOwnership` to a **Safe (Gnosis Safe) Multisig (2-of-3 / 3-of-5)** and, in the next contract upgrade, introduce `Ownable2Step`, a separate revocable `REGISTRAR` role for daily anchoring, and tight struct packing (`uint64 timestamp`).
+- **Hash Derivation & Independent Verification:** `generateRecordAuditHash` computes a 64-hex SHA-256 `audit_hash` (`utf8`), which the backend hashes a second time via `ethers.id(audit_hash)` (`keccak256(utf8(audit_hash))`) into `bytes32` on-chain. External auditors calling `verifyReport(bytes32)` on Etherscan must supply `formattedHash` (`ethers.id(audit_hash)`), not raw SHA-256 bytes.
+- **Zero Public PII Boundary:** Beneficiary identities (`recipient_name`, `mustahik` contacts, `/uploads/*` proof artifacts) are excluded from smart contracts and public routes (`/api/public/*`, `/api/explorer/verify/*`).
+- **RPC & Frontend Assumptions:** Public `VITE_RPC_URL` in Vite is bundled into browser JS and must never embed private API keys; Sepolia/Mainnet production operations must account for ~12s block times (>15s sync confirmation timeout) and enforce RPC call timeouts on public endpoints (tracked in `agent-memory/KNOWN_ISSUES.md`).
 
 ## Frontend (`frontend/src/`)
 
@@ -39,6 +49,6 @@ ZakatChain/
 
 ## Verification Gates
 
-- `cd blockchain && npx hardhat compile`
+- `cd blockchain && npx hardhat compile && npm test` (`28` unit tests passing)
 - `cd backend && npx tsc --noEmit`
 - `cd frontend && npx tsc -b && npm run lint && npm run build` (`"strict": true`, `oxlint` `0 warnings / 0 errors`, Vite chunked build)
