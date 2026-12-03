@@ -8,7 +8,7 @@ Platform **Web2 + Web3** untuk transparansi distribusi zakat: pencatatan bukti d
 
 ## Struktur Workspace
 
-- `blockchain/` — Smart contract `ZakatVerify.sol` (`Hardhat 2.29`, `Solidity 0.8.24`), unit test suite (`28` kasus uji), script deploy lokal/Sepolia, dan verifikasi Etherscan V2 / Sourcify.
+- `blockchain/` — Smart contract `ZakatVerify.sol` (`Hardhat 2.29`, `Solidity 0.8.24`, `Ownable2Step`, peran `registrar` terpisah, 1-slot packed struct), unit test suite (`27` kasus uji), script deploy lokal/Sepolia, dan verifikasi Etherscan V2 / Sourcify.
 - `backend/` — API server (`Express 5`, `TypeScript` via `tsx`, `SQLite` WAL mode, `ethers v6`, `Zod`, `multer`, cookie session `HttpOnly`).
 - `frontend/` — Antarmuka web (`React 19`, `Vite 8`, `Tailwind CSS 3`, `React Router 7`, `TanStack Query`, `viem`, `Leaflet`, `Recharts`).
 - `docs/` — Dokumentasi desain, audit keamanan, dan catatan sistem.
@@ -115,7 +115,7 @@ Buka **`http://localhost:5173`** di browser.
 ```bash
 cd blockchain
 
-# Jalankan 28 unit test Hardhat (deploy, register, guard nol/duplikat, sticky revoke, ownership, ABI)
+# Jalankan 27 unit test Hardhat (deploy, register, delegated registrar, sticky revoke, Ownable2Step, ABI)
 npm test
 
 # Jalankan unit test disertai laporan estimasi gas per method
@@ -181,23 +181,22 @@ cd frontend && npx tsc -b && npm run lint && npm run build
 - **Apa yang dibuktikan:** hash laporan tertentu (`bytes32`) benar tercatat pada waktu blok `timestamp` dan belum dicabut oleh pemilik kontrak.
 - **Apa yang TIDAK dibuktikan:** blockchain tidak dapat memverifikasi bahwa beras/uang benar diterima mustahik secara fisik di lapangan. Kebenaran operasional tetap bergantung pada bukti dokumen `/uploads` (tervalidasi SHA-256 `file_hash`), peninjauan Auditor, deteksi anomali, dan rekonsiliasi tiga arah.
 
-### 2. Trust Model Smart Contract (Single-Owner EOA vs Multisig Safe)
-- **Kondisi Saat Ini:** `ZakatVerify` memakai model kepemilikan tunggal (`address public owner`) yang mengendalikan `registerReport`, `revokeReport`, dan `transferOwnership` (1-step transfer). Pada arsitektur Web2+Web3 saat ini, kunci `BLOCKCHAIN_PRIVATE_KEY` disimpan di server backend agar proses pencatatan dapat berjalan *walletless* bagi staf/pengguna.
-- **Risiko Utama:** Jika server backend atau `BLOCKCHAIN_PRIVATE_KEY` dikompromikan, penyerang berpotensi memanggil `revokeReport` secara permanen (sticky revocation DoS) atau `transferOwnership` ke alamat lain; sebaliknya, jika kunci hilang atau tujuan `transferOwnership` salah ketik, kontrol kontrak terkunci permanen.
-- **Mitigasi Produksi yang Direkomendasikan:**
-  1. Migrasikan kepemilikan kontrak pasca-deploy menggunakan `transferOwnership(<SAFE_MULTISIG_ADDRESS>)` ke **Safe (Gnosis Safe) Multisig (2-of-3 atau 3-of-5)** milik dewan pengurus + auditor independen.
-  2. Pada iterasi kontrak berikutnya, pisahkan peran **`REGISTRAR`** (server signer berkuasa terbatas hanya untuk `registerReport`) dari **`OWNER`** (Multisig Safe untuk `revokeReport` & manajemen kunci) serta gunakan **`Ownable2Step`** untuk mencegah salah alamat saat transfer kepemilikan.
+### 2. Trust Model Smart Contract (`Ownable2Step` + Delegated `Registrar` + Multisig Safe)
+- **Tata Kelola Berlapis (`ZakatVerify.sol`):** Kontrak memisahkan wewenang harian pencatatan hash (`registrar` yang diatur lewat `setRegistrar(address)`) dari wewenang pemerintahan & pencabutan (`owner` yang mendukung **2-step ownership transfer** via `transferOwnership` -> `acceptOwnership` / `cancelOwnershipTransfer`).
+- **Arsitektur Hot-Signer Minimal:** Kunci `BLOCKCHAIN_PRIVATE_KEY` di server backend cukup ditetapkan sebagai `registrar` agar pencatatan `registerReport` berjalan *walletless* tanpa memegang kendali `revokeReport`, `setRegistrar`, ataupun `transferOwnership`.
+- **Rekomendasi Produksi Penuh:** Pindahkan `owner()` pasca-deploy menuju **Safe (Gnosis Safe) Multisig (2-of-3 / 3-of-5)** milik pengurus + auditor independen; bila hot-signer `registrar` terindikasi bocor, Multisig dapat langsung mencabut aksesnya lewat `setRegistrar(address(0))` tanpa perlu *redeploy* kontrak.
 
 ### 3. Derivasi Hash & Verifikasi Independen di Explorer
-- Backend menghitung sidik jari kanonik SHA-256 (`audit_hash`, 64 karakter hex) atas data penyaluran + `record_id`, lalu mengubah string hex tersebut menjadi kunci `bytes32` via `ethers.id(audit_hash)` (`keccak256(toUtf8Bytes(audit_hash))`) sebelum memanggil `registerReport(bytes32, uint256)`.
-- Untuk memverifikasi laporan langsung di **Read Contract** Etherscan tanpa mempercayai backend, auditor harus mengirimkan nilai `formattedHash` (`ethers.id(audit_hash)`) ke fungsi view `verifyReport(bytes32)`, bukan menempelkan teks SHA-256 mentah.
+- Backend menghitung sidik jari kanonik SHA-256 (`audit_hash`, 64 karakter hex) atas data penyaluran + `record_id` + 128-bit CSPRNG `audit_salt`, lalu mengubah string hex tersebut menjadi kunci `bytes32` via `ethers.id(audit_hash)` (`keccak256(toUtf8Bytes(audit_hash))`) sebelum memanggil `registerReport(bytes32, uint256)`.
+- Untuk memverifikasi laporan langsung di **Read Contract** Etherscan tanpa mempercayai backend, gunakan nilai **`On-Chain Key (bytes32)`** yang ditampilkan pada rincian kriptografi di portal `/verify` (bukan teks SHA-256 mentah) ketika memanggil `verifyReport(bytes32)`.
 
 ### 4. Batas Privasi & Zero On-Chain PII
-- Identitas penerima (`recipient_name`, data `mustahik`), informasi donatur pribadi, dan berkas bukti (`/uploads/*`) **tidak pernah ditulis ke smart contract** maupun dikembalikan oleh endpoint publik (`/api/public/*`, `/api/explorer/verify/*`).
+- Identitas penerima (`recipient_name`, data `mustahik`), informasi donatur pribadi, `audit_salt`, dan berkas bukti (`/uploads/*`) **tidak pernah ditulis ke smart contract** maupun dikembalikan oleh endpoint publik (`/api/public/*`, `/api/explorer/verify/*`).
 
-### 5. Asumsi Operasional & Catatan Risiko Terbuka (Audit 2026-12-02)
-- **Integrasi RPC & Gateway:** API backend mengandalkan ketersediaan node JSON-RPC dan webhook HMAC-SHA256 gateway pembayaran (DOKU). Timeout konfirmasi transaksi lokal (`15s`) cukup untuk Hardhat, namun perlu dinaikkan atau diproses asinkron saat beroperasi penuh di jaringan testnet/mainnet publik (~12 detik/blok).
-- **Daftar Temuan Audit Terbuka:** Detail celah teridentifikasi di luar cakupan kontrak saat ini (mis. status verifikasi publik saat `proof_status = 'REJECTED'` namun belum di-revoke on-chain, batas RPC timeout pada endpoint explorer/anomali publik, dan sandboxing preview PDF `blob:` di frontend) dicatat secara transparan pada [`agent-memory/KNOWN_ISSUES.md`](agent-memory/KNOWN_ISSUES.md) untuk ditangani pada PR hardening berikutnya.
+### 5. Kontrol Keamanan Lintas Stack (Audit & Hardening 2026-12-03)
+- **Integrasi RPC & Sepolia:** Endpoint verifikasi publik dan pemindai anomali menerapkan `withTimeout()` RPC agar node offline tidak menggantung permintaan HTTP; konfirmasi `registerReport` mendukung tunggu transaksi hingga `45s` (`CHAIN_TX_WAIT_TIMEOUT_MS`) disertai pemeriksaan receipt/mempool agar retry tidak menumpuk transaksi duplikat.
+- **Integritas Bukti & Pembayaran:** Verifikasi publik menolak memberi label *"Tercatat & Utuh"* jika bukti internal berstatus `REJECTED` atau masih `PENDING`; webhook gateway & notifikasi DOKU wajib menyertakan `amount` dan lolos validasi window timestamp replay sebelum penyelesaian saldo.
+- **Keamanan Frontend:** Pratinjau PDF di staff workspace dibatasi khusus jalur `/uploads/*` dan dirender dalam `<iframe sandbox="">`, serta tampilan URL RPC browser menyamarkan token/API key. Histori audit dan resolusinya didokumentasikan pada [`agent-memory/KNOWN_ISSUES.md`](agent-memory/KNOWN_ISSUES.md).
 
 ---
 

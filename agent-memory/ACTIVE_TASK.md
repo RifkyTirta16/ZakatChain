@@ -1,18 +1,17 @@
 # Active Task / Recovery Checkpoint
 
-**Updated:** 2026-12-02 · **Branch:** `feat/web3-portfolio-audit-tests` · **Status:** **Audit Kritis Portofolio Web3, Unit Test Suite Hardhat (`28/28` pass), Konfigurasi Etherscan V2 Sepolia + Sourcify, dan Dokumentasi Threat Model selesai** (siap di-review & dibuka Pull Request ke `main`). Server pengembangan lokal tidak dijalankan ulang dalam sesi audit ini.
+**Updated:** 2026-12-03 · **Branch:** `feat/web3-portfolio-audit-tests` · **Status:** **Seluruh perbaikan keamanan, tata kelola, efisiensi gas, integrasi backend & frontend lintas stack selesai** (smart contract `27/27` pass, backend `tsc` & smoke test `/tmp` pass, SQLite `ok` / `0` FK, frontend strict `tsc -b` + `oxlint 0/0` + `vite build` pass). Siap di-review & dibuka Pull Request ke `main`.
 
 ## Completed
-- **Audit Kritis Menyeluruh (Tanpa Ubah ABI/Logika Kode Aplikasi):**
-  - Mengaudit `blockchain/contracts/ZakatVerify.sol` & `hardhat.config.cjs`, seluruh endpoint/controller/utils di `backend/blockchain/`, serta `frontend/src/` termasuk cek `.env` & riwayat Git (`0` secret terlacak).
-  - Mengidentifikasi dan mendokumentasikan temuan **High**, **Medium**, dan **Low/Nice-to-have** ke [`agent-memory/KNOWN_ISSUES.md`](KNOWN_ISSUES.md) untuk PR hardening terpisah setelah persetujuan.
-- **Hardhat Test Suite, Gas Profiling & Konfigurasi Verifikasi Sepolia (`blockchain/`):**
-  - Membuat `/home/jarvis/ZakatChain/blockchain/test/ZakatVerify.test.cjs` berisi **28 unit test** (deploy, register valid, guard zero/duplicate, invariant sticky revocation, ownership transfer, edge cases, dan kompatibilitas ABI `ZakatVerify`), lulus **28/28** beserta profil gas (`npm run test:gas`).
-  - Memperbarui `/home/jarvis/ZakatChain/blockchain/hardhat.config.cjs`, `.env.example`, `scripts/deploy.cjs`, `package.json`, dan `.github/workflows/ci.yml` untuk mendukung Etherscan V2 (`ETHERSCAN_API_KEY`), Sourcify, tunggu 5 konfirmasi blok non-lokal saat deploy, dan CI otomatis `npm test`.
-- **Dokumentasi Portofolio Global (`README.md`, `ARCHITECTURE.md`, `agent-memory/ARCHITECTURE.md`):**
-  - Menambahkan bagian **Threat Model & Security Assumptions** (Single-Owner EOA vs rekomendasi **Safe Multisig** + `Ownable2Step` + `REGISTRAR`, derivasi hash `SHA-256 -> ethers.id -> bytes32`, Zero-PII boundary), panduan test & Sepolia deploy/verify, serta slot registri kontrak Sepolia terverifikasi.
+- **Smart Contract & Blockchain Workspace (`blockchain/`):**
+  - Mengupgrade `ZakatVerify.sol` (locked pragma `0.8.24`, 1-slot packed `Report` dengan `uint64 timestamp`, `Ownable2Step`, peran `registrar` terdelegasi via `setRegistrar`, auth-first check, non-zero `reportId`, non-empty revoke reason, `calldata` string) + mengaktifkan optimizer (`runs: 200`) sehingga gas turun `-27,2%` saat deploy (`947,314 -> 689,460`) dan `-31,6%` per `registerReport` (`71,479 -> 48,892`).
+  - Memperbarui `blockchain/test/ZakatVerify.test.cjs` (**27/27 passing** + `npm run test:gas`), menamai paket ke `zakatchain-blockchain`, dan menyelaraskan `blockchain/README.md` + `AGENTS.md`.
+- **Backend Hardening & Migration (`backend/`):**
+  - Mencadangkan `database.sqlite.bak-2026-12-03`, menambah kolom aditif `transactions.audit_salt` (128-bit CSPRNG), menyelaraskan `CONTRACT_ABI` + `registrar()` telemetry (`web3.ts`), memperketat verifikasi `PROOF_REJECTED`/unapproved (`explorerController.ts`), memasang `withTimeout()` RPC + batas kueri anomali (`explorerController.ts`, `anomalyController.ts`), menaikkan timeout tx ke `45s` + cek mempool/receipt (`transactionController.ts`), mewajibkan nominal & replay window webhook (`paymentController.ts`), membatasi ukuran map (`rateLimit.ts`, `dokuPollCooldown`), mencabut token admin lama saat `seed_admin.ts --update`, mengecualikan `REVOKED` di `getPublicDistributions`, membersihkan `seed.ts`, dan memangkas 17 devDependencies Hardhat/Mocha lama (`572` paket berlebih terhapus).
+- **Frontend Security & Web3 Verifiability (`frontend/`):**
+  - Validasi jalur `/uploads/*` + `<iframe sandbox="">` di `ProofsPage.tsx` dan `TransactionDetailDrawer.tsx`, menambahkan `maskRpcUrl` + `.env.example` warning + tampilan `registrar()` di `NetworkMonitorPage.tsx`, menampilkan `bytes32 formattedHash` + `#readContract` link di `PublicVerify.tsx`, menyinkronkan `badgeStatus.ts` + prop `user` di `OnChainExplorer.tsx`.
+- **Dokumentasi & Memori:** Memperbarui `README.md`, `ARCHITECTURE.md`, `agent-memory/*`, dan `AGENTS.md`.
 
 ## Remaining / Next Action
-- **Review & Merge PR:** Tinjau branch `feat/web3-portfolio-audit-tests` dan merge ke `main` bila sesuai.
-- **Deployment Sepolia Nyata (Bila Diinginkan):** Siapkan `blockchain/.env` (testnet key + `ETHERSCAN_API_KEY`), jalankan `npm run deploy:sepolia` dan `npm run verify:sepolia -- <ADDRESS>`, lalu isi alamat terverifikasi pada tabel registri di `README.md`.
-- **PR Hardening Lanjutan (Menunggu Persetujuan):** Tutup temuan **High** dari audit (`explorerController` saat `proof_status = 'REJECTED'`, RPC `withTimeout` publik/anomali, timeout Sepolia >15s, validasi nominal wajib webhook DOKU/umum, `<iframe sandbox>` PDF di `ProofsPage.tsx`, serta pertimbangan upgrade kontrak `ZakatVerify v2` dengan struct packing + `Ownable2Step` + `REGISTRAR` + `Safe Multisig`).
+- **Review, Push & Merge PR:** Tinjau commit di `feat/web3-portfolio-audit-tests` lalu push/merge ke `main`.
+- **Deployment Ulang Lokal / Sepolia:** Karena `ZakatVerify.sol` diperbarui, restart `npm run node:local` agar Hardhat lokal men-deploy bytecode baru (termasuk `registrar()` & `Ownable2Step`), atau jalankan `npm run deploy:sepolia` + `npm run verify:sepolia -- <ADDR>` lalu transfer `owner()` ke Safe Multisig dan isi tabel registri `README.md`.
