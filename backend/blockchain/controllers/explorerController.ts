@@ -4,6 +4,7 @@ import {
   getBlockchainProvider,
   getZakatContract,
   resolveNetworkName,
+  withTimeout,
 } from '../utils/web3.js';
 import { ethers } from 'ethers';
 
@@ -27,7 +28,7 @@ const findTxByAnyHash = async (db: any, bareLowerHash: string) => {
 };
 
 const buildVerdictAndTimeline = (input: {
-  status: 'VERIFIED' | 'REVOKED' | 'CHAIN_UNAVAILABLE' | 'NOT_FOUND_ON_CHAIN';
+  status: 'VERIFIED' | 'REVOKED' | 'PROOF_REJECTED' | 'CHAIN_UNAVAILABLE' | 'NOT_FOUND_ON_CHAIN';
   dbInfo: any;
   exists: boolean;
   revoked: boolean;
@@ -35,21 +36,37 @@ const buildVerdictAndTimeline = (input: {
   chainUnavailable: boolean;
 }) => {
   const { status, dbInfo, exists, revoked, timestamp, chainUnavailable } = input;
+  const proofStatus = String(dbInfo?.proof_status ?? 'PENDING').toUpperCase();
 
   let verdict: { label: string; tone: 'success' | 'danger' | 'warning' | 'info' | 'neutral'; summary: string };
-  if (status === 'VERIFIED') {
-    verdict = {
-      label: 'Tercatat & Utuh',
-      tone: 'success',
-      summary:
-        'Sidik jari digital laporan ini cocok dengan catatan di smart contract Ethereum dan belum pernah dicabut.',
-    };
-  } else if (status === 'REVOKED') {
+  if (status === 'REVOKED') {
     verdict = {
       label: 'Catatan Dicabut',
       tone: 'danger',
       summary:
         'Laporan ini telah dicabut secara permanen pada smart contract dan tidak dihitung sebagai penyaluran aktif.',
+    };
+  } else if (status === 'PROOF_REJECTED') {
+    verdict = {
+      label: 'Bukti Ditolak Auditor',
+      tone: 'danger',
+      summary: exists
+        ? 'Bukti penyaluran laporan ini telah ditolak oleh Auditor dan tidak dihitung sebagai penyaluran sah (menunggu pencabutan hash on-chain oleh Admin).'
+        : 'Bukti penyaluran laporan ini telah ditolak oleh Auditor dan tidak dihitung sebagai penyaluran sah.',
+    };
+  } else if (status === 'VERIFIED' && dbInfo && proofStatus !== 'APPROVED') {
+    verdict = {
+      label: 'Hash Tercatat · Menunggu Review Bukti',
+      tone: 'info',
+      summary:
+        'Sidik jari digital laporan sudah tercatat di smart contract Ethereum, namun berkas bukti fisik masih menunggu persetujuan Auditor.',
+    };
+  } else if (status === 'VERIFIED') {
+    verdict = {
+      label: 'Tercatat & Utuh',
+      tone: 'success',
+      summary:
+        'Sidik jari digital laporan ini cocok dengan catatan di smart contract Ethereum, bukti telah disetujui Auditor, dan belum pernah dicabut.',
     };
   } else if (status === 'CHAIN_UNAVAILABLE') {
     verdict = {
@@ -72,8 +89,6 @@ const buildVerdictAndTimeline = (input: {
       summary: 'Tidak ditemukan laporan penyaluran dengan nomor atau kode hash tersebut.',
     };
   }
-
-  const proofStatus = String(dbInfo?.proof_status ?? 'PENDING').toUpperCase();
   const chainTimeIso =
     Number(timestamp) > 0 ? new Date(Number(timestamp) * 1000).toISOString() : null;
 
@@ -270,10 +285,11 @@ export const verifyReportProof = async (req: Request, res: Response) => {
     try {
       provider = getBlockchainProvider();
       const contract = getZakatContract(provider);
-      const [reportInfo, network] = await Promise.all([
-        contract.verifyReport(formattedHash),
-        provider.getNetwork(),
-      ]);
+      const [reportInfo, network] = await withTimeout(
+        Promise.all([contract.verifyReport(formattedHash), provider.getNetwork()]),
+        5000,
+        'explorer verifyReport'
+      );
       exists = reportInfo[0];
       timestamp = reportInfo[1];
       revoked = reportInfo[2];
@@ -285,11 +301,16 @@ export const verifyReportProof = async (req: Request, res: Response) => {
       provider?.destroy();
     }
 
-    const status: 'VERIFIED' | 'REVOKED' | 'CHAIN_UNAVAILABLE' | 'NOT_FOUND_ON_CHAIN' = chainUnavailable
-      ? 'CHAIN_UNAVAILABLE'
-      : exists
-        ? (revoked ? 'REVOKED' : 'VERIFIED')
-        : 'NOT_FOUND_ON_CHAIN';
+    const proofStatus = String(dbInfo?.proof_status ?? 'PENDING').toUpperCase();
+    const status: 'VERIFIED' | 'REVOKED' | 'PROOF_REJECTED' | 'CHAIN_UNAVAILABLE' | 'NOT_FOUND_ON_CHAIN' = revoked
+      ? 'REVOKED'
+      : dbInfo && proofStatus === 'REJECTED'
+        ? 'PROOF_REJECTED'
+        : chainUnavailable
+          ? 'CHAIN_UNAVAILABLE'
+          : exists
+            ? 'VERIFIED'
+            : 'NOT_FOUND_ON_CHAIN';
 
     const allocations = dbInfo
       ? await (db as any).all(
@@ -328,7 +349,7 @@ export const verifyReportProof = async (req: Request, res: Response) => {
     });
 
     return res.json({
-      verified: !chainUnavailable && exists && !revoked,
+      verified: !chainUnavailable && exists && !revoked && (!dbInfo || proofStatus === 'APPROVED'),
       verified_as: 'audit_hash_present_on_chain',
       resolved_via: resolvedVia,
       ...(donationRef ? { donation_reference: `BSZ-2026-${donationRef.id}` } : {}),

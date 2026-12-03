@@ -142,7 +142,11 @@ export const getPublicTransparency = async (req: Request, res: Response) => {
 export const getPublicDistributions = async (req: Request, res: Response) => {
   const { db } = req;
   try {
+    const requestedStatus = typeof req.query.status === 'string' ? req.query.status.trim() : '';
     const conditions: string[] = ["COALESCE(proof_status, 'PENDING') != 'REJECTED'"];
+    if (requestedStatus !== 'REVOKED') {
+      conditions.push("COALESCE(blockchain_status, '') != 'REVOKED'");
+    }
     const params: (string | number)[] = [];
 
     if (typeof req.query.category === 'string' && req.query.category.trim()) {
@@ -153,9 +157,9 @@ export const getPublicDistributions = async (req: Request, res: Response) => {
       conditions.push('region = ?');
       params.push(req.query.region.trim());
     }
-    if (typeof req.query.status === 'string' && req.query.status.trim()) {
+    if (requestedStatus) {
       conditions.push('blockchain_status = ?');
-      params.push(req.query.status.trim());
+      params.push(requestedStatus);
     }
 
     const whereClause = `WHERE ${conditions.join(' AND ')}`;

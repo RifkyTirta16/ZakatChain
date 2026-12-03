@@ -41,7 +41,21 @@ const verifySandboxSessionToken = (sessionId: string, token: string | undefined)
 
 const DOKU_MAX_TIMESTAMP_SKEW_MS = 15 * 60_000;
 const DOKU_POLL_COOLDOWN_MS = 3000;
+const MAX_POLL_COOLDOWN_ENTRIES = 2000;
 const dokuPollCooldown = new Map<string, number>();
+
+const recordPollCooldown = (key: string, now = Date.now()) => {
+  if (dokuPollCooldown.size >= MAX_POLL_COOLDOWN_ENTRIES) {
+    for (const [k, ts] of dokuPollCooldown.entries()) {
+      if (now - ts >= DOKU_POLL_COOLDOWN_MS * 2) dokuPollCooldown.delete(k);
+    }
+    if (dokuPollCooldown.size >= MAX_POLL_COOLDOWN_ENTRIES) {
+      const oldest = dokuPollCooldown.keys().next().value;
+      if (oldest !== undefined) dokuPollCooldown.delete(oldest);
+    }
+  }
+  dokuPollCooldown.set(key, now);
+};
 
 const escapeLike = (value: string) => value.replace(/[\\%_]/g, (match) => `\\${match}`);
 
@@ -309,7 +323,7 @@ export const getPaymentStatus = async (req: Request, res: Response) => {
       payment.provider_tx_id.startsWith('DOKU-SESSION:') &&
       Date.now() - (dokuPollCooldown.get(sessionId) ?? 0) >= DOKU_POLL_COOLDOWN_MS
     ) {
-      dokuPollCooldown.set(sessionId, Date.now());
+      recordPollCooldown(sessionId);
       try {
         const dokuStatus = await fetchDokuOrderStatus(sessionId);
         if (dokuStatus.status === 'PAID') {
@@ -522,16 +536,37 @@ export const handlePaymentWebhook = async (req: Request, res: Response) => {
   }
 
   const body = req.body ?? {};
+  const rawTimestamp = body.timestamp;
+  if (rawTimestamp !== undefined && rawTimestamp !== null && rawTimestamp !== '') {
+    const parsedTs =
+      typeof rawTimestamp === 'number'
+        ? (rawTimestamp < 1e12 ? rawTimestamp * 1000 : rawTimestamp)
+        : Date.parse(String(rawTimestamp));
+    if (!Number.isFinite(parsedTs) || Math.abs(Date.now() - parsedTs) > DOKU_MAX_TIMESTAMP_SKEW_MS) {
+      return res.status(401).json({ error: 'Expired or invalid webhook timestamp' });
+    }
+  } else if (process.env.NODE_ENV === 'production') {
+    return res.status(401).json({ error: 'Webhook timestamp is required in production' });
+  }
+
   const donationId = body.donation_id === undefined ? null : Number(body.donation_id);
   const sessionId = typeof body.session_id === 'string' ? body.session_id : (typeof body.payment_session_id === 'string' ? body.payment_session_id : null);
   const status = body.status;
   const providerTxId = body.provider_tx_id;
+  const rawAmount = body.amount;
+  const webhookAmount = rawAmount !== undefined && rawAmount !== null && rawAmount !== '' ? Number(rawAmount) : undefined;
 
   if ((donationId !== null && (!Number.isSafeInteger(donationId) || donationId < 1)) ||
       (donationId === null && !sessionId) ||
       !['SUCCESS', 'FAILED'].includes(status) ||
       typeof providerTxId !== 'string' || providerTxId.trim().length < 1 || providerTxId.length > 200) {
     return res.status(400).json({ error: 'Invalid webhook payload' });
+  }
+  if (webhookAmount !== undefined && (!Number.isFinite(webhookAmount) || webhookAmount <= 0)) {
+    return res.status(400).json({ error: 'Invalid webhook payment amount' });
+  }
+  if (status === 'SUCCESS' && webhookAmount === undefined) {
+    return res.status(400).json({ error: 'Payment amount is required for SUCCESS webhook' });
   }
 
   try {
@@ -540,6 +575,7 @@ export const handlePaymentWebhook = async (req: Request, res: Response) => {
       sessionId,
       status,
       providerTxId,
+      expectedAmount: status === 'SUCCESS' ? webhookAmount : undefined,
     });
     res.status(outcome.code).json(outcome.body);
   } catch (error: any) {
@@ -642,6 +678,9 @@ export const handleDokuNotification = async (req: Request, res: Response) => {
     }
 
     const mappedStatus: 'SUCCESS' | 'FAILED' = txStatus === 'SUCCESS' || txStatus === 'PAID' ? 'SUCCESS' : 'FAILED';
+    if (mappedStatus === 'SUCCESS' && orderAmount === undefined) {
+      return res.status(400).json({ error: 'DOKU settlement notification requires order.amount' });
+    }
     const outcome = await applyProviderSettlement(db, {
       sessionId: invoiceNumber,
       status: mappedStatus,

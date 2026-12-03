@@ -39,8 +39,11 @@ async function main() {
     }
 
     if (existing) {
-      await db.run('UPDATE users SET password = ?, role = ? WHERE id = ?', [hash, 'ADMIN', existing.id]);
-      console.log(`Akun ADMIN '${parsed.data.username}' diperbarui.`);
+      await db.run(
+        'UPDATE users SET password = ?, role = ?, token_version = COALESCE(token_version, 1) + 1, failed_login_attempts = 0, locked_until = NULL WHERE id = ?',
+        [hash, 'ADMIN', existing.id]
+      );
+      console.log(`Akun ADMIN '${parsed.data.username}' diperbarui dan seluruh sesi sebelumnya dicabut.`);
     } else {
       await db.run('INSERT INTO users (username, password, role) VALUES (?, ?, ?)', [
         parsed.data.username,

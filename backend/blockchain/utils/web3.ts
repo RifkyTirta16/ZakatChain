@@ -13,6 +13,10 @@ export const getContractAddress = (): string => {
   return process.env.NODE_ENV === 'production' ? '' : DEV_FALLBACK_CONTRACT_ADDRESS;
 };
 
+/**
+ * Evaluates the contract address at import time. Prefer `getContractAddress()` in
+ * runtime handlers so environment variables loaded by `dotenv.config()` apply cleanly.
+ */
 export const CONTRACT_ADDRESS = getContractAddress();
 export const CONTRACT_ABI = [
   {
@@ -31,7 +35,7 @@ export const CONTRACT_ABI = [
     ],
     "name": "verifyReport",
     "outputs": [
-      { "internalType": "bool", "name": "exists", "type": "bool" },
+      { "internalType": "bool", "name": "reportExists", "type": "bool" },
       { "internalType": "uint256", "name": "timestamp", "type": "uint256" },
       { "internalType": "bool", "name": "revoked", "type": "bool" }
     ],
@@ -73,12 +77,95 @@ export const CONTRACT_ABI = [
     "outputs": [{ "internalType": "address", "name": "", "type": "address" }],
     "stateMutability": "view",
     "type": "function"
+  },
+  {
+    "inputs": [],
+    "name": "pendingOwner",
+    "outputs": [{ "internalType": "address", "name": "", "type": "address" }],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [],
+    "name": "registrar",
+    "outputs": [{ "internalType": "address", "name": "", "type": "address" }],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      { "internalType": "address", "name": "newRegistrar", "type": "address" }
+    ],
+    "name": "setRegistrar",
+    "outputs": [],
+    "stateMutability": "nonpayable",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      { "internalType": "address", "name": "newOwner", "type": "address" }
+    ],
+    "name": "transferOwnership",
+    "outputs": [],
+    "stateMutability": "nonpayable",
+    "type": "function"
+  },
+  {
+    "inputs": [],
+    "name": "acceptOwnership",
+    "outputs": [],
+    "stateMutability": "nonpayable",
+    "type": "function"
+  },
+  {
+    "inputs": [],
+    "name": "cancelOwnershipTransfer",
+    "outputs": [],
+    "stateMutability": "nonpayable",
+    "type": "function"
+  },
+  {
+    "anonymous": false,
+    "inputs": [
+      { "indexed": true, "internalType": "address", "name": "previousOwner", "type": "address" },
+      { "indexed": true, "internalType": "address", "name": "newOwner", "type": "address" }
+    ],
+    "name": "OwnershipTransferStarted",
+    "type": "event"
+  },
+  {
+    "anonymous": false,
+    "inputs": [
+      { "indexed": true, "internalType": "address", "name": "cancelledOwner", "type": "address" }
+    ],
+    "name": "OwnershipTransferCancelled",
+    "type": "event"
+  },
+  {
+    "anonymous": false,
+    "inputs": [
+      { "indexed": true, "internalType": "address", "name": "previousOwner", "type": "address" },
+      { "indexed": true, "internalType": "address", "name": "newOwner", "type": "address" }
+    ],
+    "name": "OwnershipTransferred",
+    "type": "event"
+  },
+  {
+    "anonymous": false,
+    "inputs": [
+      { "indexed": true, "internalType": "address", "name": "previousRegistrar", "type": "address" },
+      { "indexed": true, "internalType": "address", "name": "newRegistrar", "type": "address" }
+    ],
+    "name": "RegistrarUpdated",
+    "type": "event"
   }
 ] as const;
 
 
 export type ZakatContract = ethers.Contract & {
   owner(): Promise<string>;
+  pendingOwner(): Promise<string>;
+  registrar(): Promise<string>;
   registerReport(reportHash: string | Uint8Array, reportId: bigint | number, overrides?: Record<string, unknown>): Promise<ethers.ContractTransactionResponse>;
   revokeReport(reportHash: string | Uint8Array, reason: string, overrides?: Record<string, unknown>): Promise<ethers.ContractTransactionResponse>;
   verifyReport(reportHash: string | Uint8Array): Promise<[boolean, bigint, boolean]>;
@@ -229,9 +316,11 @@ export interface BlockchainTelemetryResult {
   latestBlockTimestamp: string | null;
   rpcLatencyMs: number | null;
   contractOwner: string | null;
+  contractRegistrar: string | null;
   signerAddress: string | null;
   signerBalanceEth: string | null;
   signerMatchesOwner: boolean | null;
+  signerAuthorized: boolean | null;
   pendingQueueCount: number;
   confirmedCount: number;
   revokedCount: number;
@@ -280,12 +369,21 @@ export const getBlockchainTelemetry = async (db: any): Promise<BlockchainTelemet
     }
 
     let contractOwner: string | null = null;
+    let contractRegistrar: string | null = null;
     if (contractActive) {
+      const contract = getZakatContract(provider);
       try {
-        const contract = getZakatContract(provider);
         contractOwner = await withTimeout(contract.owner(), 2000, 'contract.owner');
       } catch {
         // Ignore if contract view fails.
+      }
+      try {
+        const reg = await withTimeout(contract.registrar(), 2000, 'contract.registrar');
+        if (reg && reg !== ethers.ZeroAddress) {
+          contractRegistrar = reg;
+        }
+      } catch {
+        // Older deployed instances without registrar() fall back cleanly to null.
       }
     }
 
@@ -293,11 +391,17 @@ export const getBlockchainTelemetry = async (db: any): Promise<BlockchainTelemet
       contractOwner && signerAddress
         ? contractOwner.toLowerCase() === signerAddress.toLowerCase()
         : null;
+    const signerMatchesRegistrar =
+      contractRegistrar && signerAddress
+        ? contractRegistrar.toLowerCase() === signerAddress.toLowerCase()
+        : false;
+    const signerAuthorized =
+      signerMatchesOwner === null ? null : signerMatchesOwner || signerMatchesRegistrar;
 
     return {
       rpc: 'Connected',
       contract: contractActive ? 'Active' : 'No contract code',
-      status: contractActive && signerMatchesOwner !== false ? 'Healthy' : 'Degraded',
+      status: contractActive && signerAuthorized !== false ? 'Healthy' : 'Degraded',
       chainId,
       networkName: resolveNetworkName(chainId),
       contractAddress,
@@ -305,9 +409,11 @@ export const getBlockchainTelemetry = async (db: any): Promise<BlockchainTelemet
       latestBlockTimestamp,
       rpcLatencyMs,
       contractOwner,
+      contractRegistrar,
       signerAddress,
       signerBalanceEth: signerBalance !== null ? ethers.formatEther(signerBalance) : null,
       signerMatchesOwner,
+      signerAuthorized,
       pendingQueueCount: Number(countsRow?.pendingQueueCount ?? 0),
       confirmedCount: Number(countsRow?.confirmedCount ?? 0),
       revokedCount: Number(countsRow?.revokedCount ?? 0),
@@ -324,9 +430,11 @@ export const getBlockchainTelemetry = async (db: any): Promise<BlockchainTelemet
       latestBlockTimestamp: null,
       rpcLatencyMs: null,
       contractOwner: null,
+      contractRegistrar: null,
       signerAddress: null,
       signerBalanceEth: null,
       signerMatchesOwner: null,
+      signerAuthorized: null,
       pendingQueueCount: Number(countsRow?.pendingQueueCount ?? 0),
       confirmedCount: Number(countsRow?.confirmedCount ?? 0),
       revokedCount: Number(countsRow?.revokedCount ?? 0),

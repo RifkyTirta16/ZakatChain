@@ -1,5 +1,5 @@
 import { Request, Response } from 'express';
-import { getBlockchainProvider, getZakatContract } from '../utils/web3.js';
+import { getBlockchainProvider, getZakatContract, withTimeout } from '../utils/web3.js';
 import { AnomalyResolutionSchema, formatIssues, parsePagination } from '../utils/validation.js';
 import { logActivity } from '../utils/auditLogger.js';
 import { ethers } from 'ethers';
@@ -15,12 +15,13 @@ export const scanForAnomalies = async (req: Request, res: Response) => {
   const { db } = req;
   let provider: ReturnType<typeof getBlockchainProvider> | null = null;
   try {
-    const transactions = await (db as any).all('SELECT * FROM transactions');
+    const transactions = await (db as any).all('SELECT * FROM transactions ORDER BY id DESC LIMIT 1000');
     const detected: DetectedIssue[] = [];
 
     // Reuse a single provider/contract instance instead of building a new
     // JsonRpcProvider per transaction row.
     let contract: any = null;
+    let rpcUnreachable = false;
     try {
       provider = getBlockchainProvider();
       contract = getZakatContract(provider);
@@ -59,10 +60,10 @@ export const scanForAnomalies = async (req: Request, res: Response) => {
       }
 
       // Rule 4: Database vs Blockchain Mismatch
-      if (tx.tx_hash && tx.audit_hash && contract) {
+      if (tx.tx_hash && tx.audit_hash && contract && !rpcUnreachable) {
         try {
           const formattedHash = ethers.id(tx.audit_hash);
-          const reportInfo = await contract.verifyReport(formattedHash);
+          const reportInfo = await withTimeout(contract.verifyReport(formattedHash), 4000, 'anomaly verifyReport') as [boolean, bigint, boolean];
 
           if (!reportInfo[0]) {
             issues.push({ type: 'ON_CHAIN_MISSING', reason: 'Record exists in DB but not found on blockchain', priority: 'HIGH' });
@@ -70,7 +71,8 @@ export const scanForAnomalies = async (req: Request, res: Response) => {
             issues.push({ type: 'ON_CHAIN_REVOKED', reason: 'Blockchain record has been revoked', priority: 'MEDIUM' });
           }
         } catch {
-          // An RPC failure is a system condition, not a data anomaly.
+          // An RPC failure/timeout is a system condition; stop hammering RPC for remaining rows.
+          rpcUnreachable = true;
         }
       }
 

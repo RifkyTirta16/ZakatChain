@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import { Request, Response } from 'express';
 import { ethers } from 'ethers';
 import { generateRecordAuditHash } from '../utils/crypto.js';
@@ -17,7 +18,9 @@ import { logActivity } from '../utils/auditLogger.js';
 const escapeLike = (value: string) => value.replace(/[\\%_]/g, (match) => `\\${match}`);
 
 const CHAIN_READ_TIMEOUT_MS = 8000;
-const CHAIN_TX_WAIT_TIMEOUT_MS = 15000;
+const parsedWaitTimeout = Number(process.env.CHAIN_TX_WAIT_TIMEOUT_MS);
+const CHAIN_TX_WAIT_TIMEOUT_MS =
+  Number.isFinite(parsedWaitTimeout) && parsedWaitTimeout >= 5000 ? parsedWaitTimeout : 45_000;
 
 export const getTransactions = async (req: Request, res: Response) => {
   const { db } = req;
@@ -227,6 +230,9 @@ export const createTransaction = async (req: Request, res: Response) => {
       ? `Multi-Wilayah (${allocations.length} daerah)`
       : (allocations?.[0]?.region ?? region);
 
+    // 128-bit CSPRNG salt prevents offline dictionary guessing of PII preimages
+    // when proof_url / file_hash are absent.
+    const audit_salt = crypto.randomBytes(16).toString('hex');
     const transactionData = {
       amount,
       donor_name: donor_name || null,
@@ -235,6 +241,7 @@ export const createTransaction = async (req: Request, res: Response) => {
       region: summaryRegion,
       proof_url,
       file_hash,
+      audit_salt,
     };
 
     const anomaly_flag = !file ? 1 : 0;
@@ -242,8 +249,8 @@ export const createTransaction = async (req: Request, res: Response) => {
 
     const { transactionId, audit_hash_hex } = await runInTransaction(db as any, async () => {
       const result = await (db as any).run(
-        `INSERT INTO transactions (amount, donor_name, recipient_name, category, region, proof_url, file_hash, audit_hash, anomaly_flag, anomaly_reason, blockchain_status, campaign_id, mustahik_id)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO transactions (amount, donor_name, recipient_name, category, region, proof_url, file_hash, audit_hash, audit_salt, anomaly_flag, anomaly_reason, blockchain_status, campaign_id, mustahik_id)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           amount,
           transactionData.donor_name,
@@ -253,6 +260,7 @@ export const createTransaction = async (req: Request, res: Response) => {
           proof_url,
           file_hash,
           null,
+          audit_salt,
           anomaly_flag,
           anomaly_reason,
           'PENDING_BLOCKCHAIN',
@@ -433,7 +441,48 @@ const reconcileSingleTransaction = async (
       };
     }
 
-    // Not on-chain yet (or local node was restarted): serialize write via mutex with pending nonce.
+    // Not confirmed on-chain yet: check any prior in-flight tx hash before submitting a new write
+    // so Sepolia mempool delays do not trigger duplicate nonce+1 reverts.
+    if (transaction.tx_hash) {
+      const existingReceipt = await withTimeout(
+        provider.getTransactionReceipt(transaction.tx_hash),
+        CHAIN_READ_TIMEOUT_MS,
+        'reconcile getTransactionReceipt'
+      ).catch(() => null);
+      if (existingReceipt && existingReceipt.status === 1) {
+        await db.run(
+          `UPDATE transactions SET blockchain_status = 'CONFIRMED', block_number = COALESCE(?, block_number), is_reconciled = 1 WHERE id = ?`,
+          [existingReceipt.blockNumber, numericId]
+        );
+        await logActivity(req, 'RECONCILE_TRANSACTION', 'TRANSACTION', numericId, transaction.blockchain_status, 'CONFIRMED');
+        return {
+          statusCode: 200,
+          body: {
+            message: 'Transaction receipt confirmed on blockchain',
+            tx_hash: transaction.tx_hash,
+            blockchain_status: 'CONFIRMED',
+          },
+        };
+      }
+
+      const inFlight = await withTimeout(
+        provider.getTransaction(transaction.tx_hash),
+        CHAIN_READ_TIMEOUT_MS,
+        'reconcile getTransaction'
+      ).catch(() => null);
+      if (inFlight && inFlight.blockNumber === null) {
+        return {
+          statusCode: 409,
+          body: {
+            error: 'Transaksi sebelumnya masih menunggu konfirmasi di mempool Ethereum. Coba lagi beberapa saat.',
+            tx_hash: transaction.tx_hash,
+            blockchain_status: 'PENDING_BLOCKCHAIN',
+          },
+        };
+      }
+    }
+
+    // Serialize write via mutex with explicit pending nonce.
     const txResult = await enqueueChainWrite(async () => {
       const writeProvider = getBlockchainProvider();
       try {

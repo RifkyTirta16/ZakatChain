@@ -6,6 +6,7 @@ interface RateLimitEntry {
 }
 
 const WINDOW_MS = 15 * 60 * 1000; // 15 menit
+const MAX_STORE_ENTRIES = 10_000;
 export const DEFAULT_LIMIT = process.env.NODE_ENV === 'production' ? 120 : 500;
 export const AUTH_LIMIT = 20;
 
@@ -22,6 +23,15 @@ const checkLimit = (
   const entry = store.get(key);
 
   if (!entry || now > entry.resetTime) {
+    if (!entry && store.size >= MAX_STORE_ENTRIES) {
+      for (const [k, v] of store.entries()) {
+        if (now > v.resetTime) store.delete(k);
+      }
+      if (store.size >= MAX_STORE_ENTRIES) {
+        const oldestKey = store.keys().next().value;
+        if (oldestKey !== undefined) store.delete(oldestKey);
+      }
+    }
     store.set(key, { count: 1, resetTime: now + WINDOW_MS });
     return { allowed: true };
   }
@@ -35,7 +45,8 @@ const checkLimit = (
 };
 
 export const rateLimit = (options?: { limit?: number }) => {
-  const limit = options?.limit ?? DEFAULT_LIMIT;
+  const defaultLimit = process.env.NODE_ENV === 'production' ? 120 : 500;
+  const limit = options?.limit ?? defaultLimit;
   // Each limiter instance keeps its own counter store so normal API traffic
   // does not consume the stricter /api/auth login/register quota.
   const store = new Map<string, RateLimitEntry>();
