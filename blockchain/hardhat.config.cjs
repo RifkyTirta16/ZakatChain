@@ -54,7 +54,15 @@ const rawPrivateKey = (process.env.PRIVATE_KEY || "").trim();
 const deployerAccounts = /^(0x)?[0-9a-fA-F]{64}$/.test(rawPrivateKey) ? [rawPrivateKey] : [];
 
 module.exports = {
-  solidity: "0.8.24",
+  solidity: {
+    version: "0.8.24",
+    settings: {
+      optimizer: {
+        enabled: true,
+        runs: 200,
+      },
+    },
+  },
   networks: {
     hardhat: {},
     sepolia: {

@@ -5,7 +5,7 @@ const { anyValue } = require("@nomicfoundation/hardhat-chai-matchers/withArgs");
 
 describe("ZakatVerify", function () {
   async function deployZakatVerifyFixture() {
-    const [owner, otherAccount, thirdAccount] = await ethers.getSigners();
+    const [owner, registrarAccount, otherAccount, thirdAccount] = await ethers.getSigners();
     const ZakatVerify = await ethers.getContractFactory("ZakatVerify", owner);
     const zakatVerify = await ZakatVerify.deploy();
     await zakatVerify.waitForDeployment();
@@ -15,49 +15,57 @@ describe("ZakatVerify", function () {
       "a3f5c91e72b804d1f6e29c4a8b7d3e1092a4c6e8f0123456789abcdef0123456";
     const secondSha256Hex =
       "b7d2e4109f8c6a3e12d4567890abcdef1234567890abcdef1234567890abcd99";
+    const thirdSha256Hex =
+      "c9e1f20384756abcde1234567890abcdef1234567890abcdef12345678901122";
     const sampleHash = ethers.id(sampleSha256Hex);
     const secondHash = ethers.id(secondSha256Hex);
+    const thirdHash = ethers.id(thirdSha256Hex);
 
     return {
       zakatVerify,
       owner,
+      registrarAccount,
       otherAccount,
       thirdAccount,
-      sampleSha256Hex,
       sampleHash,
       secondHash,
+      thirdHash,
     };
   }
 
   describe("Deployment & Initial State", function () {
-    it("sets the deployer as initial owner()", async function () {
+    it("sets deployer as initial owner, clears pendingOwner & registrar, and emits OwnershipTransferred", async function () {
       const { zakatVerify, owner } = await loadFixture(deployZakatVerifyFixture);
+
       expect(await zakatVerify.owner()).to.equal(owner.address);
+      expect(await zakatVerify.pendingOwner()).to.equal(ethers.ZeroAddress);
+      expect(await zakatVerify.registrar()).to.equal(ethers.ZeroAddress);
+
+      await expect(zakatVerify.deploymentTransaction())
+        .to.emit(zakatVerify, "OwnershipTransferred")
+        .withArgs(ethers.ZeroAddress, owner.address);
     });
 
-    it("returns default values for an unregistered report hash", async function () {
+    it("returns default empty state for unregistered hashes and ethers.ZeroHash", async function () {
       const { zakatVerify, sampleHash } = await loadFixture(deployZakatVerifyFixture);
-      const [reportExists, timestamp, revoked] = await zakatVerify.verifyReport(sampleHash);
 
+      const [reportExists, timestamp, revoked] = await zakatVerify.verifyReport(sampleHash);
       expect(reportExists).to.equal(false);
       expect(timestamp).to.equal(0n);
       expect(revoked).to.equal(false);
       expect(await zakatVerify.exists(sampleHash)).to.equal(false);
       expect(await zakatVerify.getTimestamp(sampleHash)).to.equal(0n);
       expect(await zakatVerify.getRevoked(sampleHash)).to.equal(false);
-    });
 
-    it("returns empty default state for ethers.ZeroHash", async function () {
-      const { zakatVerify } = await loadFixture(deployZakatVerifyFixture);
-      const [reportExists, timestamp, revoked] = await zakatVerify.verifyReport(ethers.ZeroHash);
-
-      expect(reportExists).to.equal(false);
-      expect(timestamp).to.equal(0n);
-      expect(revoked).to.equal(false);
+      const [zeroExists, zeroTs, zeroRev] = await zakatVerify.verifyReport(ethers.ZeroHash);
+      expect(zeroExists).to.equal(false);
+      expect(zeroTs).to.equal(0n);
+      expect(zeroRev).to.equal(false);
     });
 
     it("rejects direct ETH transfers (non-payable hash registry)", async function () {
       const { zakatVerify, owner } = await loadFixture(deployZakatVerifyFixture);
+
       await expect(
         owner.sendTransaction({
           to: await zakatVerify.getAddress(),
@@ -67,8 +75,8 @@ describe("ZakatVerify", function () {
     });
   });
 
-  describe("registerReport", function () {
-    it("registers a valid hash, updates getters, and emits ReportRegistered with block timestamp", async function () {
+  describe("registerReport & Authorization Ordering", function () {
+    it("allows owner to register a valid hash, updates getters, and emits ReportRegistered", async function () {
       const { zakatVerify, sampleHash } = await loadFixture(deployZakatVerifyFixture);
       const reportId = 42n;
 
@@ -84,25 +92,19 @@ describe("ZakatVerify", function () {
       expect(reportExists).to.equal(true);
       expect(timestamp).to.equal(BigInt(block.timestamp));
       expect(revoked).to.equal(false);
-
       expect(await zakatVerify.exists(sampleHash)).to.equal(true);
       expect(await zakatVerify.getTimestamp(sampleHash)).to.equal(BigInt(block.timestamp));
       expect(await zakatVerify.getRevoked(sampleHash)).to.equal(false);
     });
 
-    it("stores multiple distinct hashes independently without overwriting earlier records", async function () {
+    it("stores multiple distinct hashes independently without overwriting prior records", async function () {
       const { zakatVerify, sampleHash, secondHash } = await loadFixture(deployZakatVerifyFixture);
 
-      await expect(zakatVerify.registerReport(sampleHash, 1))
-        .to.emit(zakatVerify, "ReportRegistered")
-        .withArgs(sampleHash, 1, anyValue);
+      await zakatVerify.registerReport(sampleHash, 1);
       const [, firstTs] = await zakatVerify.verifyReport(sampleHash);
 
       await time.increase(120);
-
-      await expect(zakatVerify.registerReport(secondHash, 2))
-        .to.emit(zakatVerify, "ReportRegistered")
-        .withArgs(secondHash, 2, anyValue);
+      await zakatVerify.registerReport(secondHash, 2);
 
       const [exists1, ts1, rev1] = await zakatVerify.verifyReport(sampleHash);
       const [exists2, ts2, rev2] = await zakatVerify.verifyReport(secondHash);
@@ -115,15 +117,6 @@ describe("ZakatVerify", function () {
       expect(rev2).to.equal(false);
     });
 
-    it("accepts reportId = 0 (documents current validation boundary)", async function () {
-      const { zakatVerify, sampleHash } = await loadFixture(deployZakatVerifyFixture);
-
-      await expect(zakatVerify.registerReport(sampleHash, 0))
-        .to.emit(zakatVerify, "ReportRegistered")
-        .withArgs(sampleHash, 0, anyValue);
-      expect(await zakatVerify.exists(sampleHash)).to.equal(true);
-    });
-
     it("rejects ethers.ZeroHash from owner", async function () {
       const { zakatVerify } = await loadFixture(deployZakatVerifyFixture);
 
@@ -132,12 +125,12 @@ describe("ZakatVerify", function () {
       );
     });
 
-    it("rejects ethers.ZeroHash from non-owner (require order checks zero hash first)", async function () {
-      const { zakatVerify, otherAccount } = await loadFixture(deployZakatVerifyFixture);
+    it("rejects reportId = 0 from owner", async function () {
+      const { zakatVerify, sampleHash } = await loadFixture(deployZakatVerifyFixture);
 
-      await expect(
-        zakatVerify.connect(otherAccount).registerReport(ethers.ZeroHash, 1)
-      ).to.be.revertedWith("Report hash must not be zero");
+      await expect(zakatVerify.registerReport(sampleHash, 0)).to.be.revertedWith(
+        "Report ID must not be zero"
+      );
     });
 
     it("rejects duplicate hash registration and preserves original timestamp", async function () {
@@ -148,7 +141,7 @@ describe("ZakatVerify", function () {
 
       await time.increase(600);
 
-      await expect(zakatVerify.registerReport(sampleHash, 10)).to.be.revertedWith(
+      await expect(zakatVerify.registerReport(sampleHash, 11)).to.be.revertedWith(
         "Report already registered"
       );
 
@@ -158,31 +151,99 @@ describe("ZakatVerify", function () {
       expect(revoked).to.equal(false);
     });
 
-    it("rejects unauthorized non-owner caller for a fresh valid hash", async function () {
-      const { zakatVerify, otherAccount, sampleHash } = await loadFixture(
-        deployZakatVerifyFixture
-      );
-
-      await expect(
-        zakatVerify.connect(otherAccount).registerReport(sampleHash, 1)
-      ).to.be.revertedWith("Only owner can call this function");
-      expect(await zakatVerify.exists(sampleHash)).to.equal(false);
-    });
-
-    it("documents check-order nuance: non-owner re-registering existing hash reverts duplicate before owner check", async function () {
-      const { zakatVerify, otherAccount, sampleHash } = await loadFixture(
+    it("enforces authorization FIRST for unauthorized callers (even with ZeroHash, reportId=0, or duplicate hash)", async function () {
+      const { zakatVerify, otherAccount, sampleHash, secondHash } = await loadFixture(
         deployZakatVerifyFixture
       );
 
       await zakatVerify.registerReport(sampleHash, 1);
+
+      await expect(
+        zakatVerify.connect(otherAccount).registerReport(secondHash, 2)
+      ).to.be.revertedWith("Caller is not owner or registrar");
+
+      await expect(
+        zakatVerify.connect(otherAccount).registerReport(ethers.ZeroHash, 0)
+      ).to.be.revertedWith("Caller is not owner or registrar");
+
       await expect(
         zakatVerify.connect(otherAccount).registerReport(sampleHash, 1)
-      ).to.be.revertedWith("Report already registered");
+      ).to.be.revertedWith("Caller is not owner or registrar");
+    });
+  });
+
+  describe("Delegated Registrar Role (Hot-Signer Separation)", function () {
+    it("allows owner to set and clear registrar while emitting RegistrarUpdated", async function () {
+      const { zakatVerify, registrarAccount } = await loadFixture(deployZakatVerifyFixture);
+
+      await expect(zakatVerify.setRegistrar(registrarAccount.address))
+        .to.emit(zakatVerify, "RegistrarUpdated")
+        .withArgs(ethers.ZeroAddress, registrarAccount.address);
+      expect(await zakatVerify.registrar()).to.equal(registrarAccount.address);
+
+      await expect(zakatVerify.setRegistrar(ethers.ZeroAddress))
+        .to.emit(zakatVerify, "RegistrarUpdated")
+        .withArgs(registrarAccount.address, ethers.ZeroAddress);
+      expect(await zakatVerify.registrar()).to.equal(ethers.ZeroAddress);
+    });
+
+    it("rejects non-owner attempts to call setRegistrar", async function () {
+      const { zakatVerify, otherAccount, thirdAccount } = await loadFixture(
+        deployZakatVerifyFixture
+      );
+
+      await expect(
+        zakatVerify.connect(otherAccount).setRegistrar(thirdAccount.address)
+      ).to.be.revertedWith("Only owner can call this function");
+    });
+
+    it("allows delegated registrar to registerReport, and revokes access immediately when cleared", async function () {
+      const { zakatVerify, registrarAccount, sampleHash, secondHash } = await loadFixture(
+        deployZakatVerifyFixture
+      );
+
+      await zakatVerify.setRegistrar(registrarAccount.address);
+
+      await expect(zakatVerify.connect(registrarAccount).registerReport(sampleHash, 100))
+        .to.emit(zakatVerify, "ReportRegistered")
+        .withArgs(sampleHash, 100, anyValue);
+      expect(await zakatVerify.exists(sampleHash)).to.equal(true);
+
+      await zakatVerify.setRegistrar(ethers.ZeroAddress);
+
+      await expect(
+        zakatVerify.connect(registrarAccount).registerReport(secondHash, 101)
+      ).to.be.revertedWith("Caller is not owner or registrar");
+    });
+
+    it("prevents delegated registrar from calling owner-only governance or revoke functions", async function () {
+      const { zakatVerify, registrarAccount, thirdAccount, sampleHash } = await loadFixture(
+        deployZakatVerifyFixture
+      );
+
+      await zakatVerify.setRegistrar(registrarAccount.address);
+      await zakatVerify.connect(registrarAccount).registerReport(sampleHash, 5);
+
+      await expect(
+        zakatVerify.connect(registrarAccount).revokeReport(sampleHash, "Registrar cannot revoke")
+      ).to.be.revertedWith("Only owner can call this function");
+
+      await expect(
+        zakatVerify.connect(registrarAccount).setRegistrar(thirdAccount.address)
+      ).to.be.revertedWith("Only owner can call this function");
+
+      await expect(
+        zakatVerify.connect(registrarAccount).transferOwnership(thirdAccount.address)
+      ).to.be.revertedWith("Only owner can call this function");
+
+      await expect(
+        zakatVerify.connect(registrarAccount).cancelOwnershipTransfer()
+      ).to.be.revertedWith("Only owner can call this function");
     });
   });
 
   describe("revokeReport (Sticky Revocation Invariants)", function () {
-    it("allows owner to revoke an existing report while keeping exists=true and preserving timestamp", async function () {
+    it("allows owner to revoke an existing report while keeping exists=true and preserving original timestamp", async function () {
       const { zakatVerify, sampleHash } = await loadFixture(deployZakatVerifyFixture);
 
       await zakatVerify.registerReport(sampleHash, 7);
@@ -214,22 +275,28 @@ describe("ZakatVerify", function () {
       await expect(zakatVerify.registerReport(sampleHash, 7)).to.be.revertedWith(
         "Report already registered"
       );
+
       const [reportExists, , revoked] = await zakatVerify.verifyReport(sampleHash);
       expect(reportExists).to.equal(true);
       expect(revoked).to.equal(true);
     });
 
-    it("rejects revoking an unregistered report hash", async function () {
+    it("rejects empty revocation reason", async function () {
+      const { zakatVerify, sampleHash } = await loadFixture(deployZakatVerifyFixture);
+
+      await zakatVerify.registerReport(sampleHash, 12);
+      await expect(zakatVerify.revokeReport(sampleHash, "")).to.be.revertedWith(
+        "Revocation reason required"
+      );
+      expect(await zakatVerify.getRevoked(sampleHash)).to.equal(false);
+    });
+
+    it("rejects revoking an unregistered hash or ethers.ZeroHash", async function () {
       const { zakatVerify, sampleHash } = await loadFixture(deployZakatVerifyFixture);
 
       await expect(zakatVerify.revokeReport(sampleHash, "Tidak ada")).to.be.revertedWith(
         "Report does not exist"
       );
-    });
-
-    it("rejects revoking ethers.ZeroHash", async function () {
-      const { zakatVerify } = await loadFixture(deployZakatVerifyFixture);
-
       await expect(zakatVerify.revokeReport(ethers.ZeroHash, "Zero hash")).to.be.revertedWith(
         "Report does not exist"
       );
@@ -263,16 +330,6 @@ describe("ZakatVerify", function () {
       expect(await zakatVerify.getRevoked(sampleHash)).to.equal(false);
     });
 
-    it("documents edge case: empty string revocation reason is accepted on-chain", async function () {
-      const { zakatVerify, sampleHash } = await loadFixture(deployZakatVerifyFixture);
-
-      await zakatVerify.registerReport(sampleHash, 12);
-      await expect(zakatVerify.revokeReport(sampleHash, ""))
-        .to.emit(zakatVerify, "ReportRevoked")
-        .withArgs(sampleHash, "");
-      expect(await zakatVerify.getRevoked(sampleHash)).to.equal(true);
-    });
-
     it("isolates revocation so other registered reports stay valid", async function () {
       const { zakatVerify, sampleHash, secondHash } = await loadFixture(deployZakatVerifyFixture);
 
@@ -290,93 +347,108 @@ describe("ZakatVerify", function () {
     });
   });
 
-  describe("transferOwnership", function () {
-    it("transfers ownership to a new address and emits OwnershipTransferred", async function () {
-      const { zakatVerify, owner, otherAccount } = await loadFixture(deployZakatVerifyFixture);
-
-      await expect(zakatVerify.transferOwnership(otherAccount.address))
-        .to.emit(zakatVerify, "OwnershipTransferred")
-        .withArgs(owner.address, otherAccount.address);
-
-      expect(await zakatVerify.owner()).to.equal(otherAccount.address);
-    });
-
-    it("rejects ethers.ZeroAddress as new owner", async function () {
-      const { zakatVerify, owner } = await loadFixture(deployZakatVerifyFixture);
-
-      await expect(zakatVerify.transferOwnership(ethers.ZeroAddress)).to.be.revertedWith(
-        "New owner must not be zero address"
-      );
-      expect(await zakatVerify.owner()).to.equal(owner.address);
-    });
-
-    it("rejects non-owner calls to transferOwnership", async function () {
-      const { zakatVerify, owner, otherAccount, thirdAccount } = await loadFixture(
+  describe("Ownable2Step Governance (transferOwnership, acceptOwnership, cancelOwnershipTransfer)", function () {
+    it("initiates 2-step transfer via pendingOwner without switching owner prematurely", async function () {
+      const { zakatVerify, owner, otherAccount, sampleHash } = await loadFixture(
         deployZakatVerifyFixture
       );
 
-      await expect(
-        zakatVerify.connect(otherAccount).transferOwnership(thirdAccount.address)
-      ).to.be.revertedWith("Only owner can call this function");
+      await expect(zakatVerify.transferOwnership(otherAccount.address))
+        .to.emit(zakatVerify, "OwnershipTransferStarted")
+        .withArgs(owner.address, otherAccount.address);
+
       expect(await zakatVerify.owner()).to.equal(owner.address);
+      expect(await zakatVerify.pendingOwner()).to.equal(otherAccount.address);
+
+      // Pending owner cannot act until accepting
+      await expect(
+        zakatVerify.connect(otherAccount).registerReport(sampleHash, 1)
+      ).to.be.revertedWith("Caller is not owner or registrar");
     });
 
-    it("revokes old owner privileges immediately after ownership transfer", async function () {
+    it("completes ownership transfer when pendingOwner calls acceptOwnership", async function () {
       const { zakatVerify, owner, otherAccount, thirdAccount, sampleHash, secondHash } =
         await loadFixture(deployZakatVerifyFixture);
 
       await zakatVerify.registerReport(sampleHash, 1);
       await zakatVerify.transferOwnership(otherAccount.address);
 
+      await expect(zakatVerify.connect(otherAccount).acceptOwnership())
+        .to.emit(zakatVerify, "OwnershipTransferred")
+        .withArgs(owner.address, otherAccount.address);
+
+      expect(await zakatVerify.owner()).to.equal(otherAccount.address);
+      expect(await zakatVerify.pendingOwner()).to.equal(ethers.ZeroAddress);
+
+      // Old owner immediately loses all privileges
       await expect(
         zakatVerify.connect(owner).registerReport(secondHash, 2)
-      ).to.be.revertedWith("Only owner can call this function");
+      ).to.be.revertedWith("Caller is not owner or registrar");
       await expect(
-        zakatVerify.connect(owner).revokeReport(sampleHash, "Old owner attempt")
+        zakatVerify.connect(owner).revokeReport(sampleHash, "Old owner")
       ).to.be.revertedWith("Only owner can call this function");
       await expect(
         zakatVerify.connect(owner).transferOwnership(thirdAccount.address)
       ).to.be.revertedWith("Only owner can call this function");
+
+      // New owner has full authority
+      await zakatVerify.connect(otherAccount).registerReport(secondHash, 2);
+      await zakatVerify.connect(otherAccount).revokeReport(sampleHash, "Audited under multisig");
+      expect(await zakatVerify.getRevoked(sampleHash)).to.equal(true);
     });
 
-    it("grants new owner full control including revoking prior reports and onward transfer", async function () {
-      const { zakatVerify, otherAccount, thirdAccount, sampleHash, secondHash } =
-        await loadFixture(deployZakatVerifyFixture);
+    it("rejects unauthorized callers from calling acceptOwnership", async function () {
+      const { zakatVerify, owner, otherAccount, thirdAccount } = await loadFixture(
+        deployZakatVerifyFixture
+      );
 
-      await zakatVerify.registerReport(sampleHash, 1);
       await zakatVerify.transferOwnership(otherAccount.address);
 
-      // New owner registers fresh report
-      await expect(zakatVerify.connect(otherAccount).registerReport(secondHash, 2))
-        .to.emit(zakatVerify, "ReportRegistered")
-        .withArgs(secondHash, 2, anyValue);
-
-      // New owner revokes report registered by previous owner
-      await expect(
-        zakatVerify.connect(otherAccount).revokeReport(sampleHash, "Audit pasca transfer multisig")
-      )
-        .to.emit(zakatVerify, "ReportRevoked")
-        .withArgs(sampleHash, "Audit pasca transfer multisig");
-
-      // New owner transfers ownership onward
-      await expect(zakatVerify.connect(otherAccount).transferOwnership(thirdAccount.address))
-        .to.emit(zakatVerify, "OwnershipTransferred")
-        .withArgs(otherAccount.address, thirdAccount.address);
-      expect(await zakatVerify.owner()).to.equal(thirdAccount.address);
+      await expect(zakatVerify.connect(thirdAccount).acceptOwnership()).to.be.revertedWith(
+        "Only pending owner can accept"
+      );
+      await expect(zakatVerify.connect(owner).acceptOwnership()).to.be.revertedWith(
+        "Only pending owner can accept"
+      );
     });
 
-    it("documents edge case: self-transfer to current owner emits OwnershipTransferred", async function () {
-      const { zakatVerify, owner } = await loadFixture(deployZakatVerifyFixture);
+    it("allows owner to cancel a pending ownership transfer and rejects cancelling when none pending", async function () {
+      const { zakatVerify, otherAccount } = await loadFixture(deployZakatVerifyFixture);
 
-      await expect(zakatVerify.transferOwnership(owner.address))
-        .to.emit(zakatVerify, "OwnershipTransferred")
-        .withArgs(owner.address, owner.address);
-      expect(await zakatVerify.owner()).to.equal(owner.address);
+      await expect(zakatVerify.cancelOwnershipTransfer()).to.be.revertedWith(
+        "No pending ownership transfer"
+      );
+
+      await zakatVerify.transferOwnership(otherAccount.address);
+      await expect(zakatVerify.cancelOwnershipTransfer())
+        .to.emit(zakatVerify, "OwnershipTransferCancelled")
+        .withArgs(otherAccount.address);
+
+      expect(await zakatVerify.pendingOwner()).to.equal(ethers.ZeroAddress);
+      await expect(zakatVerify.connect(otherAccount).acceptOwnership()).to.be.revertedWith(
+        "Only pending owner can accept"
+      );
+    });
+
+    it("rejects ZeroAddress, self-transfer, and non-owner transferOwnership calls", async function () {
+      const { zakatVerify, owner, otherAccount, thirdAccount } = await loadFixture(
+        deployZakatVerifyFixture
+      );
+
+      await expect(zakatVerify.transferOwnership(ethers.ZeroAddress)).to.be.revertedWith(
+        "New owner must not be zero address"
+      );
+      await expect(zakatVerify.transferOwnership(owner.address)).to.be.revertedWith(
+        "New owner is already the owner"
+      );
+      await expect(
+        zakatVerify.connect(otherAccount).transferOwnership(thirdAccount.address)
+      ).to.be.revertedWith("Only owner can call this function");
     });
   });
 
   describe("ABI & Backend Interoperability", function () {
-    it("exposes all canonical functions and events expected by backend/frontend", async function () {
+    it("exposes all canonical and governance functions and events", async function () {
       const { zakatVerify } = await loadFixture(deployZakatVerifyFixture);
       const iface = zakatVerify.interface;
 
@@ -385,7 +457,12 @@ describe("ZakatVerify", function () {
         "revokeReport(bytes32,string)",
         "verifyReport(bytes32)",
         "owner()",
+        "pendingOwner()",
+        "registrar()",
+        "setRegistrar(address)",
         "transferOwnership(address)",
+        "acceptOwnership()",
+        "cancelOwnershipTransfer()",
         "exists(bytes32)",
         "getTimestamp(bytes32)",
         "getRevoked(bytes32)",
@@ -397,14 +474,17 @@ describe("ZakatVerify", function () {
       const requiredEvents = [
         "ReportRegistered(bytes32,uint256,uint256)",
         "ReportRevoked(bytes32,string)",
+        "OwnershipTransferStarted(address,address)",
+        "OwnershipTransferCancelled(address)",
         "OwnershipTransferred(address,address)",
+        "RegistrarUpdated(address,address)",
       ];
       for (const eventSig of requiredEvents) {
         expect(iface.getEvent(eventSig), `missing event ${eventSig}`).to.not.equal(null);
       }
     });
 
-    it("preserves named verifyReport tuple outputs (reportExists, timestamp, revoked)", async function () {
+    it("preserves uint256 verifyReport tuple outputs (reportExists, timestamp, revoked)", async function () {
       const { zakatVerify, sampleHash } = await loadFixture(deployZakatVerifyFixture);
       const fragment = zakatVerify.interface.getFunction("verifyReport(bytes32)");
 
@@ -413,6 +493,7 @@ describe("ZakatVerify", function () {
         "timestamp",
         "revoked",
       ]);
+      expect(fragment.outputs[1].type).to.equal("uint256");
 
       await zakatVerify.registerReport(sampleHash, 99);
       const result = await zakatVerify.verifyReport(sampleHash);
