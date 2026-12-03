@@ -129,9 +129,14 @@ const PublicVerify = () => {
 
   const verdict = result?.verdict;
   const auditHash = record?.audit_hash ?? record?.auditHash ?? '';
+  const onChainKey = result?.blockchain?.formattedHash || '';
+  const contractAddr = result?.network?.contractAddress || network.contractAddress;
   const activeChainId = result?.network?.chainId ?? network.chainId;
   const activeNetName = result?.network?.networkName || network.label;
   const explorerBase = explorerBaseForChain(activeChainId);
+  const hasPublicContract = Boolean(
+    explorerBase && contractAddr && contractAddr !== '0x0000000000000000000000000000000000000000'
+  );
 
   return (
     <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-10 space-y-6">
@@ -332,9 +337,21 @@ const PublicVerify = () => {
                 </div>
                 <div>
                   <span className="text-slate-500 block mb-1">Alamat Smart Contract Target</span>
-                  <span className="font-mono text-forest-dark break-all">
-                    {shortHash(result.network?.contractAddress || network.contractAddress, 10, 6)}
-                  </span>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-mono text-forest-dark break-all">
+                      {shortHash(contractAddr, 10, 6)}
+                    </span>
+                    {hasPublicContract && (
+                      <a
+                        href={`${explorerBase}/address/${contractAddr}#readContract`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-primary font-semibold inline-flex items-center gap-1 hover:underline"
+                      >
+                        Read Contract <ExternalLink size={12} />
+                      </a>
+                    )}
+                  </div>
                 </div>
 
                 {auditHash && (
@@ -353,6 +370,28 @@ const PublicVerify = () => {
                   </div>
                 )}
 
+                {onChainKey && (
+                  <div className="sm:col-span-2">
+                    <span className="text-slate-500 block mb-1">
+                      On-Chain Key (bytes32 · <code className="font-mono">ethers.id(audit_hash)</code>)
+                    </span>
+                    <div className="flex items-center justify-between gap-2 bg-white border border-slate-200 rounded-lg px-3 py-2">
+                      <code className="font-mono text-forest-dark break-all">{onChainKey}</code>
+                      <button
+                        type="button"
+                        onClick={() => copyText('formatted', onChainKey)}
+                        className="text-primary font-semibold inline-flex items-center gap-1 shrink-0"
+                      >
+                        <Copy size={12} /> {copiedKey === 'formatted' ? 'Tersalin' : 'Salin'}
+                      </button>
+                    </div>
+                    <p className="mt-1 text-[11px] text-slate-500">
+                      Gunakan nilai <code className="font-mono">bytes32</code> ini saat memanggil fungsi{' '}
+                      <code className="font-mono">verifyReport(bytes32)</code> langsung di tab Read Contract Etherscan.
+                    </p>
+                  </div>
+                )}
+
                 {record.tx_hash && (
                   <div className="sm:col-span-2">
                     <span className="text-slate-500 block mb-1">
@@ -364,7 +403,7 @@ const PublicVerify = () => {
                         <a
                           href={`${explorerBase}/tx/${record.tx_hash}`}
                           target="_blank"
-                          rel="noreferrer"
+                          rel="noopener noreferrer"
                           className="text-primary font-semibold inline-flex items-center gap-1 shrink-0 hover:underline"
                         >
                           Explorer <ExternalLink size={12} />

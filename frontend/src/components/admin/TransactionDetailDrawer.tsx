@@ -122,24 +122,31 @@ export const TransactionDetailDrawer = ({
   });
 
   const proofUrl = detailQuery.data?.transaction.proof_url ?? null;
+  const isValidProofPath = Boolean(proofUrl && /^\/uploads\/[A-Za-z0-9._-]+$/.test(proofUrl));
 
   const proofBlobQuery = useQuery<{ objectUrl: string; mime: string }>({
     queryKey: ['transaction-proof-blob', transactionId, proofUrl],
-    enabled: transactionId !== null && tab === 'proof' && Boolean(proofUrl),
+    enabled: transactionId !== null && tab === 'proof' && isValidProofPath,
     staleTime: 0,
     gcTime: 0,
     queryFn: async () => {
-      if (!proofUrl) throw new Error('Berkas bukti tidak tersedia');
+      if (!proofUrl || !/^\/uploads\/[A-Za-z0-9._-]+$/.test(proofUrl)) {
+        throw new Error('Jalur berkas bukti tidak valid.');
+      }
       const base = apiClient.defaults.baseURL || '';
       const rootOrigin = base.replace(/\/api\/?$/, '');
-      const isRelative = proofUrl.startsWith('/');
       const response = await apiClient.get<Blob>(proofUrl, {
-        ...(isRelative ? { baseURL: rootOrigin } : {}),
+        baseURL: rootOrigin,
         responseType: 'blob',
       });
+      const mime = response.data.type || '';
+      const isPdf = mime.includes('pdf') || proofUrl.toLowerCase().endsWith('.pdf');
+      const safeBlob = isPdf
+        ? new Blob([response.data], { type: 'application/pdf' })
+        : response.data;
       return {
-        objectUrl: URL.createObjectURL(response.data),
-        mime: response.data.type || '',
+        objectUrl: URL.createObjectURL(safeBlob),
+        mime: isPdf ? 'application/pdf' : mime,
       };
     },
   });
@@ -442,6 +449,8 @@ export const TransactionDetailDrawer = ({
                   title="Belum ada berkas bukti terunggah"
                   description="Laporan ini belum memiliki lampiran foto atau PDF bukti penyaluran."
                 />
+              ) : !isValidProofPath ? (
+                <ErrorState message="Jalur berkas bukti tidak valid." />
               ) : proofBlobQuery.isPending ? (
                 <Skeleton lines={8} />
               ) : proofBlobQuery.isError ? (
@@ -455,6 +464,7 @@ export const TransactionDetailDrawer = ({
                     <iframe
                       title={`Bukti PDF Penyaluran #${tx.id}`}
                       src={proofBlobQuery.data.objectUrl}
+                      sandbox=""
                       className="w-full h-96 rounded-xl border border-slate-200 bg-white"
                     />
                     <a

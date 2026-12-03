@@ -14,7 +14,7 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import apiClient from '../utils/api';
-import { getStoredSessionUser } from '../components/layout/navConfig';
+import { getStoredSessionUser, type SessionUser } from '../components/layout/navConfig';
 import { formatDateTime, formatIDR, shortHash } from '../utils/format';
 import {
   Badge,
@@ -85,7 +85,7 @@ interface VerificationDetail {
   } | null;
 }
 
-const OnChainExplorer = () => {
+const OnChainExplorer = ({ user }: { user?: SessionUser | null }) => {
   const network = useNetworkInfo();
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
@@ -102,7 +102,8 @@ const OnChainExplorer = () => {
   const [revokingId, setRevokingId] = useState<number | null>(null);
   const [drawerTxId, setDrawerTxId] = useState<number | null>(null);
 
-  const isAdmin = getStoredSessionUser()?.role === 'ADMIN';
+  const effectiveRole = user?.role ?? getStoredSessionUser()?.role;
+  const isAdmin = effectiveRole === 'ADMIN';
 
   const { data, isLoading, isError, refetch } = useQuery<PaginatedExplorerResponse>({
     queryKey: ['explorer-transactions', searchTerm, statusFilter, limit, offset],
@@ -361,7 +362,9 @@ const OnChainExplorer = () => {
             </div>
             <div>
               <span className="text-slate-500 block">Status Smart Contract</span>
-              <span className="font-bold text-forest-dark">{selectedDetail.status}</span>
+              <Badge tone={statusBadge(selectedDetail.status).tone}>
+                {statusBadge(selectedDetail.status).label}
+              </Badge>
             </div>
             <div>
               <span className="text-slate-500 block">Waktu Pencatatan</span>
@@ -378,7 +381,7 @@ const OnChainExplorer = () => {
                 <a
                   href={`${detailExplorer}/tx/${detailData.tx_hash}`}
                   target="_blank"
-                  rel="noreferrer"
+                  rel="noopener noreferrer"
                   className="inline-flex items-center gap-1 font-semibold text-primary hover:underline"
                 >
                   Etherscan <ExternalLink size={12} />

@@ -29,3 +29,23 @@ export const publicClient = createPublicClient({
 
 export const ZAKAT_CONTRACT_ADDRESS = (import.meta.env.VITE_ZAKAT_CONTRACT_ADDRESS as `0x${string}`)
   || (import.meta.env.DEV ? '0x5FbDB2315678afecb367f032d93F642f64180aa3' : '0x0000000000000000000000000000000000000000');
+
+/** Redacts embedded RPC provider path tokens or query keys before showing URLs in UI. */
+export const maskRpcUrl = (rawUrl: string): string => {
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.search) {
+      parsed.search = '?***';
+    }
+    const segments = parsed.pathname.split('/').filter(Boolean);
+    if (segments.length > 0 && (segments.includes('v2') || segments.includes('v3') || segments.some((s) => s.length >= 20))) {
+      const masked = segments.map((seg, idx) =>
+        idx === segments.length - 1 && seg.length >= 12 ? '***' : seg
+      );
+      parsed.pathname = `/${masked.join('/')}`;
+    }
+    return parsed.toString().replace(/\/$/, '');
+  } catch {
+    return rawUrl;
+  }
+};

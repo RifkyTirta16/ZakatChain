@@ -218,7 +218,7 @@ const MainApp = () => {
         <Route path="/new-record" element={guarded('/new-record', <NewDistributionRecord />)} />
         <Route path="/mustahik" element={guarded('/mustahik', <MustahikPage />)} />
         <Route path="/mapping" element={guarded('/mapping', <PovertyMapping />)} />
-        <Route path="/explorer" element={guarded('/explorer', <OnChainExplorer />)} />
+        <Route path="/explorer" element={guarded('/explorer', <OnChainExplorer user={user} />)} />
         <Route path="/graph" element={guarded('/graph', <EvidenceGraph />)} />
         <Route path="/analytics" element={guarded('/analytics', <Dashboard />)} />
 
