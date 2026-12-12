@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import type { SessionUser } from '../layout/navConfig';
 import { Link } from 'react-router-dom';
 import { AlertCircle, ArrowRight, ShieldCheck } from 'lucide-react';
 import apiClient from '../../utils/api';
@@ -6,11 +7,11 @@ import { Button, Card, Input } from '../ui';
 import { PoweredByEthereum } from '../ethereum';
 
 interface LoginPageProps {
-  onLoginSuccess: (user: unknown) => void;
+  onLoginSuccess: (user: SessionUser) => void;
 }
 
 const LoginPage = ({ onLoginSuccess }: LoginPageProps) => {
-  const [username, setUsername] = useState('');
+  const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
@@ -24,14 +25,15 @@ const LoginPage = ({ onLoginSuccess }: LoginPageProps) => {
     setError('');
     setLoading(true);
     try {
-      const { data } = await apiClient.post('/auth/login', {
-        username: username.trim(),
+      const account = identifier.trim();
+      const { data } = await apiClient.post<{ user: SessionUser }>('/auth/login', {
+        ...(account.includes('@') ? { email: account } : { username: account }),
         password,
       });
       onLoginSuccess(data.user);
     } catch (err: unknown) {
       const e2 = err as { response?: { data?: { error?: string } } };
-      setError(e2.response?.data?.error || 'Login gagal. Periksa username dan kata sandi Anda.');
+      setError(e2.response?.data?.error || 'Login gagal. Periksa email atau username dan kata sandi Anda.');
     } finally {
       setLoading(false);
     }
@@ -72,12 +74,12 @@ const LoginPage = ({ onLoginSuccess }: LoginPageProps) => {
         <form onSubmit={handleSubmit} className="space-y-4">
           <Input
             id="username"
-            label="Username"
+            label="Email atau username"
             autoComplete="username"
-            placeholder="Masukkan username Anda"
+            placeholder="Email atau username akun lama"
             required
-            value={username}
-            onChange={(e) => setUsername(e.target.value)}
+            value={identifier}
+            onChange={(e) => setIdentifier(e.target.value)}
           />
 
           <Input
@@ -96,7 +98,7 @@ const LoginPage = ({ onLoginSuccess }: LoginPageProps) => {
             variant="primary"
             size="lg"
             loading={loading}
-            disabled={!username.trim() || !password}
+            disabled={!identifier.trim() || !password}
             className="w-full"
           >
             <span>Masuk Sekarang</span>

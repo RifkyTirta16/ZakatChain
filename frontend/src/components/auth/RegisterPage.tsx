@@ -1,17 +1,12 @@
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { AlertCircle, CheckCircle2, UserPlus } from 'lucide-react';
 import apiClient from '../../utils/api';
 import { Button, Card, Input } from '../ui';
 import { PoweredByEthereum } from '../ethereum';
 
-interface RegisterPageProps {
-  onLoginSuccess: (user: unknown) => void;
-}
-
-const RegisterPage = ({ onLoginSuccess }: RegisterPageProps) => {
-  const navigate = useNavigate();
-  const [username, setUsername] = useState('');
+const RegisterPage = () => {
+  const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [error, setError] = useState('');
@@ -23,11 +18,6 @@ const RegisterPage = ({ onLoginSuccess }: RegisterPageProps) => {
     setError('');
     setSuccessMsg('');
 
-    const trimmed = username.trim();
-    if (trimmed.length < 3 || !/^[A-Za-z0-9._-]+$/.test(trimmed)) {
-      setError('Username minimal 3 karakter dan hanya boleh huruf, angka, titik, garis bawah, atau tanda hubung.');
-      return;
-    }
     if (password.length < 10 || !/[a-z]/.test(password) || !/[A-Z]/.test(password) || !/\d/.test(password)) {
       setError('Password minimal 10 karakter dengan huruf besar, huruf kecil, dan angka.');
       return;
@@ -39,11 +29,10 @@ const RegisterPage = ({ onLoginSuccess }: RegisterPageProps) => {
 
     setLoading(true);
     try {
-      await apiClient.post('/auth/register', { username: trimmed, password });
-      const loginRes = await apiClient.post('/auth/login', { username: trimmed, password });
-      setSuccessMsg('Akun Muzakki berhasil dibuat.');
-      onLoginSuccess(loginRes.data.user);
-      navigate('/dashboard');
+      await apiClient.post('/auth/register', { email: email.trim(), password });
+      setSuccessMsg('Periksa kotak masuk dan folder spam. Klik tautan konfirmasi, lalu kembali ke sini untuk masuk dengan email Anda.');
+      setPassword('');
+      setConfirmPassword('');
     } catch (err: unknown) {
       const e2 = err as { response?: { data?: { error?: string; details?: { message?: string }[] } } };
       const detail = e2.response?.data?.details?.map((d) => d.message).filter(Boolean).join('; ');
@@ -80,55 +69,64 @@ const RegisterPage = ({ onLoginSuccess }: RegisterPageProps) => {
         )}
 
         {successMsg && (
-          <div className="p-3.5 rounded-xl border border-emerald-200 bg-mint text-forest text-xs sm:text-sm flex items-center gap-2 font-medium">
+          <div role="status" className="p-3.5 rounded-xl border border-emerald-200 bg-mint text-forest text-xs sm:text-sm flex items-center gap-2 font-medium">
             <CheckCircle2 size={16} className="shrink-0" />
             <span>{successMsg}</span>
           </div>
         )}
 
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <Input
-            id="reg-username"
-            label="Username"
-            autoComplete="username"
-            placeholder="Contoh: ahmad.muzakki"
-            hint="Minimal 3 karakter (huruf, angka, ., _, -)."
-            required
-            value={username}
-            onChange={(e) => setUsername(e.target.value)}
-          />
-          <Input
-            id="reg-password"
-            type="password"
-            label="Password"
-            autoComplete="new-password"
-            placeholder="Minimal 10 karakter"
-            hint="Minimal 10 karakter, wajib memuat huruf besar, huruf kecil, dan angka."
-            required
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-          />
-          <Input
-            id="reg-confirm"
-            type="password"
-            label="Ulangi Password"
-            autoComplete="new-password"
-            placeholder="Masukkan ulang password"
-            required
-            value={confirmPassword}
-            onChange={(e) => setConfirmPassword(e.target.value)}
-          />
-          <Button type="submit" variant="primary" size="lg" loading={loading} className="w-full">
-            Daftar & Masuk
-          </Button>
-        </form>
-
-        <div className="pt-4 border-t border-slate-100 text-center text-xs text-slate-600">
-          Sudah memiliki akun?{' '}
-          <Link to="/login" className="font-semibold text-primary hover:text-forest underline underline-offset-4">
-            Masuk di sini
+        {successMsg ? (
+          <Link to="/login" className="block text-center text-primary font-semibold underline underline-offset-4">
+            Masuk setelah konfirmasi
           </Link>
-        </div>
+        ) : (
+          <form onSubmit={handleSubmit} className="space-y-4">
+            <Input
+              id="reg-email"
+              type="email"
+              label="Alamat email"
+              autoComplete="email"
+              placeholder="Masukkan alamat email Anda"
+              hint="Kami akan mengirim tautan konfirmasi ke email ini."
+              required
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+            />
+            <Input
+              id="reg-password"
+              type="password"
+              label="Password"
+              autoComplete="new-password"
+              placeholder="Minimal 10 karakter"
+              hint="Minimal 10 karakter, wajib memuat huruf besar, huruf kecil, dan angka."
+              required
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+            />
+            <Input
+              id="reg-confirm"
+              type="password"
+              label="Ulangi Password"
+              autoComplete="new-password"
+              placeholder="Masukkan ulang password"
+              required
+              value={confirmPassword}
+              onChange={(e) => setConfirmPassword(e.target.value)}
+            />
+            <Button type="submit" variant="primary" size="lg" loading={loading} className="w-full">
+              Daftar dengan Email
+            </Button>
+          </form>
+        )}
+
+        {!successMsg && (
+          <div className="pt-4 border-t border-slate-100 text-center text-xs text-slate-600">
+            Sudah memiliki akun?{' '}
+            <Link to="/login" className="font-semibold text-primary hover:text-forest underline underline-offset-4">
+              Masuk di sini
+            </Link>
+          </div>
+        )}
       </Card>
     </div>
   );

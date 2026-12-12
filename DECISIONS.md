@@ -99,3 +99,7 @@ empty `backend/contracts/`. The canonical Hardhat workspace `blockchain/` (`Zaka
 
 **Consequences:** Fewer duplicate manifests/dependencies in the repo; `docs/audit/HARDHAT_CONSOLIDATION.md`
 is fulfilled and `DEC-001` legacy guard is retired.
+
+## DEC-008 — 2026-12-12 — Supabase Auth untuk akun email
+
+Pertahankan username lokal, ID, role dan relasi donasi lama. Gunakan Auth API Supabase dari Express untuk akun email baru. Petakan UUID terverifikasi ke akun lokal terpisah dengan role awal `USER`. Hindari penggabungan otomatis berdasarkan metadata atau nama yang sama karena dapat memindahkan hak akses dan riwayat akun. Pemeriksaan identitas daring menambah latensi dan memerlukan Supabase tersedia untuk sesi email. Sesi berakhir bersama access token, tanpa menyimpan refresh token.

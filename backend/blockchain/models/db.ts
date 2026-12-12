@@ -215,6 +215,9 @@ export const initDb = async (filename = process.env.DATABASE_PATH || path.join(b
   await ensureColumn(db, 'users', 'failed_login_attempts', 'INTEGER NOT NULL DEFAULT 0');
   await ensureColumn(db, 'users', 'locked_until', 'DATETIME');
 
+  await ensureColumn(db, 'users', 'supabase_id', 'TEXT');
+  await db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_users_supabase_id ON users(supabase_id)');
+
   // Lookup indexes. `audit_hash` is intentionally NOT unique: two legitimate
   // distributions to the same recipient for the same amount produce identical
   // hashes, so uniqueness would reject valid records.

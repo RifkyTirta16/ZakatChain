@@ -1,5 +1,9 @@
 # Active Task / Recovery Checkpoint
 
+**2026-12-12 · feat/supabase-auth** — Integrasi login email Supabase dan proteksi rute lokal teruji dengan provider simulasi. Identitas akun lama dipertahankan. Endpoint pengaturan Supabase mengonfirmasi email dan konfirmasi aktif. Pengiriman email langsung, Site URL dan SMTP belum diverifikasi. Uji berikutnya memakai alamat milik tim atau SMTP yang dikonfigurasi. Perubahan pengujian dari sesi sebelumnya tetap terpisah.
+
+## Checkpoint sebelumnya
+
 **Updated:** 2026-12-03 · **Branch:** `feat/web3-portfolio-audit-tests` · **Status:** **Seluruh perbaikan keamanan, tata kelola, efisiensi gas, integrasi backend & frontend lintas stack selesai** (smart contract `27/27` pass, backend `tsc` & smoke test `/tmp` pass, SQLite `ok` / `0` FK, frontend strict `tsc -b` + `oxlint 0/0` + `vite build` pass). Siap di-review & dibuka Pull Request ke `main`.
 
 ## Completed

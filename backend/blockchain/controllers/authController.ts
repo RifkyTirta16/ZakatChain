@@ -2,13 +2,18 @@ import { Request, Response } from 'express';
 import bcrypt from 'bcrypt';
 import jwt from 'jsonwebtoken';
 import crypto from 'node:crypto';
-import { LoginSchema, RegisterSchema, ChangePasswordSchema, formatIssues } from '../utils/validation.js';
+import { EmailLoginSchema, EmailRegisterSchema, LoginSchema, RegisterSchema, ChangePasswordSchema, formatIssues } from '../utils/validation.js';
 import { logActivity } from '../utils/auditLogger.js';
 import {
   clearSessionCookie,
   setSessionCookie,
   type AuthRequest,
 } from '../middleware/auth.js';
+
+import {
+  changeEmailPassword, getEmailAccount, loginEmail, logoutEmail, registerEmail,
+  sendAuthFailure, usesEmailRegistration, type EmailSession,
+} from '../utils/supabaseAuth.js';
 
 const BCRYPT_ROUNDS = 10;
 const MAX_FAILED_ATTEMPTS = 5;
@@ -21,22 +26,50 @@ const LOCKOUT_MINUTES = 15;
  */
 const DUMMY_PASSWORD_HASH = bcrypt.hashSync(crypto.randomBytes(32).toString('hex'), BCRYPT_ROUNDS);
 
-const signUserToken = (user: { id: number; username: string; role: string; token_version?: number | null }, secret: string) =>
+type SessionAccount = { id: number; username: string; role: string; token_version?: number | null };
+const signUserToken = (user: SessionAccount, secret: string, session?: EmailSession) =>
   jwt.sign(
     {
       id: user.id,
       username: user.username,
       role: user.role,
       tv: Number(user.token_version ?? 1),
+      ...(session ? { providerToken: session.access_token } : {}),
     },
     secret,
-    { algorithm: 'HS256', expiresIn: '24h' }
+    { algorithm: 'HS256', expiresIn: session?.expires_in ?? '24h' }
   );
+
+async function registerWithEmail(req: Request, res: Response) {
+  const parsed = EmailRegisterSchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: 'Data tidak valid', details: formatIssues(parsed.error) });
+  try {
+    await registerEmail(parsed.data);
+    return res.status(201).json({ message: 'Periksa email untuk mengonfirmasi akun, lalu masuk kembali.' });
+  } catch (error) {
+    return sendAuthFailure(res, error);
+  }
+}
+
+async function loginWithEmail(req: Request, res: Response, secret: string) {
+  const parsed = EmailLoginSchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: 'Email atau kata sandi tidak valid.' });
+  try {
+    const session = await loginEmail(parsed.data);
+    const { user, created } = await getEmailAccount(req.db, session.user.id);
+    if (created) await logActivity(req, 'REGISTER_USER', 'USER', user.id, null, user.username);
+    setSessionCookie(res, signUserToken(user, secret, session), session.expires_in * 1000);
+    return res.json({ user: { id: user.id, username: user.username, role: user.role } });
+  } catch (error) {
+    return sendAuthFailure(res, error);
+  }
+}
 
 export const register = async (req: Request, res: Response) => {
   if (process.env.ALLOW_PUBLIC_REGISTRATION === 'false') {
     return res.status(403).json({ error: 'Pendaftaran akun publik dinonaktifkan' });
   }
+  if (usesEmailRegistration() || req.body?.email !== undefined) return registerWithEmail(req, res);
   const { db } = req;
   try {
     const parsed = RegisterSchema.safeParse(req.body ?? {});
@@ -72,6 +105,7 @@ export const login = async (req: Request, res: Response) => {
   const { db } = req;
   const jwtSecret = process.env.JWT_SECRET;
   if (!jwtSecret) return res.status(503).json({ error: 'Authentication is not configured' });
+  if (req.body?.email !== undefined) return loginWithEmail(req, res, jwtSecret);
   try {
     const parsed = LoginSchema.safeParse(req.body ?? {});
     if (!parsed.success) {
@@ -79,7 +113,7 @@ export const login = async (req: Request, res: Response) => {
     }
 
     const user = await (db as any).get(
-      'SELECT id, username, password, role, COALESCE(token_version, 1) AS token_version, COALESCE(failed_login_attempts, 0) AS failed_login_attempts, locked_until FROM users WHERE username = ?',
+      'SELECT id, username, password, role, COALESCE(token_version, 1) AS token_version, COALESCE(failed_login_attempts, 0) AS failed_login_attempts, locked_until FROM users WHERE username = ? AND supabase_id IS NULL',
       [parsed.data.username.trim()]
     );
 
@@ -150,7 +184,7 @@ export const getCurrentUser = async (req: Request, res: Response) => {
   res.json({ user: authUser });
 };
 
-export const logout = async (req: Request, res: Response) => {
+export const logout = async (req: AuthRequest, res: Response) => {
   clearSessionCookie(res);
   const revokeAll = req.query.all === 'true';
   const authUser = (req as AuthRequest).user;
@@ -165,10 +199,17 @@ export const logout = async (req: Request, res: Response) => {
       // Cookie cleared regardless.
     }
   }
+  if (req.emailPrincipal) {
+    try {
+      await logoutEmail(req.emailPrincipal.token, revokeAll);
+    } catch (error) {
+      return sendAuthFailure(res, error);
+    }
+  }
   res.json({ message: 'Logged out' });
 };
 
-export const changePassword = async (req: Request, res: Response) => {
+export const changePassword = async (req: AuthRequest, res: Response) => {
   const { db } = req;
   const jwtSecret = process.env.JWT_SECRET;
   if (!jwtSecret) return res.status(503).json({ error: 'Authentication is not configured' });
@@ -183,6 +224,21 @@ export const changePassword = async (req: Request, res: Response) => {
     return res.status(400).json({ error: 'Validation failed', details: formatIssues(parsed.error) });
   }
 
+  if (req.emailPrincipal) {
+    try {
+      const session = await changeEmailPassword(req.emailPrincipal, parsed.data.current_password, parsed.data.new_password);
+      const updated: SessionAccount | undefined = await db.get(
+        'UPDATE users SET token_version = token_version + 1 WHERE id = ? AND supabase_id = ? RETURNING id, username, role, token_version',
+        [authUser.id, req.emailPrincipal.id]
+      );
+      if (!updated) return res.status(401).json({ error: 'Sesi tidak valid.' });
+      await logActivity(req, 'CHANGE_PASSWORD', 'USER', authUser.id, null, 'PASSWORD_UPDATED');
+      setSessionCookie(res, signUserToken(updated, jwtSecret, session), session.expires_in * 1000);
+      return res.json({ message: 'Kata sandi berhasil diperbarui' });
+    } catch (error) {
+      return sendAuthFailure(res, error);
+    }
+  }
   try {
     const userRow = await (db as any).get(
       'SELECT id, username, role, password, COALESCE(token_version, 1) AS token_version FROM users WHERE id = ?',

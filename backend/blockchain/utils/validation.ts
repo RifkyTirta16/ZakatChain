@@ -343,6 +343,10 @@ export const LoginSchema = z.object({
   password: z.string({ message: 'Password wajib diisi' }).min(1, 'Password wajib diisi').max(128),
 });
 
+const authEmail = z.string().trim().max(254).pipe(z.email({ message: 'Alamat email tidak valid' }));
+export const EmailLoginSchema = z.strictObject({ email: authEmail, password: LoginSchema.shape.password });
+export const EmailRegisterSchema = z.strictObject({ email: authEmail, password: RegisterSchema.shape.password });
+
 export const ChangePasswordSchema = z
   .object({
     current_password: z

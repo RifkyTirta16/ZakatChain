@@ -1,5 +1,11 @@
 # Session Log
 
+## 2026-12-12 — feat/supabase-auth
+- `backend/blockchain/utils/supabaseAuth.ts`, middleware, controller, validasi dan migrasi SQLite menambahkan login email dan mempertahankan akses username lokal.
+- `frontend/src/MainApp.tsx`, halaman auth dan RequireRole menunggu sesi server. Konfigurasi lokal diabaikan Git.
+- `backend/blockchain/tests/supabaseAuth.test.ts` 4/4, curl 200/400/401/403, tsc kedua workspace, build, lint dan Chromium 375/1366 dengan API simulasi lulus. SQLite integrity_check ok, FK 0.
+- Pengaturan Auth proyek HTTP 200. Email nyata belum dikirim. Suite lama terpisah sebelumnya gagal pada 5 berkas backend di sandbox dan impor modul status frontend.
+
 ## 2026-12-03 - Perbaikan Penuh Audit Keamanan, Tata Kelola Kontrak, Efisiensi Gas & Integrasi (`feat/web3-portfolio-audit-tests`)
 - **Smart Contract & Workspace (`blockchain/`):** rewrite `ZakatVerify.sol` dengan `pragma solidity 0.8.24`, 1-slot packed struct (`uint64 timestamp`), `Ownable2Step`, peran `registrar` terdelegasi (`setRegistrar`), cek auth-first, `reportId != 0`, alasan revoke non-kosong, `calldata` string, dan optimizer `runs: 200` (`hardhat.config.cjs`); update `test/ZakatVerify.test.cjs` (**27/27 passing**, deploy `689,460`, `registerReport` avg `48,892`) serta bersihkannya metadata `zakatchain-blockchain` & `blockchain/README.md`/`AGENTS.md`.
 - **Backend Hardening (`backend/`):** backup SQLite + tambah kolom `audit_salt` (`db.ts`, `transactionController.ts`), samakan `CONTRACT_ABI` & tambah telemetry `registrar()` (`web3.ts`), cegah status hijau palsu pada bukti `REJECTED`/`PENDING` (`explorerController.ts`), pasang RPC `withTimeout` (`explorerController.ts`, `anomalyController.ts`), naikkan tx wait ke `45s` + cek mempool/receipt (`transactionController.ts`), wajibkan `amount` & window timestamp pada webhook (`paymentController.ts`), batasi ukuran map memori (`rateLimit.ts`, `dokuPollCooldown`), cabut token admin di `seed_admin.ts --update`, filter `REVOKED` di `getPublicDistributions`, perbaiki `seed.ts`, serta hapus 17 devDependencies usang (`backend/package.json` & lockfile).

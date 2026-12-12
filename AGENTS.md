@@ -48,6 +48,8 @@ Backend (Express 5 + TS via tsx, port 5000, prefix /api, ESM "type: module"):
                                        rateLimit.ts, upload.ts (multer)
 - backend/blockchain/models/db.ts      init SQLite + migrasi aditif (FK on, WAL on)
 - backend/blockchain/utils/            crypto.ts, validation.ts (Zod), web3.ts, auditLogger.ts, doku.ts, csv.ts
+- backend/blockchain/utils/supabaseAuth.ts  autentikasi email Supabase dan pemetaan UUID ke akun lokal
+- backend/blockchain/tests/supabaseAuth.test.ts  tes integrasi auth terisolasi
 - backend/blockchain/seed.ts           seed 5 transaksi, TIDAK membuat user
 - backend/blockchain/seed_admin.ts     CLI provisioning akun ADMIN awal (aman untuk produksi)
 - backend/blockchain/seed_demo.ts      CLI data demo fiktif non-PII + PNG bukti (non-production)
@@ -78,7 +80,7 @@ Frontend (React 19 + Vite 8 + Tailwind 3 + React Router 7 + TanStack Query + vie
 Blockchain: kanonik di `blockchain/` (`contracts/ZakatVerify.sol`, `test/ZakatVerify.test.cjs` 27 unit tests, `scripts/deploy.cjs`, serta `hardhat.config.cjs` dengan optimizer & verifikasi Etherscan V2 Sepolia + Sourcify). Workspace lama (`contracts/` dan `backend/contracts/`) telah dikonsolidasikan dan dihapus.
 
 ## 4. Hak akses (diturunkan dari routes, verifikasi ulang bila route berubah)
-Role: USER, ADMIN, AMIL, AUDITOR. Login memakai USERNAME. Register selalu membuat USER.
+Role: USER, ADMIN, AMIL, AUDITOR. Login memakai email Supabase atau username akun lokal lama. Akun baru selalu mendapat USER pada login email terverifikasi pertama. Role dan token_version bersumber dari SQLite.
 - Publik: GET /campaigns, GET /campaigns/:id, GET /explorer/verify/*, GET /explorer/verify/lookup/:query,
           POST /auth/login, POST /auth/register, POST /auth/logout,
           GET /public/transparency (agregat + non-PII), GET /public/distributions (paginated JSON + ?format=csv non-PII),

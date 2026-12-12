@@ -200,8 +200,18 @@ cd frontend && npx tsc -b && npm run lint && npm run build
 
 ---
 
+## Masuk dengan Supabase Auth
+
+1. Di `backend/.env`, isi `SUPABASE_URL` dan `SUPABASE_PUBLISHABLE_KEY` dari proyek Supabase serta pertahankan `JWT_SECRET` lokal. Jangan gunakan service role. Jalankan ulang backend setelah perubahan konfigurasi.
+2. Aktifkan Email dan Confirm Email di Supabase Auth. Arahkan **Site URL** ke halaman login aplikasi, misalnya `http://localhost:5173/login` untuk Vite lokal. Untuk pendaftaran di luar anggota tim, ikuti [panduan SMTP Supabase](https://supabase.com/docs/guides/auth/auth-smtp). Pastikan `ALLOW_PUBLIC_REGISTRATION` tidak bernilai `false` jika pendaftaran publik diizinkan.
+3. Cadangkan `backend/database.sqlite` saat server berhenti sebelum migrasi pertama. Inisialisasi SQLite menambahkan `users.supabase_id` dengan indeks unik. Akun lama tetap memakai username, ID dan role semula. Mendaftar dengan email menghasilkan akun terpisah, tanpa mewarisi hak akses atau riwayat akun lama.
+4. Di `/register`, masukkan email dan kata sandi, ikuti tautan konfirmasi, lalu masuk di `/login`. UUID akun terverifikasi mendapat alias lokal dan role `USER` pada login pertama. Jika pendaftaran ditutup, akun email yang belum dipetakan juga tidak dapat masuk.
+5. Sesi email berakhir mengikuti masa berlaku access token Supabase. Masuk lagi setelah sesi berakhir. Backend memeriksa identitas ke Supabase untuk permintaan privat sehingga gangguan penyedia dapat menunda akses akun email. Sesi username tetap lokal.
+
+Uji terisolasi dari `backend/` dengan `NODE_ENV=test node --import tsx --test blockchain/tests/supabaseAuth.test.ts`. Pengujian menggunakan SQLite di memori dan respons Supabase simulasi.
+
 ## Hak Akses & Keamanan Ringkas
 
-- **Role**: `USER` (Muzakki/publik terdaftar), `AMIL`, `AUDITOR`, dan `ADMIN`. Login menggunakan `username` dengan sesi berbasis cookie **`HttpOnly` (`zakat_session`)**.
-- **Perlindungan Keamanan**: Hash kata sandi `bcrypt`, pencabutan sesi via `token_version` saat ganti sandi/perubahan role, account lockout setelah 5 percobaan gagal login (15 menit), proteksi CSRF Origin/Referer, validasi input `Zod`, magic-byte upload & sandbox header pada `/uploads/*`, serta validasi timestamp dan nominal pada webhook DOKU.
+- **Role**: `USER` (Muzakki/publik terdaftar), `AMIL`, `AUDITOR`, dan `ADMIN`. Login menggunakan email atau username lokal dengan sesi berbasis cookie **`HttpOnly` (`zakat_session`)**.
+- **Perlindungan Keamanan**: Hash kata sandi lokal `bcrypt`, pencabutan sesi via `token_version` saat ganti sandi/perubahan role, account lockout lokal setelah 5 percobaan gagal login (15 menit), proteksi CSRF Origin/Referer, validasi input `Zod`, magic-byte upload & sandbox header pada `/uploads/*`, serta validasi timestamp dan nominal pada webhook DOKU.
 - **Deploy Produksi**: Wajib menggunakan HTTPS reverse proxy, `NODE_ENV=production`, `TRUST_PROXY`, `CORS_ORIGIN` & `PUBLIC_FRONTEND_URL` eksplisit, rotasi `JWT_SECRET` & `PAYMENT_WEBHOOK_SECRET`, dompet signer baru non-Hardhat, dan backup berkala `backend/database.sqlite` + `backend/uploads/`.

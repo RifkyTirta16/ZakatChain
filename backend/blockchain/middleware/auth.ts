@@ -1,5 +1,6 @@
 import { Request, Response, NextFunction } from 'express';
 import jwt from 'jsonwebtoken';
+import { AuthFailure, verifyEmailSession, type EmailPrincipal } from '../utils/supabaseAuth.js';
 
 export type Role = 'ADMIN' | 'AMIL' | 'AUDITOR' | 'USER';
 export const ALLOWED_ROLES: readonly Role[] = ['ADMIN', 'AMIL', 'AUDITOR', 'USER'];
@@ -7,6 +8,7 @@ export const SESSION_COOKIE_NAME = 'zakat_session';
 const SESSION_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 
 export interface AuthRequest extends Request {
+  emailPrincipal?: EmailPrincipal;
   user?: { id: number; username: string; role: Role };
 }
 
@@ -27,13 +29,13 @@ export const readSessionCookie = (req: Request): string | null => {
   return null;
 };
 
-export const setSessionCookie = (res: Response, token: string) => {
+export const setSessionCookie = (res: Response, token: string, maxAge = SESSION_MAX_AGE_MS) => {
   res.cookie(SESSION_COOKIE_NAME, token, {
     httpOnly: true,
     sameSite: 'lax',
     secure: process.env.NODE_ENV === 'production',
     path: '/',
-    maxAge: SESSION_MAX_AGE_MS,
+    maxAge,
   });
 };
 
@@ -60,7 +62,7 @@ type VerifyTokenResult =
   | { ok: true; user: { id: number; username: string; role: Role } }
   | { ok: false; status: 401 | 503; error: string };
 
-const verifyActiveUserToken = async (req: Request): Promise<VerifyTokenResult> => {
+const verifyActiveUserToken = async (req: AuthRequest): Promise<VerifyTokenResult> => {
   const jwtSecret = getJwtSecret();
   if (!jwtSecret) {
     return { ok: false, status: 503, error: 'Authentication is not configured' };
@@ -88,7 +90,7 @@ const verifyActiveUserToken = async (req: Request): Promise<VerifyTokenResult> =
       return { ok: false, status: 503, error: 'Database is unavailable' };
     }
     const userRow = await db.get(
-      'SELECT id, username, role, COALESCE(token_version, 1) AS token_version FROM users WHERE id = ?',
+      'SELECT id, username, role, supabase_id, COALESCE(token_version, 1) AS token_version FROM users WHERE id = ?',
       [decoded.id]
     );
     if (
@@ -100,6 +102,21 @@ const verifyActiveUserToken = async (req: Request): Promise<VerifyTokenResult> =
       return { ok: false, status: 401, error: 'Session expired or revoked' };
     }
 
+    if (userRow.supabase_id) {
+      if (typeof decoded.providerToken !== 'string') {
+        return { ok: false, status: 401, error: 'Sesi email tidak valid.' };
+      }
+      try {
+        req.emailPrincipal = await verifyEmailSession(decoded.providerToken, userRow.supabase_id);
+      } catch (error) {
+        if (error instanceof AuthFailure && error.status === 401) {
+          return { ok: false, status: 401, error: 'Sesi email berakhir. Silakan masuk kembali.' };
+        }
+        return { ok: false, status: 503, error: 'Layanan autentikasi sedang tidak tersedia.' };
+      }
+    } else if (decoded.providerToken !== undefined) {
+      return { ok: false, status: 401, error: 'Sesi tidak valid.' };
+    }
     return { ok: true, user: { id: userRow.id, username: userRow.username, role: userRow.role as Role } };
   } catch {
     return { ok: false, status: 401, error: 'Invalid or expired token' };

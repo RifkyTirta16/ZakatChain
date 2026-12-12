@@ -8,8 +8,10 @@ import {
 } from 'react-router-dom';
 import RoleLayout from './components/layout/RoleLayout';
 import RequireRole from './components/layout/RequireRole';
-import { canAccessPath, getStoredSessionUser, rolesForPath, toRole, type SessionUser } from './components/layout/navConfig';
+import { canAccessPath, rolesForPath, toRole, type SessionUser } from './components/layout/navConfig';
 import apiClient from './utils/api';
+import { useQuery } from '@tanstack/react-query';
+import { isAxiosError } from 'axios';
 import { queryClient } from './queryClient';
 import { Button, Card, ErrorBoundary, Skeleton } from './components/ui';
 
@@ -91,53 +93,60 @@ const RoleDashboardSwitch = ({ user }: { user: SessionUser | null }) => {
   }
 };
 
+const sessionKey = ['auth', 'me'] as const;
+
 const MainApp = () => {
-  const [user, setUser] = useState<SessionUser | null>(() => getStoredSessionUser());
-  const [authHydrating, setAuthHydrating] = useState(true);
-  const [pendingRedirect] = useState<string | null>(() => sessionStorage.getItem('zakat_redirect'));
-
-  useEffect(() => {
-    let active = true;
-    apiClient
-      .get<{ user: SessionUser }>('/auth/me')
-      .then(({ data }) => {
-        if (!active || !data?.user) return;
-        setUser(data.user);
+  const [pendingRedirect] = useState(() => sessionStorage.getItem('zakat_redirect'));
+  const [logoutError, setLogoutError] = useState(false);
+  const session = useQuery({
+    queryKey: sessionKey,
+    retry: false,
+    queryFn: async ({ signal }) => {
+      try {
+        const { data } = await apiClient.get<{ user: SessionUser }>('/auth/me', { signal });
+        if (!data.user || !toRole(data.user.role)) return null;
         localStorage.setItem('zakat_user', JSON.stringify(data.user));
-      })
-      .catch(() => {
-        if (!active) return;
-        setUser(null);
-        localStorage.removeItem('zakat_user');
-      })
-      .finally(() => {
-        if (active) setAuthHydrating(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, []);
+        return data.user;
+      } catch (error) {
+        if (isAxiosError(error) && error.response?.status === 401) return null;
+        throw error;
+      }
+    },
+  });
+  const authHydrating = session.isPending;
+  const user = session.isError ? null : session.data ?? null;
 
   useEffect(() => {
-    if (user && sessionStorage.getItem('zakat_redirect')) {
+    if (user) {
       sessionStorage.removeItem('zakat_redirect');
+    } else {
+      localStorage.removeItem('zakat_user');
     }
   }, [user]);
 
-  const handleLoginSuccess = (userData: unknown) => {
-    queryClient.clear();
-    sessionStorage.removeItem('zakat_manual_logout');
-    setUser(userData as SessionUser);
-    localStorage.setItem('zakat_user', JSON.stringify(userData));
+  const replaceSession = (next: SessionUser | null) => {
+    queryClient.getMutationCache().clear();
+    queryClient.removeQueries({ predicate: query => query.queryKey[0] !== 'auth' });
+    queryClient.setQueryData(sessionKey, next);
+    setLogoutError(false);
   };
 
-  const handleLogout = () => {
-    sessionStorage.removeItem('zakat_redirect');
-    sessionStorage.setItem('zakat_manual_logout', '1');
-    setUser(null);
-    localStorage.removeItem('zakat_user');
-    queryClient.clear();
-    void apiClient.post('/auth/logout').catch(() => {});
+  const handleLoginSuccess = (userData: SessionUser) => {
+    sessionStorage.removeItem('zakat_manual_logout');
+    localStorage.setItem('zakat_user', JSON.stringify(userData));
+    replaceSession(userData);
+  };
+
+  const handleLogout = async () => {
+    try {
+      await apiClient.post('/auth/logout');
+      sessionStorage.removeItem('zakat_redirect');
+      sessionStorage.setItem('zakat_manual_logout', '1');
+      localStorage.removeItem('zakat_user');
+      replaceSession(null);
+    } catch {
+      setLogoutError(true);
+    }
   };
 
   const withSuspense = (element: ReactNode) => (
@@ -146,9 +155,16 @@ const MainApp = () => {
 
   const guarded = (path: string, element: ReactNode) => (
     <RoleLayout user={user} onLogout={handleLogout}>
-      <RequireRole user={user} roles={rolesForPath(path)} isHydrating={authHydrating}>
-        {withSuspense(element)}
-      </RequireRole>
+      {session.isError ? (
+        <Card className="max-w-md mx-auto my-12 p-6 space-y-4">
+          <p role="alert">Sesi belum dapat diperiksa. Periksa koneksi Anda.</p>
+          <Button onClick={() => void session.refetch()} loading={session.isFetching}>Coba Lagi</Button>
+        </Card>
+      ) : (
+        <RequireRole user={user} roles={rolesForPath(path)} isHydrating={authHydrating}>
+          {withSuspense(element)}
+        </RequireRole>
+      )}
     </RoleLayout>
   );
 
@@ -175,6 +191,11 @@ const MainApp = () => {
   return (
     <ErrorBoundary>
       <Router>
+      {logoutError && (
+        <p role="alert" className="bg-cream text-danger text-center py-3">
+          Keluar belum dapat dikonfirmasi. Periksa koneksi dan coba lagi.
+        </p>
+      )}
       <Routes>
         {/* Public Website Pages (render inside workspace ShellFrame when logged in) */}
         <Route path="/" element={alwaysPublic(<LandingPage />)} />
@@ -190,7 +211,7 @@ const MainApp = () => {
         <Route
           path="/login"
           element={
-            user
+            authHydrating ? <RouteFallback /> : user
               ? <Navigate to={loginRedirectTarget()} replace />
               : alwaysPublic(<LoginPage onLoginSuccess={handleLoginSuccess} />)
           }
@@ -198,9 +219,9 @@ const MainApp = () => {
         <Route
           path="/register"
           element={
-            user
+            authHydrating ? <RouteFallback /> : user
               ? <Navigate to="/dashboard" replace />
-              : alwaysPublic(<RegisterPage onLoginSuccess={handleLoginSuccess} />)
+              : alwaysPublic(<RegisterPage />)
           }
         />
 
