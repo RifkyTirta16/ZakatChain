@@ -1,7 +1,9 @@
 import { Request, Response } from 'express';
 import { getBlockchainProvider, getZakatContract, withTimeout } from '../utils/web3.js';
 import { AnomalyResolutionSchema, formatIssues, parsePagination } from '../utils/validation.js';
-import { logActivity } from '../utils/auditLogger.js';
+import { checkRecord, matchesRecord } from '../utils/recordIntegrity.js';
+import { runInTransaction } from '../models/db.js';
+import { requireAuditLog } from '../utils/auditLogger.js';
 import { ethers } from 'ethers';
 
 interface DetectedIssue {
@@ -16,7 +18,7 @@ export const scanForAnomalies = async (req: Request, res: Response) => {
   let provider: ReturnType<typeof getBlockchainProvider> | null = null;
   try {
     const transactions = await (db as any).all('SELECT * FROM transactions ORDER BY id DESC LIMIT 1000');
-    const detected: DetectedIssue[] = [];
+    const candidates: DetectedIssue[] = [];
 
     // Reuse a single provider/contract instance instead of building a new
     // JsonRpcProvider per transaction row.
@@ -59,6 +61,10 @@ export const scanForAnomalies = async (req: Request, res: Response) => {
         issues.push({ type: 'PROOF_CONFLICT', reason: 'Proof status is APPROVED but no file exists', priority: 'CRITICAL' });
       }
 
+      if (!matchesRecord(await checkRecord(db, tx))) {
+        issues.push({ type: 'AUDIT_INTEGRITY', reason: 'Hash laporan atau berkas bukti tidak dapat dikonfirmasi', priority: 'CRITICAL' });
+      }
+
       // Rule 4: Database vs Blockchain Mismatch
       if (tx.tx_hash && tx.audit_hash && contract && !rpcUnreachable) {
         try {
@@ -90,24 +96,24 @@ export const scanForAnomalies = async (req: Request, res: Response) => {
         }
       }
 
-      // Persist idempotently: skip issues already recorded as OPEN.
-      for (const issue of issues) {
-        const existing = await (db as any).get(
-          `SELECT id FROM anomalies WHERE transaction_id = ? AND type = ? AND status = 'OPEN'`,
-          [tx.id, issue.type]
-        );
-        if (!existing) {
-          await (db as any).run(
-            `INSERT INTO anomalies (transaction_id, type, reason, priority, status) VALUES (?, ?, ?, ?, ?)`,
-            [tx.id, issue.type, issue.reason, issue.priority, 'OPEN']
-          );
-          detected.push({ transactionId: tx.id, ...issue });
-        }
-      }
+      for (const issue of issues) candidates.push({ transactionId: tx.id, ...issue });
     }
 
-    await logActivity(req, 'SCAN_ANOMALIES', 'ANOMALY', null, null, `found:${detected.length}`);
-    // `detected` was previously never populated, so anomaliesFound was always 0.
+    // Network reads above must not hold a SQLite write lock.
+    const detected = await runInTransaction(db, async () => {
+      const added: DetectedIssue[] = [];
+      for (const issue of candidates) {
+        const result = await db.run(
+          `INSERT INTO anomalies (transaction_id, type, reason, priority, status)
+           SELECT ?, ?, ?, ?, 'OPEN' WHERE NOT EXISTS
+           (SELECT 1 FROM anomalies WHERE transaction_id = ? AND type = ? AND status = 'OPEN')`,
+          [issue.transactionId, issue.type, issue.reason, issue.priority, issue.transactionId, issue.type]
+        );
+        if (result.changes) added.push(issue);
+      }
+      await requireAuditLog(req, 'SCAN_ANOMALIES', 'ANOMALY', null, null, `found:${added.length}`);
+      return added;
+    });
     res.json({ message: 'Anomaly scan completed successfully', anomaliesFound: detected.length, anomalies: detected });
   } catch (error: any) {
     console.error('[ANOMALY SCAN ERROR]', error?.message);
@@ -175,15 +181,15 @@ export const resolveAnomaly = async (req: Request, res: Response) => {
   const { status, follow_up } = parsed.data;
 
   try {
-    const existing = await (db as any).get('SELECT status FROM anomalies WHERE id = ?', [Number(id)]);
-    if (!existing) {
-      return res.status(404).json({ error: 'Anomaly not found' });
-    }
-    await (db as any).run(
-      `UPDATE anomalies SET status = ?, follow_up = ? WHERE id = ?`,
-      [status, follow_up ?? null, Number(id)]
-    );
-    await logActivity(req, 'RESOLVE_ANOMALY', 'ANOMALY', Number(id), existing.status, status);
+    const updated = await runInTransaction(db, async () => {
+      const existing = await db.get('SELECT status FROM anomalies WHERE id = ?', [Number(id)]);
+      if (!existing) return false;
+      await db.run('UPDATE anomalies SET status = ?, follow_up = ? WHERE id = ?',
+        [status, follow_up ?? null, Number(id)]);
+      await requireAuditLog(req, 'RESOLVE_ANOMALY', 'ANOMALY', Number(id), existing.status, status);
+      return true;
+    });
+    if (!updated) return res.status(404).json({ error: 'Anomaly not found' });
     res.json({ message: 'Anomaly status updated' });
   } catch (error: any) {
     console.error('[RESOLVE ANOMALY ERROR]', error?.message);

@@ -1,5 +1,7 @@
 import { Request, Response } from 'express';
-import { logActivity } from '../utils/auditLogger.js';
+import { checkRecord, matchesRecord } from '../utils/recordIntegrity.js';
+import { runInTransaction } from '../models/db.js';
+import { requireAuditLog } from '../utils/auditLogger.js';
 import { ProofStatusSchema, formatIssues } from '../utils/validation.js';
 
 export const updateProofStatus = async (req: Request, res: Response) => {
@@ -23,32 +25,39 @@ export const updateProofStatus = async (req: Request, res: Response) => {
   }
 
   try {
-    const oldRecord = await (db as any).get(
-      'SELECT proof_status, proof_url, blockchain_status FROM transactions WHERE id = ?',
-      [numericId]
-    );
-    if (!oldRecord) {
-      return res.status(404).json({ error: 'Transaction not found' });
-    }
-    if (oldRecord.blockchain_status === 'REVOKED') {
-      return res.status(409).json({
-        error: 'Laporan yang telah dicabut di blockchain tidak dapat diubah status buktinya.',
-      });
-    }
-    if (status === 'APPROVED' && !oldRecord.proof_url) {
-      return res.status(409).json({
-        error: 'Tidak dapat menyetujui laporan karena berkas bukti penyaluran belum diunggah.',
-      });
-    }
+    const result = await runInTransaction(db, async () => {
+      const oldRecord = await db.get(
+        'SELECT * FROM transactions WHERE id = ?',
+        [numericId]
+      );
+      if (!oldRecord) {
+        return { code: 404, body: { error: 'Transaction not found' } };
+      }
+      if (oldRecord.blockchain_status === 'REVOKED') {
+        return { code: 409, body: {
+          error: 'Laporan yang telah dicabut di blockchain tidak dapat diubah status buktinya.',
+        } };
+      }
+      if (status === 'APPROVED' && !oldRecord.proof_url) {
+        return { code: 409, body: {
+          error: 'Tidak dapat menyetujui laporan karena berkas bukti penyaluran belum diunggah.',
+        } };
+      }
 
-    await (db as any).run(
-      `UPDATE transactions SET proof_status = ?, proof_rejection_reason = ? WHERE id = ?`,
-      [status, status === 'REJECTED' ? reason ?? null : null, numericId]
-    );
+      if (status === 'APPROVED' && !matchesRecord(await checkRecord(db, oldRecord))) {
+        return { code: 409, body: { error: 'Integritas laporan atau berkas bukti tidak dapat dikonfirmasi.' } };
+      }
 
-    await logActivity(req, 'UPDATE_PROOF_STATUS', 'TRANSACTION', numericId, oldRecord.proof_status, status);
+      await db.run(
+        `UPDATE transactions SET proof_status = ?, proof_rejection_reason = ? WHERE id = ?`,
+        [status, status === 'REJECTED' ? reason ?? null : null, numericId]
+      );
 
-    res.json({ message: `Proof status updated to ${status}` });
+      await requireAuditLog(req, 'UPDATE_PROOF_STATUS', 'TRANSACTION', numericId, oldRecord.proof_status, status);
+
+      return { code: 200, body: { message: `Proof status updated to ${status}` } };
+    });
+    return res.status(result.code).json(result.body);
   } catch (error: any) {
     console.error('[PROOF STATUS ERROR]', error?.message);
     res.status(500).json({ error: 'Failed to update proof status' });

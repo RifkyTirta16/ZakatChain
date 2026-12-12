@@ -15,7 +15,7 @@ const canonicalize = (value: unknown): unknown => {
   return value;
 };
 
-export const generateAuditHash = (data: any): string => {
+export const generateAuditHash = (data: unknown): string => {
   const stringifiedData = JSON.stringify(canonicalize(data));
   return crypto.createHash('sha256').update(stringifiedData).digest('hex');
 };
@@ -31,7 +31,7 @@ export const generateAuditHash = (data: any): string => {
  * Including the monotonically increasing database id keeps the hash a stable
  * SHA-256 fingerprint of the record while guaranteeing uniqueness per row.
  * Records written before this change keep their content-only hash and continue
- * to verify, because verification reads the stored hash rather than recomputing it.
+ * to use the legacy comparison in utils/recordIntegrity.ts.
  */
-export const generateRecordAuditHash = (data: any, recordId: number): string =>
+export const generateRecordAuditHash = (data: object, recordId: number): string =>
   generateAuditHash({ ...canonicalize(data) as Record<string, unknown>, record_id: recordId });

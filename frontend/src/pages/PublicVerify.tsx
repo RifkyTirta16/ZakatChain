@@ -32,7 +32,6 @@ interface VerificationData {
   block_number?: number | null;
   proof_status?: string | null;
   revoke_tx_hash?: string | null;
-  revoke_reason?: string | null;
   allocations?: Array<{ region: string; amount: number }>;
 }
 
@@ -48,6 +47,8 @@ interface VerificationResponse {
   status: string;
   match?: boolean;
   donation_reference?: string;
+  report_scope?: 'CAMPAIGN_POOL';
+  integrity?: 'MATCH' | 'LEGACY_MATCH' | 'MISMATCH' | 'UNAVAILABLE' | null;
   verdict?: {
     label: string;
     tone: 'success' | 'danger' | 'warning' | 'info' | 'neutral';
@@ -149,7 +150,7 @@ const PublicVerify = () => {
           Cek Keabsahan Penyaluran Zakat
         </h1>
         <p className="text-sm text-slate-600 max-w-xl mx-auto leading-relaxed">
-          Periksa apakah laporan penyaluran atau Bukti Setor Zakat Anda sudah tercatat utuh dan terverifikasi pada sistem.
+          Periksa status Bukti Setor Zakat atau cocokkan hash laporan dengan catatan Ethereum.
         </p>
         <div className="flex justify-center pt-1">
           <NetworkBadge />
@@ -234,6 +235,16 @@ const PublicVerify = () => {
                 )}
               </div>
               <p className="text-sm font-medium leading-relaxed">{verdict.summary}</p>
+              {result.report_scope === 'CAMPAIGN_POOL' && (
+                <p className="text-sm">
+                  Laporan dan nominal di bawah merangkum penyaluran program. Alokasi untuk satu donasi tidak dapat ditentukan dari laporan ini.
+                </p>
+              )}
+              {result.integrity === 'LEGACY_MATCH' && (
+                <p className="text-sm">
+                  Format hash lama hanya mencakup data inti laporan. Rincian alokasi wilayah belum termasuk dalam pemeriksaan hash.
+                </p>
+              )}
             </div>
           </div>
 
