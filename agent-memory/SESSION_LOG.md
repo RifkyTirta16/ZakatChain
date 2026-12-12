@@ -1,5 +1,11 @@
 # Session Log
 
+## 2026-12-12 — fix/phase-one-integrity
+- `backend/blockchain/models/db.ts` mengisolasi transaksi. Audit wajib untuk mutasi Phase 1 dan `backend/blockchain/utils/paymentSettlement.ts` menyatukan pemeriksaan pembayaran.
+- `backend/blockchain/utils/recordIntegrity.ts` dan `frontend/src/pages/PublicVerify.tsx` memeriksa cakupan hash dan menjelaskan batas laporan program untuk BSZ.
+- [TERVERIFIKASI: node --import tsx --test] 42/42 pada enam berkas terpilih, termasuk 17 tes baru. curl 200/201/400/401/403/409 pada Express terisolasi, tsc, build, lint dan Chromium 375/1366 lulus.
+- Verifikasi eksternal terbatas pada simulasi lokal. Tidak ada migrasi skema, pembayaran nyata atau transaksi blockchain. Perubahan pengguna yang sudah ada dipisahkan.
+
 ## 2026-12-12 — feat/supabase-auth
 - `backend/blockchain/utils/supabaseAuth.ts`, middleware, controller, validasi dan migrasi SQLite menambahkan login email dan mempertahankan akses username lokal.
 - `frontend/src/MainApp.tsx`, halaman auth dan RequireRole menunggu sesi server. Konfigurasi lokal diabaikan Git.

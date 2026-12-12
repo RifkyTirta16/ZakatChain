@@ -50,6 +50,10 @@ Backend (Express 5 + TS via tsx, port 5000, prefix /api, ESM "type: module"):
 - backend/blockchain/utils/            crypto.ts, validation.ts (Zod), web3.ts, auditLogger.ts, doku.ts, csv.ts
 - backend/blockchain/utils/supabaseAuth.ts  autentikasi email Supabase dan pemetaan UUID ke akun lokal
 - backend/blockchain/tests/supabaseAuth.test.ts  tes integrasi auth terisolasi
+- backend/blockchain/utils/paymentSettlement.ts  validasi pasangan pembayaran/donasi dan perubahan saldo atomik
+- backend/blockchain/utils/recordIntegrity.ts  hitung ulang hash, verifikasi berkas dan kompatibilitas arsip
+- backend/blockchain/tests/phaseOne.test.ts  regresi konkurensi SQLite, audit dan verifikasi laporan
+- backend/blockchain/tests/paymentIntegrity.test.ts  regresi nominal, idempotensi dan konsistensi pembayaran
 - backend/blockchain/seed.ts           seed 5 transaksi, TIDAK membuat user
 - backend/blockchain/seed_admin.ts     CLI provisioning akun ADMIN awal (aman untuk produksi)
 - backend/blockchain/seed_demo.ts      CLI data demo fiktif non-PII + PNG bukti (non-production)

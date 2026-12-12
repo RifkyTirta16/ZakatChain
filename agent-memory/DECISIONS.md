@@ -12,3 +12,11 @@
 ## DEC-008 — 2026-12-12 — Supabase Auth untuk akun email
 
 Pertahankan username lokal, ID, role dan relasi donasi lama. Gunakan Auth API Supabase dari Express untuk akun email baru. Petakan UUID terverifikasi ke akun lokal terpisah dengan role awal `USER`. Hindari penggabungan otomatis berdasarkan metadata atau nama yang sama karena dapat memindahkan hak akses dan riwayat akun. Pemeriksaan identitas daring menambah latensi dan memerlukan Supabase tersedia untuk sesi email. Sesi berakhir bersama access token, tanpa menyimpan refresh token.
+
+## DEC-009 — 2026-12-12 — Isolasi transaksi pada koneksi SQLite bersama
+
+Gunakan antrean per koneksi dan AsyncLocalStorage untuk mengenali perintah milik transaksi aktif. Mengantrekan BEGIN saja masih memungkinkan kueri dari permintaan lain masuk ke transaksi yang sama. Pencatatan audit wajib untuk mutasi Phase 1. Jika audit gagal, batalkan mutasi lokal. Tidak ada transaksi SQL yang menunggu penambangan blok. Pemulihan setelah RPC sukses namun pencatatan lokal gagal menggunakan rekonsiliasi atau sinkronisasi ulang status pencabutan. Alternatif memindahkan semua data ke PostgreSQL ditunda ke fase migrasi.
+
+## DEC-010 — 2026-12-12 — Versi hash laporan dan keterbatasan BSZ
+
+Pakai penanda versi pada salt acak untuk laporan baru. Pertahankan hash arsip agar referensi yang sudah tercatat tetap berlaku. Periksa berkas dan hitung ulang isi laporan sesuai format asal sebelum menyatakan kecocokan. Status on-chain saja tidak memastikan persetujuan auditor maupun kebenaran distribusi fisik. Karena donasi dan penyaluran terkait melalui program, BSZ terkonfirmasi hanya dapat menampilkan konteks penyaluran program sejak waktu donasi. Jangan menyimpulkan penyaluran individual.
