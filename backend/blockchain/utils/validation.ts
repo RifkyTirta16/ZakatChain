@@ -21,11 +21,11 @@ const trimmedString = (max = MAX_TEXT) =>
  * Amounts arrive as multipart form strings ("500000") and as JSON numbers.
  * Rejecting non-finite and negative values here prevents NaN reaching SQLite.
  */
-const amountValue = z.preprocess(
-  (val) => (typeof val === 'string' && val.trim() !== '' ? Number(val) : val),
+export const RupiahSchema = z.preprocess(
+  value => typeof value === 'string' && /^\d+(?:\.0+)?$/.test(value.trim()) ? Number(value) : value,
   z
     .number({ message: 'Nominal harus berupa angka' })
-    .finite('Nominal harus berupa angka yang valid')
+    .int('Nominal harus berupa rupiah bulat')
     .positive('Nominal harus lebih besar dari 0')
     .max(1_000_000_000_000, 'Nominal melebihi batas yang diizinkan')
 );
@@ -51,7 +51,7 @@ const allocationItemSchema = z.object({
   region: trimmedString(MAX_TEXT).refine((value) => value.length >= 2, {
     message: 'Wilayah alokasi harus diisi',
   }),
-  amount: amountValue,
+  amount: RupiahSchema,
   notes: z
     .string()
     .transform((value) => value.trim())
@@ -60,7 +60,7 @@ const allocationItemSchema = z.object({
 });
 
 export const TransactionSchema = z.object({
-  amount: amountValue,
+  amount: RupiahSchema,
   donor_name: z
     .string()
     .transform((value) => value.trim())
@@ -171,12 +171,32 @@ export const CampaignUpdateSchema = z
     message: 'Minimal satu field harus diperbarui',
   });
 
+const sessionReference = z.string().trim().min(1).max(120);
+export const WebhookSchema = z.object({
+  donation_id: z.union([z.number(), z.string().regex(/^\d+$/).transform(Number)]).pipe(z.number().int().positive()).optional(),
+  session_id: sessionReference.optional(),
+  payment_session_id: sessionReference.optional(),
+  provider_tx_id: z.string().trim().min(1).max(200),
+  status: z.enum(['SUCCESS', 'FAILED']),
+  amount: RupiahSchema.optional(),
+}).refine(data => data.donation_id || data.session_id || data.payment_session_id)
+  .refine(data => !data.session_id || !data.payment_session_id || data.session_id === data.payment_session_id)
+  .refine(data => data.status !== 'SUCCESS' || data.amount !== undefined);
+
+export const DokuNotificationSchema = z.object({
+  order: z.object({ invoice_number: sessionReference, amount: RupiahSchema.optional() }),
+  transaction: z.object({
+    status: z.string().toUpperCase().pipe(z.enum(['SUCCESS', 'PAID', 'FAILED', 'EXPIRED', 'PENDING'])),
+    original_request_id: z.string().trim().min(1).max(180).optional(),
+  }),
+});
+
 export const PaymentIntentSchema = z.object({
   campaign_id: z.preprocess(
     (val) => (typeof val === 'string' && val.trim() !== '' ? Number(val) : val),
     z.number({ message: 'ID kampanye tidak valid' }).int().positive().optional()
   ).optional(),
-  amount: amountValue,
+  amount: RupiahSchema,
   donor_name: z
     .string()
     .transform((value) => value.trim())

@@ -1,7 +1,9 @@
 import { Request, Response } from 'express';
 import crypto from 'node:crypto';
 import os from 'node:os';
-import { PaymentIntentSchema, formatIssues, parsePagination } from '../utils/validation.js';
+import { applyProviderSettlement, expirePaymentAndDonation } from '../utils/paymentSettlement.js';
+import { requireAuditLog } from '../utils/auditLogger.js';
+import { WebhookSchema, DokuNotificationSchema, PaymentIntentSchema, formatIssues, parsePagination } from '../utils/validation.js';
 import { runInTransaction } from '../models/db.js';
 import {
   createDokuQrisCheckout,
@@ -58,20 +60,6 @@ const recordPollCooldown = (key: string, now = Date.now()) => {
 };
 
 const escapeLike = (value: string) => value.replace(/[\\%_]/g, (match) => `\\${match}`);
-
-const markExpiredStatements = async (db: any, sessionId: string) => {
-  await db.run(
-    "UPDATE payments SET status = 'EXPIRED', updated_at = CURRENT_TIMESTAMP WHERE payment_session_id = ? AND status = 'PENDING'",
-    [sessionId]
-  );
-  await db.run(
-    "UPDATE donations SET status = 'EXPIRED' WHERE payment_reference = ? AND status = 'PENDING'",
-    [sessionId]
-  );
-};
-
-const expirePaymentAndDonation = (db: any, sessionId: string) =>
-  runInTransaction(db, async () => markExpiredStatements(db, sessionId));
 
 const resolveFrontendOrigin = (req: Request): string => {
   const configured = process.env.PUBLIC_FRONTEND_URL?.trim();
@@ -221,6 +209,7 @@ export const createPaymentSession = async (req: Request, res: Response) => {
         [donationId, 'INTENT_CREATED', JSON.stringify({ sessionId, amount })]
       );
 
+      await requireAuditLog(req, 'PAYMENT_INTENT', 'DONATION', donationId, null, 'PENDING');
       return { paymentId: inserted.lastID as number, donationId };
     });
 
@@ -235,22 +224,21 @@ export const createPaymentSession = async (req: Request, res: Response) => {
           customerName: donor_name ?? undefined,
           dueMinutes: QRIS_SANDBOX_CONFIG.sessionTtlMinutes,
         });
+        await runInTransaction(db, async () => {
+          await db.run(
+            "UPDATE payments SET provider_tx_id = ?, updated_at = CURRENT_TIMESTAMP WHERE payment_session_id = ? AND status = 'PENDING'",
+            [`DOKU-SESSION:${dokuRes.tokenId}`, sessionId]
+          );
+          await db.run(
+            'INSERT INTO payment_events (donation_id, event_type, payload) VALUES (?, ?, ?)',
+            [result.donationId, 'DOKU_CHECKOUT_CREATED',
+              JSON.stringify({ sessionId, tokenId: dokuRes.tokenId, checkoutUrl: dokuRes.checkoutUrl })]
+          );
+        });
         dokuCheckoutUrl = dokuRes.checkoutUrl;
-        await (db as any).run(
-          'UPDATE payments SET provider_tx_id = ?, updated_at = CURRENT_TIMESTAMP WHERE payment_session_id = ?',
-          [`DOKU-SESSION:${dokuRes.tokenId}`, sessionId]
-        );
-        await (db as any).run(
-          'INSERT INTO payment_events (donation_id, event_type, payload) VALUES (?, ?, ?)',
-          [
-            result.donationId,
-            'DOKU_CHECKOUT_CREATED',
-            JSON.stringify({ sessionId, tokenId: dokuRes.tokenId, checkoutUrl: dokuCheckoutUrl }),
-          ]
-        );
       } catch (dokuErr: any) {
         if (process.env.NODE_ENV === 'production') {
-          await expirePaymentAndDonation(db as any, sessionId);
+          await expirePaymentAndDonation(req, sessionId);
           console.error('[DOKU CHECKOUT PRODUCTION ERROR]', dokuErr?.message || 'DOKU unreachable');
           return res.status(502).json({ error: 'Gateway pembayaran DOKU sedang tidak tersedia' });
         }
@@ -310,13 +298,12 @@ export const getPaymentStatus = async (req: Request, res: Response) => {
       return res.status(403).json({ error: 'Insufficient permissions' });
     }
 
-    let status = payment.status;
-    if (status === 'PENDING' && payment.expires_at && Date.parse(payment.expires_at) < Date.now()) {
+    const initialStatus = payment.status;
+    if (initialStatus === 'PENDING' && payment.expires_at && Date.parse(payment.expires_at) < Date.now()) {
       // Persist the expiry atomically to both payments and donations so stale pending rows never linger.
-      await expirePaymentAndDonation(db as any, sessionId);
-      status = 'EXPIRED';
+      await expirePaymentAndDonation(req, sessionId);
     } else if (
-      status === 'PENDING' &&
+      initialStatus === 'PENDING' &&
       isDokuConfigured() &&
       process.env.NODE_ENV !== 'test' &&
       typeof payment.provider_tx_id === 'string' &&
@@ -327,31 +314,31 @@ export const getPaymentStatus = async (req: Request, res: Response) => {
       try {
         const dokuStatus = await fetchDokuOrderStatus(sessionId);
         if (dokuStatus.status === 'PAID') {
-          const settled = await applyProviderSettlement(db, {
+          await applyProviderSettlement(req, {
             sessionId,
             status: 'SUCCESS',
             providerTxId: `DOKU-${dokuStatus.originalRequestId || sessionId}`,
             eventType: 'DOKU_STATUS_PAID',
             expectedAmount: dokuStatus.amount,
           });
-          if (settled.code === 200) status = 'CONFIRMED';
         } else if (dokuStatus.status === 'FAILED') {
-          const settled = await applyProviderSettlement(db, {
+          await applyProviderSettlement(req, {
             sessionId,
             status: 'FAILED',
             providerTxId: `DOKU-FAIL-${dokuStatus.originalRequestId || sessionId}`,
             eventType: 'DOKU_STATUS_FAILED',
           });
-          if (settled.code === 200) status = 'FAILED';
         } else if (dokuStatus.status === 'EXPIRED') {
-          await expirePaymentAndDonation(db as any, sessionId);
-          status = 'EXPIRED';
+          await expirePaymentAndDonation(req, sessionId);
         }
       } catch (syncErr: any) {
         console.warn('[DOKU STATUS SYNC]', syncErr?.message || 'Status lookup skipped');
       }
     }
 
+    // A webhook may have committed while the provider lookup was in flight.
+    const latest = await db.get('SELECT status FROM payments WHERE payment_session_id = ?', [sessionId]);
+    const status = latest.status;
     let resumeFields: Record<string, unknown> = {};
     const clientStatus = toClientStatus(status, payment.expires_at);
     if (clientStatus === 'PENDING') {
@@ -408,108 +395,6 @@ export const getPaymentStatus = async (req: Request, res: Response) => {
   }
 };
 
-interface ProviderSettlementInput {
-  donationId?: number | null;
-  sessionId?: string | null;
-  status: 'SUCCESS' | 'FAILED';
-  providerTxId: string;
-  eventType?: string;
-  expectedAmount?: number | undefined;
-}
-
-const applyProviderSettlement = async (db: any, opts: ProviderSettlementInput) =>
-  runInTransaction(db, async () => {
-    const existingEvent = await db.get(
-      'SELECT id FROM payment_events WHERE provider_tx_id = ?',
-      [opts.providerTxId]
-    );
-    if (existingEvent) return { code: 200, body: { status: 'ALREADY_PROCESSED' } };
-
-    let donation: any = null;
-    if (opts.donationId !== undefined && opts.donationId !== null) {
-      donation = await db.get(
-        'SELECT id, campaign_id, amount, status FROM donations WHERE id = ?',
-        [opts.donationId]
-      );
-      if (!donation) return { code: 404, body: { error: 'Donation not found' } };
-    } else if (opts.sessionId) {
-      donation = await db.get(
-        'SELECT id, campaign_id, amount, status FROM donations WHERE payment_reference = ?',
-        [opts.sessionId]
-      );
-    }
-
-    let payment: any = null;
-    if (opts.sessionId) {
-      payment = await db.get(
-        'SELECT payment_session_id, amount, status, expires_at FROM payments WHERE payment_session_id = ?',
-        [opts.sessionId]
-      );
-      if (!payment) return { code: 404, body: { error: 'Payment session not found' } };
-    }
-
-    const referenceAmount = payment?.amount ?? donation?.amount;
-    if (
-      opts.expectedAmount !== undefined &&
-      referenceAmount !== undefined &&
-      Math.abs(Number(referenceAmount) - opts.expectedAmount) >= 0.01
-    ) {
-      return { code: 409, body: { error: 'Payment amount mismatch' } };
-    }
-
-    if (
-      opts.status === 'SUCCESS' &&
-      (payment?.status === 'CONFIRMED' || payment?.status === 'PAID' || donation?.status === 'CONFIRMED')
-    ) {
-      return { code: 200, body: { status: 'ALREADY_CONFIRMED' } };
-    }
-
-    if (donation && donation.status !== 'PENDING') {
-      return { code: 409, body: { error: 'Donation has already reached a terminal status' } };
-    }
-
-    if (payment && opts.sessionId) {
-      if (payment.status !== 'PENDING') {
-        return { code: 409, body: { error: 'Payment session has already reached a terminal status' } };
-      }
-      if (payment.expires_at && Date.parse(payment.expires_at) < Date.now()) {
-        await markExpiredStatements(db, opts.sessionId);
-        return { code: 409, body: { error: 'Payment session has expired' } };
-      }
-    }
-
-    await db.run(
-      'INSERT INTO payment_events (donation_id, provider_tx_id, event_type, payload) VALUES (?, ?, ?, ?)',
-      [
-        donation?.id ?? null,
-        opts.providerTxId,
-        opts.eventType ?? opts.status,
-        JSON.stringify({ session_id: opts.sessionId ?? null, status: opts.status }),
-      ]
-    );
-
-    const nextDonationStatus = opts.status === 'SUCCESS' ? 'CONFIRMED' : 'FAILED';
-    if (donation) {
-      await db.run('UPDATE donations SET status = ? WHERE id = ?', [nextDonationStatus, donation.id]);
-      if (nextDonationStatus === 'CONFIRMED' && donation.campaign_id) {
-        await db.run(
-          'UPDATE campaigns SET current_amount = COALESCE(current_amount, 0) + ? WHERE id = ?',
-          [Number(donation.amount) || 0, donation.campaign_id]
-        );
-      }
-    }
-
-    const nextPaymentStatus = opts.status === 'SUCCESS' ? 'CONFIRMED' : 'FAILED';
-    if (payment && opts.sessionId) {
-      await db.run(
-        `UPDATE payments SET status = ?, provider_tx_id = ?, updated_at = CURRENT_TIMESTAMP WHERE payment_session_id = ?`,
-        [nextPaymentStatus, opts.providerTxId, opts.sessionId]
-      );
-    }
-
-    return { code: 200, body: { status: 'EVENT_PROCESSED' } };
-  });
-
 /**
  * Provider webhook.
  *
@@ -519,7 +404,6 @@ const applyProviderSettlement = async (db: any, opts: ProviderSettlementInput) =
  * single IMMEDIATE transaction.
  */
 export const handlePaymentWebhook = async (req: Request, res: Response) => {
-  const { db } = req;
   const secret = process.env.PAYMENT_WEBHOOK_SECRET;
   if (!secret) return res.status(503).json({ error: 'Payment webhook is not configured' });
 
@@ -549,33 +433,16 @@ export const handlePaymentWebhook = async (req: Request, res: Response) => {
     return res.status(401).json({ error: 'Webhook timestamp is required in production' });
   }
 
-  const donationId = body.donation_id === undefined ? null : Number(body.donation_id);
-  const sessionId = typeof body.session_id === 'string' ? body.session_id : (typeof body.payment_session_id === 'string' ? body.payment_session_id : null);
-  const status = body.status;
-  const providerTxId = body.provider_tx_id;
-  const rawAmount = body.amount;
-  const webhookAmount = rawAmount !== undefined && rawAmount !== null && rawAmount !== '' ? Number(rawAmount) : undefined;
-
-  if ((donationId !== null && (!Number.isSafeInteger(donationId) || donationId < 1)) ||
-      (donationId === null && !sessionId) ||
-      !['SUCCESS', 'FAILED'].includes(status) ||
-      typeof providerTxId !== 'string' || providerTxId.trim().length < 1 || providerTxId.length > 200) {
-    return res.status(400).json({ error: 'Invalid webhook payload' });
-  }
-  if (webhookAmount !== undefined && (!Number.isFinite(webhookAmount) || webhookAmount <= 0)) {
-    return res.status(400).json({ error: 'Invalid webhook payment amount' });
-  }
-  if (status === 'SUCCESS' && webhookAmount === undefined) {
-    return res.status(400).json({ error: 'Payment amount is required for SUCCESS webhook' });
-  }
-
+  const parsed = WebhookSchema.safeParse(body);
+  if (!parsed.success) return res.status(400).json({ error: 'Invalid webhook payload' });
+  const event = parsed.data;
   try {
-    const outcome = await applyProviderSettlement(db, {
-      donationId,
-      sessionId,
-      status,
-      providerTxId,
-      expectedAmount: status === 'SUCCESS' ? webhookAmount : undefined,
+    const outcome = await applyProviderSettlement(req, {
+      donationId: event.donation_id,
+      sessionId: event.session_id ?? event.payment_session_id,
+      status: event.status,
+      providerTxId: event.provider_tx_id,
+      expectedAmount: event.amount,
     });
     res.status(outcome.code).json(outcome.body);
   } catch (error: any) {
@@ -589,9 +456,8 @@ export const handlePaymentWebhook = async (req: Request, res: Response) => {
  * Verifies DOKU HMACSHA256 signature over raw request body and components.
  */
 export const handleDokuNotification = async (req: Request, res: Response) => {
-  const { db } = req;
   const cfg = getDokuConfig();
-  if (!cfg.secretKey) {
+  if (!cfg.secretKey || !cfg.clientId) {
     return res.status(503).json({ error: 'DOKU webhook is not configured' });
   }
 
@@ -621,72 +487,20 @@ export const handleDokuNotification = async (req: Request, res: Response) => {
   }
 
   const body = req.body ?? {};
-  const invoiceNumber = typeof body?.order?.invoice_number === 'string' ? body.order.invoice_number.trim() : '';
-  const rawOrderAmount = body?.order?.amount;
-  const orderAmount = rawOrderAmount !== undefined && rawOrderAmount !== null ? Number(rawOrderAmount) : undefined;
-  if (orderAmount !== undefined && (!Number.isFinite(orderAmount) || orderAmount <= 0)) {
-    return res.status(400).json({ error: 'Invalid DOKU order amount' });
-  }
-  const txStatus = String(body?.transaction?.status || '').toUpperCase();
-  const providerTxId =
-    typeof body?.transaction?.original_request_id === 'string' && body.transaction.original_request_id.trim()
-      ? `DOKU-${body.transaction.original_request_id.trim()}`
-      : invoiceNumber
-        ? `DOKU-NOTIFY-${invoiceNumber}-${txStatus}`
-        : '';
-
-  if (!invoiceNumber || !providerTxId) {
-    return res.status(400).json({ error: 'Invalid DOKU notification payload' });
-  }
-  if (txStatus === 'PENDING') {
-    return res.status(200).json({ status: 'IGNORED_PENDING' });
-  }
-  if (!['SUCCESS', 'PAID', 'FAILED', 'EXPIRED'].includes(txStatus)) {
-    return res.status(400).json({ error: 'Unsupported DOKU transaction status' });
-  }
-
+  const parsed = DokuNotificationSchema.safeParse(body);
+  if (!parsed.success) return res.status(400).json({ error: 'Invalid DOKU notification payload' });
+  const { order, transaction } = parsed.data;
+  if (transaction.status === 'PENDING') return res.status(200).json({ status: 'IGNORED_PENDING' });
+  const status = transaction.status === 'PAID' ? 'SUCCESS' : transaction.status;
   try {
-    if (txStatus === 'EXPIRED') {
-      const outcome = await runInTransaction(db as any, async () => {
-        const existingEvent = await (db as any).get(
-          'SELECT id FROM payment_events WHERE provider_tx_id = ?',
-          [providerTxId]
-        );
-        if (existingEvent) return { code: 200, body: { status: 'ALREADY_PROCESSED' } };
-        const payment = await (db as any).get(
-          'SELECT payment_session_id FROM payments WHERE payment_session_id = ?',
-          [invoiceNumber]
-        );
-        if (!payment) return { code: 404, body: { error: 'Payment session not found' } };
-        const donation = await (db as any).get(
-          'SELECT id FROM donations WHERE payment_reference = ?',
-          [invoiceNumber]
-        );
-        await markExpiredStatements(db, invoiceNumber);
-        await (db as any).run(
-          'INSERT INTO payment_events (donation_id, provider_tx_id, event_type, payload) VALUES (?, ?, ?, ?)',
-          [
-            donation?.id ?? null,
-            providerTxId,
-            'DOKU_NOTIFY_EXPIRED',
-            JSON.stringify({ session_id: invoiceNumber, status: 'EXPIRED' }),
-          ]
-        );
-        return { code: 200, body: { status: 'EXPIRED_RECORDED' } };
-      });
-      return res.status(outcome.code).json(outcome.body);
-    }
-
-    const mappedStatus: 'SUCCESS' | 'FAILED' = txStatus === 'SUCCESS' || txStatus === 'PAID' ? 'SUCCESS' : 'FAILED';
-    if (mappedStatus === 'SUCCESS' && orderAmount === undefined) {
-      return res.status(400).json({ error: 'DOKU settlement notification requires order.amount' });
-    }
-    const outcome = await applyProviderSettlement(db, {
-      sessionId: invoiceNumber,
-      status: mappedStatus,
-      providerTxId,
-      eventType: `DOKU_NOTIFY_${txStatus}`,
-      expectedAmount: mappedStatus === 'SUCCESS' ? orderAmount : undefined,
+    const outcome = await applyProviderSettlement(req, {
+      sessionId: order.invoice_number,
+      status,
+      providerTxId: transaction.original_request_id
+        ? `DOKU-${transaction.original_request_id}`
+        : `DOKU-NOTIFY-${order.invoice_number}-${transaction.status}`,
+      eventType: `DOKU_NOTIFY_${transaction.status}`,
+      expectedAmount: order.amount,
     });
     res.status(outcome.code).json(outcome.body);
   } catch (error: any) {
@@ -694,66 +508,6 @@ export const handleDokuNotification = async (req: Request, res: Response) => {
     res.status(500).json({ error: 'DOKU webhook processing failed' });
   }
 };
-
-interface SandboxConfirmOptions {
-  sessionId: string;
-  providerPrefix: string;
-  eventType: string;
-  requester?: AuthRequest['user'];
-  idempotentPaid?: boolean;
-}
-
-const confirmSandboxSession = async (db: any, opts: SandboxConfirmOptions) =>
-  runInTransaction(db, async () => {
-    const payment = await db.get(
-      'SELECT payment_session_id, amount, status, expires_at FROM payments WHERE payment_session_id = ?',
-      [opts.sessionId]
-    );
-    if (!payment) return { code: 404, body: { error: 'Payment session not found' } };
-    if (opts.idempotentPaid && (payment.status === 'CONFIRMED' || payment.status === 'PAID')) {
-      return { code: 200, body: { status: 'PAID', session_id: opts.sessionId, already_confirmed: true } };
-    }
-    if (payment.status !== 'PENDING') {
-      return { code: 409, body: { error: 'Payment session is no longer pending' } };
-    }
-    if (payment.expires_at && Date.parse(payment.expires_at) < Date.now()) {
-      await markExpiredStatements(db, opts.sessionId);
-      return { code: 409, body: { error: 'Payment session has expired' } };
-    }
-
-    const donation = await db.get(
-      'SELECT id, donor_id, campaign_id, amount, status FROM donations WHERE payment_reference = ?',
-      [opts.sessionId]
-    );
-    if (
-      opts.requester &&
-      opts.requester.role !== 'ADMIN' &&
-      (!donation || donation.donor_id === null || donation.donor_id !== opts.requester.id)
-    ) {
-      return { code: 403, body: { error: 'Insufficient permissions' } };
-    }
-
-    const providerTxId = `${opts.providerPrefix}-${opts.sessionId}`;
-    await db.run(
-      `UPDATE payments SET status = 'CONFIRMED', provider_tx_id = ?, updated_at = CURRENT_TIMESTAMP WHERE payment_session_id = ?`,
-      [providerTxId, opts.sessionId]
-    );
-    if (donation && donation.status === 'PENDING') {
-      await db.run("UPDATE donations SET status = 'CONFIRMED' WHERE id = ?", [donation.id]);
-      if (donation.campaign_id) {
-        await db.run(
-          'UPDATE campaigns SET current_amount = COALESCE(current_amount, 0) + ? WHERE id = ?',
-          [Number(donation.amount) || 0, donation.campaign_id]
-        );
-      }
-    }
-    await db.run(
-      'INSERT INTO payment_events (donation_id, provider_tx_id, event_type, payload) VALUES (?, ?, ?, ?)',
-      [donation?.id ?? null, providerTxId, opts.eventType, JSON.stringify({ session_id: opts.sessionId })]
-    );
-
-    return { code: 200, body: { status: 'PAID', session_id: opts.sessionId, provider_tx_id: providerTxId } };
-  });
 
 /**
  * Local development / demo sandbox helper to mark an active PENDING session as PAID.
@@ -763,18 +517,15 @@ export const sandboxConfirmPayment = async (req: Request, res: Response) => {
   if (process.env.NODE_ENV === 'production') {
     return res.status(403).json({ error: 'Sandbox confirmation is disabled in production' });
   }
-  const { db } = req;
   const sessionId = typeof req.params.sessionId === 'string' ? req.params.sessionId : '';
   if (!sessionId || sessionId.length > 120) {
     return res.status(400).json({ error: 'A valid payment session ID is required' });
   }
 
   try {
-    const outcome = await confirmSandboxSession(db as any, {
-      sessionId,
-      providerPrefix: 'SANDBOX',
-      eventType: 'SANDBOX_CONFIRMED',
-      requester: (req as AuthRequest).user,
+    const outcome = await applyProviderSettlement(req, {
+      sessionId, status: 'SUCCESS', providerTxId: `SANDBOX-${sessionId}`,
+      eventType: 'SANDBOX_CONFIRMED', sandbox: 'owner',
     });
     res.status(outcome.code).json(outcome.body);
   } catch (error: any) {
@@ -838,7 +589,6 @@ export const scanConfirmSandboxPayment = async (req: Request, res: Response) => 
   if (process.env.NODE_ENV === 'production') {
     return res.status(403).json({ error: 'Sandbox QR confirmation is disabled in production' });
   }
-  const { db } = req;
   const sessionId = typeof req.params.sessionId === 'string' ? req.params.sessionId : '';
   const token = typeof req.body?.token === 'string'
     ? req.body.token
@@ -853,11 +603,9 @@ export const scanConfirmSandboxPayment = async (req: Request, res: Response) => 
   }
 
   try {
-    const outcome = await confirmSandboxSession(db as any, {
-      sessionId,
-      providerPrefix: 'SANDBOX-QR',
-      eventType: 'SANDBOX_QR_SCANNED',
-      idempotentPaid: true,
+    const outcome = await applyProviderSettlement(req, {
+      sessionId, status: 'SUCCESS', providerTxId: `SANDBOX-QR-${sessionId}`,
+      eventType: 'SANDBOX_QR_SCANNED', sandbox: 'scan',
     });
     res.status(outcome.code).json(outcome.body);
   } catch (error: any) {

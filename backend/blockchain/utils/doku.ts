@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import https from 'node:https';
+import { RupiahSchema } from './validation.js';
 
 export interface DokuConfig {
   baseUrl: string;
@@ -215,6 +216,11 @@ export const createDokuQrisCheckout = async (input: {
   };
 };
 
+interface DokuStatusResponse {
+  order?: { amount?: number | string; invoice_number?: string };
+  transaction?: { status?: string; original_request_id?: string };
+}
+
 export const fetchDokuOrderStatus = async (invoiceNumber: string): Promise<DokuOrderStatusResult> => {
   const cfg = getDokuConfig();
   if (!cfg.clientId || !cfg.secretKey) {
@@ -232,10 +238,7 @@ export const fetchDokuOrderStatus = async (invoiceNumber: string): Promise<DokuO
     requestTarget: target,
   });
 
-  const { statusCode, data } = await dokuHttpsRequest<{
-    order?: { amount?: number | string };
-    transaction?: { status?: string; original_request_id?: string };
-  }>(`${cfg.baseUrl}${target}`, {
+  const { statusCode, data } = await dokuHttpsRequest<DokuStatusResponse>(`${cfg.baseUrl}${target}`, {
     method: 'GET',
     headers: {
       'Client-Id': cfg.clientId,
@@ -249,12 +252,18 @@ export const fetchDokuOrderStatus = async (invoiceNumber: string): Promise<DokuO
     throw new Error(`DOKU status lookup returned HTTP ${statusCode}`);
   }
 
+  return parseDokuStatus(invoiceNumber, data);
+};
+
+export const parseDokuStatus = (invoiceNumber: string, data: DokuStatusResponse): DokuOrderStatusResult => {
   const rawStatus = String(data?.transaction?.status || 'PENDING').toUpperCase();
-  const rawAmt = data?.order?.amount;
-  const parsedAmt =
-    rawAmt !== undefined && rawAmt !== null && Number.isFinite(Number(rawAmt))
-      ? Number(rawAmt)
-      : undefined;
+  if (data.order?.invoice_number !== undefined && data.order.invoice_number !== invoiceNumber) {
+    throw new Error('DOKU returned a different invoice');
+  }
+  const amount = RupiahSchema.safeParse(data.order?.amount);
+  if (!amount.success && (data.order?.amount !== undefined || rawStatus === 'SUCCESS' || rawStatus === 'PAID')) {
+    throw new Error('DOKU returned a missing or invalid amount');
+  }
   const mapped: DokuOrderStatusResult['status'] =
     rawStatus === 'SUCCESS' || rawStatus === 'PAID'
       ? 'PAID'
@@ -268,6 +277,6 @@ export const fetchDokuOrderStatus = async (invoiceNumber: string): Promise<DokuO
     status: mapped,
     rawStatus,
     originalRequestId: data?.transaction?.original_request_id,
-    amount: parsedAmt,
+    amount: amount.data,
   };
 };
