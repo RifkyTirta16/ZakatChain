@@ -1,4 +1,5 @@
 
+import { AsyncLocalStorage } from 'node:async_hooks';
 import sqlite3 from 'sqlite3';
 import { open } from 'sqlite';
 import path from 'node:path';
@@ -256,27 +257,57 @@ export const initDb = async (filename = process.env.DATABASE_PATH || path.join(b
      )`
   );
 
-  return db;
+  return isolateStatements(db);
 };
 
-/**
- * Runs `operation` inside an IMMEDIATE transaction so a failure cannot leave a
- * partially applied multi-statement write behind.
- */
+const pending = new WeakMap<Db, Promise<void>>();
+const owner = new AsyncLocalStorage<{ db: Db; active: boolean }>();
+
+// SQLite transactions belong to the connection. A standalone statement from a
+// different request must also wait, or it could be committed/rolled back with it.
+function enqueue<T>(db: Db, operation: () => Promise<T>): Promise<T> {
+  const previous = pending.get(db) ?? Promise.resolve();
+  const task = previous.then(operation);
+  pending.set(db, task.then(() => undefined, () => undefined));
+  return task;
+}
+
+const statementMethods = new Set(['get', 'all', 'run', 'exec', 'each', 'prepare', 'close']);
+
+function isolateStatements(connection: Db): Db {
+  const db: Db = new Proxy(connection, {
+    get(target, key) {
+      const method = Reflect.get(target, key);
+      if (typeof key !== 'string' || !statementMethods.has(key)) return method;
+      return (...args: unknown[]) => {
+        const execute = () => Reflect.apply(method, target, args) as Promise<unknown>;
+        const scope = owner.getStore();
+        return scope?.active && scope.db === db ? execute() : enqueue(db, execute);
+      };
+    },
+  });
+  return db;
+}
+
 export async function runInTransaction<T>(db: Db, operation: () => Promise<T>): Promise<T> {
-  await (db as any).exec('BEGIN IMMEDIATE');
-  try {
-    const result = await operation();
-    await (db as any).exec('COMMIT');
-    return result;
-  } catch (error) {
+  const scope = owner.getStore();
+  if (scope?.active && scope.db === db) throw new Error('Nested transactions are not supported');
+  const transaction = { db, active: true };
+  return enqueue(db, () => owner.run(transaction, async () => {
     try {
-      await (db as any).exec('ROLLBACK');
-    } catch {
-      // Preserve the original failure.
+      await db.exec('BEGIN IMMEDIATE');
+      try {
+        const result = await operation();
+        await db.exec('COMMIT');
+        return result;
+      } catch (error) {
+        await db.exec('ROLLBACK');
+        throw error;
+      }
+    } finally {
+      transaction.active = false;
     }
-    throw error;
-  }
+  }));
 }
 
 export type Database = Db;

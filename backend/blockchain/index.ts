@@ -134,7 +134,7 @@ app.get('/health', (req, res) => {
   res.json({ status: 'ok' });
 });
 
-let dbInstance: any;
+let dbInstance: ReturnType<typeof initDb> | undefined;
 
 /** Close the cached database between HTTP integration tests using temp files. */
 export const resetDbForTests = async () => {
@@ -142,17 +142,19 @@ export const resetDbForTests = async () => {
     throw new Error('Database reset is only available in the test environment');
   }
   if (dbInstance) {
-    await dbInstance.close();
+    await (await dbInstance).close();
     dbInstance = undefined;
   }
 };
 
 app.use(async (req, res, next) => {
   try {
-    if (!dbInstance) {
-      dbInstance = await initDb();
-    }
-    (req as any).db = dbInstance;
+    // Concurrent first requests must share the same migration and connection.
+    dbInstance ??= initDb().catch(error => {
+      dbInstance = undefined;
+      throw error;
+    });
+    req.db = await dbInstance;
     next();
   } catch (error: any) {
     console.error('[DATABASE INITIALIZATION ERROR]', error);
