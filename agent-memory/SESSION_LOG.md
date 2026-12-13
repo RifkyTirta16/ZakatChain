@@ -1,5 +1,10 @@
 # Session Log
 
+## 2026-12-13 — Visibilitas kata sandi dan email Auth
+- `frontend/src/components/ui/Input.tsx` menyediakan tombol tampilkan atau sembunyikan pada setiap kolom sandi secara terpisah.
+- `backend/confirmSignup.html` dan `backend/resetPassword.html` memakai tautan bawaan Supabase. Subjek tercatat di `README.md`.
+- [TERVERIFIKASI: npx tsc -b, npm run build, npm run lint, Chromium] Delapan kolom diuji pada 375 dan 1366 piksel, dua templat pada 375 dan 640 piksel. Simulasi lokal tanpa pengiriman email.
+
 ## 2026-12-13 — Phase 2 · feat/phase-two-auth
 - `backend/blockchain/utils/authSession.ts` dan `backend/blockchain/controllers/mfaController.ts` menegakkan sesi dan MFA untuk ADMIN/AUDITOR pada kedua jenis login.
 - `frontend/src/components/auth/MfaChallenge.tsx` dan `frontend/src/components/auth/PasswordRecovery.tsx` menyediakan pemasangan, pemulihan dan reset email PKCE simulasi.

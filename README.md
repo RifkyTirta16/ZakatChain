@@ -210,6 +210,19 @@ cd frontend && npx tsc -b && npm run lint && npm run build
 4. Di `/register`, masukkan email dan kata sandi, ikuti tautan konfirmasi, lalu masuk di `/login`. UUID akun terverifikasi mendapat alias lokal dan role `USER` pada login pertama. Jika pendaftaran ditutup, akun email yang belum dipetakan juga tidak dapat masuk.
 5. Setelah pembaruan Phase 2, semua pengguna masuk ulang sekali. Sesi aplikasi berlaku maksimal 24 jam. Server menyimpan token Supabase terenkripsi di SQLite, memperbaruinya saat diperlukan dan memeriksa UUID untuk akses privat. Gangguan Supabase dapat menunda akses akun email. Akun username tetap lokal.
 
+### Tampilan kata sandi dan email akun
+
+Ikon mata di login, pendaftaran, reset dan profil hanya menampilkan isi kolom yang sedang diisi. Setiap kolom memiliki pengaturan sendiri. Kolom kembali tersamarkan setelah isinya dikosongkan.
+
+Pada proyek hosted, salin HTML dan subjek berikut ke [Email Templates di Supabase](https://supabase.com/dashboard/project/_/auth/templates). Perubahan file lokal atau build frontend tidak otomatis memperbarui email yang dikirim penyedia.
+
+| Templat Supabase | Subjek | HTML |
+| --- | --- | --- |
+| Confirm signup | Konfirmasi email Anda untuk ZakatChain | [backend/confirmSignup.html](backend/confirmSignup.html) |
+| Reset password | Atur ulang kata sandi akun ZakatChain Anda | [backend/resetPassword.html](backend/resetPassword.html) |
+
+Pertahankan `{{ .ConfirmationURL }}` sebagai tujuan tombol. Periksa pratinjau, simpan, lalu buka kembali kedua templat untuk mengecek subjek dan isi. Gunakan tautan simulasi untuk pengujian lokal. Lihat [dokumentasi templat Supabase](https://supabase.com/docs/guides/auth/auth-email-templates).
+
 ### Verifikasi dua langkah dan pemulihan
 
 - Pada login pertama setelah perubahan ini, setiap Admin dan Auditor memasangkan aplikasi autentikator melalui QR atau kunci manual. Simpan kode pemulihan sekali pakai secara terpisah. Masukkan 6 angka dari aplikasi dalam 5 menit. Setelah 5 kegagalan, ulangi login. Pengguna berikutnya pada peran yang sama juga harus memasangkan perangkat masing-masing.

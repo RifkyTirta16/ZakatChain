@@ -39,6 +39,8 @@ Root:
 - README.md                            panduan setup tim, env, blockchain lokal, & seeder
 
 Backend (Express 5 + TS via tsx, port 5000, prefix /api, ESM "type: module"):
+- backend/confirmSignup.html           templat konfirmasi email Supabase
+- backend/resetPassword.html           templat pemulihan kata sandi Supabase
 - backend/blockchain/index.ts          entry server
 - backend/blockchain/routes/*.ts       endpoint
 - backend/blockchain/controllers/*.ts  logika (admin, anomaly, audit, auth, campaign, dashboard,
