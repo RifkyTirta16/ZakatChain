@@ -1,5 +1,11 @@
 # Session Log
 
+## 2026-12-13 — Phase 2 · feat/phase-two-auth
+- `backend/blockchain/utils/authSession.ts` dan `backend/blockchain/controllers/mfaController.ts` menegakkan sesi dan MFA untuk ADMIN/AUDITOR pada kedua jenis login.
+- `frontend/src/components/auth/MfaChallenge.tsx` dan `frontend/src/components/auth/PasswordRecovery.tsx` menyediakan pemasangan, pemulihan dan reset email PKCE simulasi.
+- [TERVERIFIKASI: npx tsc --noEmit, node --import tsx --test, curl, npx tsc -b, npm run build, npm run lint, Chromium] 54/54 tes terpilih lulus, UI diuji pada 375 dan 1366 piksel. Tidak ada email nyata.
+- [TERVERIFIKASI: PRAGMA integrity_check, foreign_key_check] Cadangan sebelum migrasi, 13 akun tetap ada, dua tabel baru dan nol pelanggaran FK.
+
 ## 2026-12-12 — fix/phase-one-integrity
 - `backend/blockchain/models/db.ts` mengisolasi transaksi. Audit wajib untuk mutasi Phase 1 dan `backend/blockchain/utils/paymentSettlement.ts` menyatukan pemeriksaan pembayaran.
 - `backend/blockchain/utils/recordIntegrity.ts` dan `frontend/src/pages/PublicVerify.tsx` memeriksa cakupan hash dan menjelaskan batas laporan program untuk BSZ.

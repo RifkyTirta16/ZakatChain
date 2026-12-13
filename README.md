@@ -47,6 +47,8 @@ cp frontend/.env.example frontend/.env
 
 Isi variabel wajib di `backend/.env`:
 - `JWT_SECRET` — string acak minimal 32 karakter (buat cepat dengan `node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"`).
+- `AUTH_ENCRYPTION_KEY` — 32 byte acak kriptografis dalam 64 karakter hex, terpisah dari `JWT_SECRET`. Buat dan simpan di pengelola rahasia. Pertahankan kunci yang sama saat restart dan pemulihan cadangan. Kehilangan kunci membuat faktor MFA tidak dapat dibuka. Rotasi memerlukan enkripsi ulang.
+- `AUTH_REDIRECT_ORIGIN` — origin frontend untuk pemulihan email, misalnya `http://localhost:5173`. Gunakan HTTPS di produksi.
 - `PAYMENT_WEBHOOK_SECRET` — secret acak bebas untuk dev lokal / sandbox webhook.
 - `BLOCKCHAIN_PRIVATE_KEY` — saat menjalankan node Hardhat lokal (`npm run node:local`), gunakan private key akun `#0` yang dicetak di terminal Hardhat **hanya untuk pengembangan lokal**.
 - `DOKU_CLIENT_ID`, `DOKU_SECRET_KEY`, `DOKU_API_KEY` *(opsional)* — bila ingin menguji Checkout QRIS DOKU Sandbox; tanpa ini, mode QRIS Sandbox lokal tetap berjalan.
@@ -206,9 +208,15 @@ cd frontend && npx tsc -b && npm run lint && npm run build
 2. Aktifkan Email dan Confirm Email di Supabase Auth. Arahkan **Site URL** ke halaman login aplikasi, misalnya `http://localhost:5173/login` untuk Vite lokal. Untuk pendaftaran di luar anggota tim, ikuti [panduan SMTP Supabase](https://supabase.com/docs/guides/auth/auth-smtp). Pastikan `ALLOW_PUBLIC_REGISTRATION` tidak bernilai `false` jika pendaftaran publik diizinkan.
 3. Cadangkan `backend/database.sqlite` saat server berhenti sebelum migrasi pertama. Inisialisasi SQLite menambahkan `users.supabase_id` dengan indeks unik. Akun lama tetap memakai username, ID dan role semula. Mendaftar dengan email menghasilkan akun terpisah, tanpa mewarisi hak akses atau riwayat akun lama.
 4. Di `/register`, masukkan email dan kata sandi, ikuti tautan konfirmasi, lalu masuk di `/login`. UUID akun terverifikasi mendapat alias lokal dan role `USER` pada login pertama. Jika pendaftaran ditutup, akun email yang belum dipetakan juga tidak dapat masuk.
-5. Sesi email berakhir mengikuti masa berlaku access token Supabase. Masuk lagi setelah sesi berakhir. Backend memeriksa identitas ke Supabase untuk permintaan privat sehingga gangguan penyedia dapat menunda akses akun email. Sesi username tetap lokal.
+5. Setelah pembaruan Phase 2, semua pengguna masuk ulang sekali. Sesi aplikasi berlaku maksimal 24 jam. Server menyimpan token Supabase terenkripsi di SQLite, memperbaruinya saat diperlukan dan memeriksa UUID untuk akses privat. Gangguan Supabase dapat menunda akses akun email. Akun username tetap lokal.
 
-Uji terisolasi dari `backend/` dengan `NODE_ENV=test node --import tsx --test blockchain/tests/supabaseAuth.test.ts`. Pengujian menggunakan SQLite di memori dan respons Supabase simulasi.
+### Verifikasi dua langkah dan pemulihan
+
+- Pada login pertama setelah perubahan ini, setiap Admin dan Auditor memasangkan aplikasi autentikator melalui QR atau kunci manual. Simpan kode pemulihan sekali pakai secara terpisah. Masukkan 6 angka dari aplikasi dalam 5 menit. Setelah 5 kegagalan, ulangi login. Pengguna berikutnya pada peran yang sama juga harus memasangkan perangkat masing-masing.
+- Saat kehilangan perangkat, masukkan kata sandi dan pilih **Gunakan kode pemulihan**. Pasangkan perangkat baru, simpan kode pemulihan baru, lalu konfirmasikan dengan kode dari autentikator. Sesudah konfirmasi, sesi lama dan kode pemulihan lama tidak berlaku. Jika perangkat dan kode sama-sama hilang, belum tersedia pemulihan mandiri.
+- Untuk akun email, daftarkan `http://localhost:5173/reset-password` di **Authentication → URL Configuration → Redirect URLs** Supabase. Untuk produksi daftarkan URL HTTPS yang sesuai dengan `AUTH_REDIRECT_ORIGIN` ditambah `/reset-password`. Gunakan domain yang sama saat meminta dan membuka tautan. Pastikan proxy melayani rute React tersebut dan tidak mencatat parameter kode pemulihan. Lihat [Redirect URLs](https://supabase.com/docs/guides/auth/redirect-urls) dan [PKCE](https://supabase.com/docs/guides/auth/sessions/pkce-flow).
+- Pilih **Lupa kata sandi?** dan buka email terbaru di peramban yang sama. Cookie pemulihan berlaku maksimal satu jam. Segera selesaikan setelah membuka tautan karena kode dari penyedia berumur pendek. Jika tautan kedaluwarsa, minta tautan baru. Penggantian sandi membatalkan sesi lama dan mempertahankan MFA. Akun username tidak memakai pemulihan email.
+- Uji dari `backend/` dengan `NODE_ENV=test node --import tsx --test blockchain/tests/supabaseAuth.test.ts blockchain/tests/phaseTwo.test.ts`. Suite menggunakan SQLite di memori serta simulasi Supabase. Pengiriman email, pengaturan SMTP dan daftar URL di proyek aktif perlu diverifikasi terpisah sebelum peluncuran.
 
 ## Hak Akses & Keamanan Ringkas
 

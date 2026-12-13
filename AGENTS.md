@@ -49,6 +49,11 @@ Backend (Express 5 + TS via tsx, port 5000, prefix /api, ESM "type: module"):
 - backend/blockchain/models/db.ts      init SQLite + migrasi aditif (FK on, WAL on)
 - backend/blockchain/utils/            crypto.ts, validation.ts (Zod), web3.ts, auditLogger.ts, doku.ts, csv.ts
 - backend/blockchain/utils/supabaseAuth.ts  autentikasi email Supabase dan pemetaan UUID ke akun lokal
+- backend/blockchain/controllers/mfaController.ts  pemasangan, verifikasi, pemulihan autentikator
+- backend/blockchain/controllers/recoveryController.ts  pemulihan kata sandi email dengan PKCE
+- backend/blockchain/utils/authSession.ts  tiket MFA, sesi SQLite dan token Supabase terenkripsi
+- backend/blockchain/utils/totp.ts  TOTP, URI autentikator dan pembuatan faktor
+- backend/blockchain/tests/phaseTwo.test.ts  regresi MFA lokal dan email
 - backend/blockchain/tests/supabaseAuth.test.ts  tes integrasi auth terisolasi
 - backend/blockchain/utils/paymentSettlement.ts  validasi pasangan pembayaran/donasi dan perubahan saldo atomik
 - backend/blockchain/utils/recordIntegrity.ts  hitung ulang hash, verifikasi berkas dan kompatibilitas arsip
@@ -78,6 +83,8 @@ Frontend (React 19 + Vite 8 + Tailwind 3 + React Router 7 + TanStack Query + vie
                              auth/, dashboard/, ethereum/, layout/, mapping/,
                              ui/ (inkl. SlideOverDrawer, PaginationBar, ErrorBoundary, badgeStatus)
 - frontend/src/utils/        api.ts (axios), format.ts, regions.ts, cityCoords.ts, zakat.ts
+- frontend/src/components/auth/MfaChallenge.tsx  pemasangan dan verifikasi dua langkah
+- frontend/src/components/auth/PasswordRecovery.tsx  permintaan tautan dan reset sandi
 - frontend/src/assets/       zakatchain-logo.png (mark logo geometris ETH)
 - frontend/tailwind.config.js  token desain (lihat docs/design/DESIGN_SYSTEM.md & DESIGN.md)
 
@@ -86,10 +93,12 @@ Blockchain: kanonik di `blockchain/` (`contracts/ZakatVerify.sol`, `test/ZakatVe
 ## 4. Hak akses (diturunkan dari routes, verifikasi ulang bila route berubah)
 Role: USER, ADMIN, AMIL, AUDITOR. Login memakai email Supabase atau username akun lokal lama. Akun baru selalu mendapat USER pada login email terverifikasi pertama. Role dan token_version bersumber dari SQLite.
 - Publik: GET /campaigns, GET /campaigns/:id, GET /explorer/verify/*, GET /explorer/verify/lookup/:query,
-          POST /auth/login, POST /auth/register, POST /auth/logout,
+          POST /auth/login, POST /auth/register, POST /auth/logout, POST /auth/forgot-password,
           GET /public/transparency (agregat + non-PII), GET /public/distributions (paginated JSON + ?format=csv non-PII),
           GET /public/network, POST /payments/webhook, POST /payments/doku/notify (HMACSHA256),
           GET /payments/sandbox/session/:sessionId & POST /payments/sandbox/scan-confirm/:sessionId (non-production, token HMAC)
+- Pra-sesi: POST /auth/mfa/verify (tiket 5 menit untuk ADMIN dan AUDITOR lokal maupun email),
+  POST /auth/reset-password (kode Supabase dan cookie PKCE dari peramban yang meminta).
 - Login saja: GET /auth/me, PATCH /auth/password (ubah sandi akun sendiri), GET /donations/me/overview,
   dashboard/stats (non-PII & tanpa anomaly internal untuk USER), mapping (stats, recommendations, region/:r),
   payments (generate/session/create/status/verify dengan cek pemilik), POST /payments/sandbox/confirm/:sessionId (non-production)
@@ -105,7 +114,7 @@ Role: USER, ADMIN, AMIL, AUDITOR. Login memakai email Supabase atau username aku
 Endpoint baru WAJIB punya authenticate + authorize yang sesuai. Default: paling ketat.
 
 ## 5. Database (SQLite)
-Tabel: users, transactions, transaction_allocations, mustahik, campaigns, donations,
+Tabel: users, auth_sessions, mfa_factors, transactions, transaction_allocations, mustahik, campaigns, donations,
 payments, payment_events, anomalies, audit_logs, reconciliation_logs, poverty_stats.
 - Skema asli: sqlite3 backend/database.sqlite ".schema"
 - Migrasi harus ADITIF (ADD COLUMN / CREATE IF NOT EXISTS). Dilarang DROP, TRUNCATE,

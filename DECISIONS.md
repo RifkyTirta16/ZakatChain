@@ -111,3 +111,9 @@ Gunakan antrean per koneksi dan AsyncLocalStorage untuk mengenali perintah milik
 ## DEC-010 — 2026-12-12 — Versi hash laporan dan keterbatasan BSZ
 
 Pakai penanda versi pada salt acak untuk laporan baru. Pertahankan hash arsip agar referensi yang sudah tercatat tetap berlaku. Periksa berkas dan hitung ulang isi laporan sesuai format asal sebelum menyatakan kecocokan. Status on-chain saja tidak memastikan persetujuan auditor maupun kebenaran distribusi fisik. Karena donasi dan penyaluran terkait melalui program, BSZ terkonfirmasi hanya dapat menampilkan konteks penyaluran program sejak waktu donasi. Jangan menyimpulkan penyaluran individual.
+
+## DEC-011 — 2026-12-13 — Sesi server dan MFA untuk dua jalur login
+
+Wajibkan TOTP di lapisan Express untuk ADMIN dan AUDITOR. MFA yang hanya diterapkan di penyedia email tidak mencakup akun username lama. Pemeriksaan ini berlaku pada API ZakatChain dan tidak mengubah tingkat autentikasi sesi Supabase di luar aplikasi. Tiket tahap pertama tidak memberi akses data. Kode pemulihan hanya mengizinkan pemasangan ulang yang wajib dikonfirmasi dengan TOTP baru.
+
+Perbarui desain sesi DEC-008 dengan referensi ke sesi SQLite dan simpan token penyedia terenkripsi di server. Konsekuensinya adalah login ulang saat migrasi dan kewajiban menjaga kunci enkripsi terpisah dari cadangan database. Gunakan PKCE untuk reset email tanpa memberi sesi aplikasi otomatis. Penyegaran saat ini mengasumsikan satu proses Node. Beberapa proses memerlukan koordinasi lintas proses sebelum diaktifkan.

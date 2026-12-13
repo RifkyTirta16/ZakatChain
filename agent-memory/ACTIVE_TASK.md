@@ -1,5 +1,7 @@
 # Active Task / Recovery Checkpoint
 
+**2026-12-13 · feat/phase-two-auth** — [TERVERIFIKASI: 54/54 tes terpilih, curl, Chromium, tsc, build, lint] Phase 2 lokal mencakup MFA wajib ADMIN/AUDITOR, pembaruan sesi dan reset email simulasi. Migrasi SQLite menjaga 13 akun. Semua pengguna perlu masuk ulang. Berikutnya verifikasi Redirect URLs dan SMTP sebelum peluncuran. Tidak ada email nyata yang dikirim.
+
 **2026-12-12 · fix/phase-one-integrity** — Phase 1 diuji lokal. [TERVERIFIKASI: 42/42 tes terpilih, curl lokal, build, lint, Chromium] Perubahan SQLite, audit, pembayaran, pemeriksaan berkas/hash dan BSZ siap ditinjau. Tidak ada perubahan skema atau pengiriman transaksi. Pengujian DOKU dan blockchain memakai simulasi. Langkah berikutnya meninjau hasil dan menyelaraskan suite lama secara terpisah.
 
 ## Checkpoint Supabase Auth

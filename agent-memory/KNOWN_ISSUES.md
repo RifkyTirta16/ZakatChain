@@ -1,5 +1,7 @@
 # Known Issues / Verification Limits
 
+- 2026-12-13 [TERVERIFIKASI: backend/blockchain/tests/supabaseAuth.test.ts, backend/blockchain/tests/phaseTwo.test.ts] Reset dan refresh diuji dengan simulasi. SMTP dan Redirect URLs proyek aktif belum diuji. MFA diterapkan di API ZakatChain. Kehilangan autentikator sekaligus kode pemulihan belum dapat ditangani mandiri. [ASUMSI] Satu proses backend untuk koordinasi refresh.
+
 - 2026-12-12 [TERVERIFIKASI: backend/blockchain/tests/phaseOne.test.ts, backend/blockchain/tests/paymentIntegrity.test.ts] Phase 1 menangani benturan transaksi, mutasi tanpa audit, ketidaksesuaian pembayaran dan verifikasi hash tersimpan tanpa penghitungan ulang. Batas cakupan — hash lama tidak mengikat rincian alokasi. Pengujian memakai SQLite terisolasi, provider simulasi dan RPC simulasi. Tidak ada transaksi eksternal.
 - 2026-12-12 [TERVERIFIKASI: pemeriksaan awal sebelum Phase 1] Suite lama di luar 6 suite terpilih belum hijau. Lima berkas backend gagal pada pengujian awal di sandbox yang membatasi port lokal. Beberapa tes lama masih mengharapkan token JSON atau nominal webhook opsional. `frontend/tests/rbacAndStatus.test.ts:5` mengimpor modul yang tidak tersedia. Perubahan tes lama milik pengguna tetap dipertahankan.
 - No Git repo at workspace root, no diff/history or recoverable commit available.
