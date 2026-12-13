@@ -16,6 +16,7 @@ import { queryClient } from './queryClient';
 import { Button, Card, ErrorBoundary, Skeleton } from './components/ui';
 
 // Eager Auth & Landing
+import PasswordRecovery from './components/auth/PasswordRecovery';
 import LoginPage from './components/auth/LoginPage';
 import RegisterPage from './components/auth/RegisterPage';
 import LandingPage from './pages/public/LandingPage';
@@ -205,6 +206,8 @@ const MainApp = () => {
         <Route path="/campaigns/:id" element={publicOrWorkspace(<CampaignDetail />)} />
         <Route path="/calculator" element={publicOrWorkspace(<ZakatCalculatorPage />)} />
         <Route path="/verify" element={publicOrWorkspace(<PublicVerify />)} />
+        <Route path="/forgot-password" element={alwaysPublic(<PasswordRecovery mode="request" />)} />
+        <Route path="/reset-password" element={alwaysPublic(<PasswordRecovery mode="reset" onReset={() => replaceSession(null)} />)} />
         <Route path="/sandbox/pay/:sessionId" element={alwaysPublic(<SandboxPayPage />)} />
 
         {/* Authentication Pages */}

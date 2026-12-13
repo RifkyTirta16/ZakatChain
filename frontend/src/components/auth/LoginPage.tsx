@@ -6,11 +6,14 @@ import apiClient from '../../utils/api';
 import { Button, Card, Input } from '../ui';
 import { PoweredByEthereum } from '../ethereum';
 
+import MfaChallenge, { type Challenge, type LoginResult } from './MfaChallenge';
+
 interface LoginPageProps {
   onLoginSuccess: (user: SessionUser) => void;
 }
 
 const LoginPage = ({ onLoginSuccess }: LoginPageProps) => {
+  const [challenge, setChallenge] = useState<Challenge | null>(null);
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
@@ -26,10 +29,15 @@ const LoginPage = ({ onLoginSuccess }: LoginPageProps) => {
     setLoading(true);
     try {
       const account = identifier.trim();
-      const { data } = await apiClient.post<{ user: SessionUser }>('/auth/login', {
+      const { data } = await apiClient.post<LoginResult>('/auth/login', {
         ...(account.includes('@') ? { email: account } : { username: account }),
         password,
       });
+      if ('mfaRequired' in data) {
+        setPassword('');
+        setChallenge(data);
+        return;
+      }
       onLoginSuccess(data.user);
     } catch (err: unknown) {
       const e2 = err as { response?: { data?: { error?: string } } };
@@ -38,6 +46,10 @@ const LoginPage = ({ onLoginSuccess }: LoginPageProps) => {
       setLoading(false);
     }
   };
+
+  if (challenge) {
+    return <MfaChallenge challenge={challenge} onLoginSuccess={onLoginSuccess} onCancel={() => setChallenge(null)} />;
+  }
 
   return (
     <div className="max-w-md mx-auto px-4 py-12 sm:py-16">
@@ -92,6 +104,10 @@ const LoginPage = ({ onLoginSuccess }: LoginPageProps) => {
             value={password}
             onChange={(e) => setPassword(e.target.value)}
           />
+
+          <Link to="/forgot-password" className="block text-right text-sm font-semibold text-primary hover:underline">
+            Lupa kata sandi?
+          </Link>
 
           <Button
             type="submit"
