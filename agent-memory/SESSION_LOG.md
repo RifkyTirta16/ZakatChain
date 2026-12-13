@@ -1,5 +1,10 @@
 # Session Log
 
+## 2026-12-13 — Checkpoint GitHub
+- [TERVERIFIKASI: git show --stat 40fe2b6] Empat belas berkas tes yang sebelumnya di-stage beserta skrip dan konfigurasi pengujian disimpan sesuai permintaan pengguna.
+- [TERVERIFIKASI: git diff --check, git push --dry-run --atomic] Tiga branch tujuan adalah feat/phase-two-auth, feat/password-visibility-emails dan feat/public-home-navigation. Branch terakhir mencakup seluruh pekerjaan.
+- Publikasi ini tidak mencakup perubahan fungsional atau perbaikan suite tes lama. Lihat batas verifikasi di `agent-memory/KNOWN_ISSUES.md`.
+
 ## 2026-12-13 — Tampilan beranda dan navigasi publik
 - `frontend/src/pages/public/LandingPage.tsx` menonjolkan bayar dan hitung zakat, menambahkan ilustrasi SVG, memisahkan pemeriksaan BSZ, serta membedakan pemuatan, data kosong dan kesalahan API.
 - `frontend/src/components/layout/shells/PublicShell.tsx` merapikan navigasi, akses akun, menu keyboard dan tautan footer.
@@ -17,6 +22,11 @@
 - `frontend/src/components/auth/MfaChallenge.tsx` dan `frontend/src/components/auth/PasswordRecovery.tsx` menyediakan pemasangan, pemulihan dan reset email PKCE simulasi.
 - [TERVERIFIKASI: npx tsc --noEmit, node --import tsx --test, curl, npx tsc -b, npm run build, npm run lint, Chromium] 54/54 tes terpilih lulus, UI diuji pada 375 dan 1366 piksel. Tidak ada email nyata.
 - [TERVERIFIKASI: PRAGMA integrity_check, foreign_key_check] Cadangan sebelum migrasi, 13 akun tetap ada, dua tabel baru dan nol pelanggaran FK.
+
+## 2026-12-12 — Push seluruh branch ke GitHub
+- `git fetch origin` + `git push --all origin` mengunggah semua 30 branch lokal ke `origin` tanpa force push; GitHub membuat branch `feat/supabase-auth` dan `feat/web3-portfolio-audit-tests`.
+- Verifikasi setelah fetch: tidak ada branch lokal yang hilang di origin; seluruh branch sama-nama menunjukkan `0 ahead / 0 behind`.
+- Perubahan staged/unstaged/untracked yang ada sebelum push tetap lokal dan tidak ikut terkirim atau di-commit.
 
 ## 2026-12-12 — fix/phase-one-integrity
 - `backend/blockchain/models/db.ts` mengisolasi transaksi. Audit wajib untuk mutasi Phase 1 dan `backend/blockchain/utils/paymentSettlement.ts` menyatukan pemeriksaan pembayaran.

@@ -1,10 +1,14 @@
 # Active Task / Recovery Checkpoint
 
+**2026-12-13 · GitHub · feat/public-home-navigation** — [TERVERIFIKASI: git show --stat 40fe2b6, git push --dry-run --atomic] Pengguna meminta menyimpan seluruh pekerjaan ke GitHub. Suite dan konfigurasi tes lama kini masuk Git tanpa perbaikan perilaku. Tujuan publikasi adalah tiga branch fitur dengan verifikasi SHA setelah push. Belum ada permintaan merge ke main. Resend dan Phase 3 tetap ditunda.
+
 **2026-12-13 · feat/public-home-navigation** — [TERVERIFIKASI: npx tsc -b, npm run build, npm run lint, Chromium] Beranda dan navigasi publik diperbarui serta diuji dengan data simulasi. Berikutnya tinjau tampilan beranda bersama pengguna sebelum memilih halaman lain. Phase 3 serta pemasangan Resend dan email ditunda atas permintaan pengguna.
 
 **2026-12-13 · feat/password-visibility-emails** — [TERVERIFIKASI: npx tsc -b, npm run build, npm run lint, Chromium] Tombol mata untuk 8 kolom dan dua templat email ZakatChain lulus simulasi. [TERVERIFIKASI: Dashboard Supabase → Authentication → Emails] Kedua editor terkunci, SMTP khusus nonaktif. Pengguna memilih Resend. Langkah berikutnya memeriksa domain pengirim, lalu menghubungkan Resend sebelum menyimpan kedua templat. Tanpa pengiriman email nyata.
 
 **2026-12-13 · feat/phase-two-auth** — [TERVERIFIKASI: 54/54 tes terpilih, curl, Chromium, tsc, build, lint] Phase 2 lokal mencakup MFA wajib ADMIN/AUDITOR, pembaruan sesi dan reset email simulasi. Migrasi SQLite menjaga 13 akun. Semua pengguna perlu masuk ulang. Berikutnya verifikasi Redirect URLs dan SMTP sebelum peluncuran. Tidak ada email nyata yang dikirim.
+
+**2026-12-12 · GitHub push** — `git push --all origin` selesai tanpa force push. Seluruh 30 branch lokal kini ada di `origin` dan masing-masing memiliki 0 commit ahead/behind setelah `git fetch origin`; dua branch baru dibuat di GitHub (`feat/supabase-auth`, `feat/web3-portfolio-audit-tests`). Working tree masih menyimpan perubahan staged/unstaged/untracked pada tes dan package config; perubahan tersebut tidak di-commit atau diunggah.
 
 **2026-12-12 · fix/phase-one-integrity** — Phase 1 diuji lokal. [TERVERIFIKASI: 42/42 tes terpilih, curl lokal, build, lint, Chromium] Perubahan SQLite, audit, pembayaran, pemeriksaan berkas/hash dan BSZ siap ditinjau. Tidak ada perubahan skema atau pengiriman transaksi. Pengujian DOKU dan blockchain memakai simulasi. Langkah berikutnya meninjau hasil dan menyelaraskan suite lama secara terpisah.
 
