@@ -2,6 +2,7 @@
   "scripts": {
     "dev": "nodemon --exec node --import tsx blockchain/index.ts",
     "start": "node --import tsx blockchain/index.ts",
+    "test": "NODE_ENV=test node --import tsx --test blockchain/tests/*.test.ts",
     "seed:poverty": "node --import tsx blockchain/seed_poverty.ts",
     "seed:demo": "node --import tsx blockchain/seed_demo.ts",
     "create:admin": "node --import tsx blockchain/seed_admin.ts",
