@@ -1,5 +1,11 @@
 # Session Log
 
+## 2026-12-13 — Tampilan beranda dan navigasi publik
+- `frontend/src/pages/public/LandingPage.tsx` menonjolkan bayar dan hitung zakat, menambahkan ilustrasi SVG, memisahkan pemeriksaan BSZ, serta membedakan pemuatan, data kosong dan kesalahan API.
+- `frontend/src/components/layout/shells/PublicShell.tsx` merapikan navigasi, akses akun, menu keyboard dan tautan footer.
+- [TERVERIFIKASI: npx tsc -b, npm run build, npm run lint, Chromium] Beranda diuji dari 320 sampai 1440 piksel. Simulasi mencakup navigasi seluler, FAQ, pencarian, nominal panjang, respons lambat, kosong dan gagal, serta pemulihan lewat kedua tombol coba lagi.
+- Resend dan Phase 3 ditunda. Tidak ada perubahan backend atau pembayaran.
+
 ## 2026-12-13 — Visibilitas kata sandi dan email Auth
 - `frontend/src/components/ui/Input.tsx` menyediakan tombol tampilkan atau sembunyikan pada setiap kolom sandi secara terpisah.
 - `backend/confirmSignup.html` dan `backend/resetPassword.html` memakai tautan bawaan Supabase. Subjek tercatat di `README.md`.

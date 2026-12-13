@@ -1,5 +1,7 @@
 # Active Task / Recovery Checkpoint
 
+**2026-12-13 · feat/public-home-navigation** — [TERVERIFIKASI: npx tsc -b, npm run build, npm run lint, Chromium] Beranda dan navigasi publik diperbarui serta diuji dengan data simulasi. Berikutnya tinjau tampilan beranda bersama pengguna sebelum memilih halaman lain. Phase 3 serta pemasangan Resend dan email ditunda atas permintaan pengguna.
+
 **2026-12-13 · feat/password-visibility-emails** — [TERVERIFIKASI: npx tsc -b, npm run build, npm run lint, Chromium] Tombol mata untuk 8 kolom dan dua templat email ZakatChain lulus simulasi. [TERVERIFIKASI: Dashboard Supabase → Authentication → Emails] Kedua editor terkunci, SMTP khusus nonaktif. Pengguna memilih Resend. Langkah berikutnya memeriksa domain pengirim, lalu menghubungkan Resend sebelum menyimpan kedua templat. Tanpa pengiriman email nyata.
 
 **2026-12-13 · feat/phase-two-auth** — [TERVERIFIKASI: 54/54 tes terpilih, curl, Chromium, tsc, build, lint] Phase 2 lokal mencakup MFA wajib ADMIN/AUDITOR, pembaruan sesi dan reset email simulasi. Migrasi SQLite menjaga 13 akun. Semua pengguna perlu masuk ulang. Berikutnya verifikasi Redirect URLs dan SMTP sebelum peluncuran. Tidak ada email nyata yang dikirim.
