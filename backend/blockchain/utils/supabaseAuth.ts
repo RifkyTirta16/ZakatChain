@@ -10,6 +10,7 @@ const verifiedIdentity = z.object({
 });
 const passwordSession = z.object({
   access_token: z.string().min(1),
+  refresh_token: z.string().min(1),
   expires_in: z.number().int().positive(),
   user: verifiedIdentity,
 });
@@ -72,6 +73,34 @@ export async function registerEmail(credentials: Credentials) {
 export async function loginEmail(credentials: Credentials): Promise<EmailSession> {
   const response = await requestAuth('/token?grant_type=password', 'POST', credentials);
   return passwordSession.parse(await response.json());
+}
+
+export async function refreshEmailSession(refreshToken: string) {
+  const response = await requestAuth('/token?grant_type=refresh_token', 'POST', { refresh_token: refreshToken });
+  return passwordSession.parse(await response.json());
+}
+
+export async function requestPasswordRecovery(email: string, challenge: string) {
+  const origin = new URL(process.env.AUTH_REDIRECT_ORIGIN || '');
+  const local = process.env.NODE_ENV !== 'production' && ['localhost', '127.0.0.1'].includes(origin.hostname);
+  if (origin.protocol !== 'https:' && !(local && origin.protocol === 'http:')) {
+    throw new AuthFailure(503, 'Alamat pemulihan belum dikonfigurasi.');
+  }
+  const redirect = encodeURIComponent(new URL('/reset-password', origin.origin).href);
+  await requestAuth('/recover?redirect_to=' + redirect, 'POST', {
+    email, code_challenge: challenge, code_challenge_method: 's256',
+  });
+}
+
+export async function exchangeRecoveryCode(code: string, verifier: string) {
+  const response = await requestAuth('/token?grant_type=pkce', 'POST', {
+    auth_code: code, code_verifier: verifier,
+  });
+  return passwordSession.parse(await response.json());
+}
+
+export async function resetEmailPassword(token: string, password: string) {
+  await requestAuth('/user', 'PUT', { password }, token);
 }
 
 export async function verifyEmailSession(token: string, expectedId: string): Promise<EmailPrincipal> {

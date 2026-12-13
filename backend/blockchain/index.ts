@@ -24,6 +24,7 @@ import userRoutes from './routes/userRoutes.js';
 import mustahikRoutes from './routes/mustahikRoutes.js';
 import adminRoutes from './routes/adminRoutes.js';
 import { createPaymentSession } from './controllers/paymentController.js';
+import { cookie, PENDING_COOKIE, RECOVERY_COOKIE } from './utils/authSession.js';
 import { authenticate, authorize, readSessionCookie } from './middleware/auth.js';
 import { rateLimit, AUTH_LIMIT } from './middleware/rateLimit.js';
 import { uploadDirectory } from './middleware/upload.js';
@@ -95,7 +96,7 @@ app.use(cors({
 // matches an allowed frontend origin (skipping HMAC-signed provider webhooks).
 app.use((req, res, next) => {
   const mutating = req.method === 'POST' || req.method === 'PATCH' || req.method === 'PUT' || req.method === 'DELETE';
-  if (!mutating || !readSessionCookie(req)) return next();
+  if (!mutating || !(readSessionCookie(req) || cookie(req, PENDING_COOKIE) || cookie(req, RECOVERY_COOKIE))) return next();
   if (req.path === '/api/payments/webhook' || req.path === '/api/payments/doku/notify') return next();
 
   const rawOrigin = req.get('origin');
@@ -233,6 +234,9 @@ export { app };
 if (process.env.NODE_ENV !== 'test') {
   if (!process.env.JWT_SECRET?.trim()) {
     console.warn(`[CONFIG WARNING] JWT_SECRET is not configured. Server will start, but login and protected API routes will return 503. Configure the process environment or ${backendEnvPath}.`);
+  }
+  if (!/^[a-f0-9]{64}$/i.test(process.env.AUTH_ENCRYPTION_KEY ?? '')) {
+    console.warn('[CONFIG WARNING] AUTH_ENCRYPTION_KEY must be configured before login.');
   }
   if (process.env.NODE_ENV === 'production' && !process.env.CORS_ORIGIN?.trim()) {
     console.warn('[CONFIG WARNING] CORS_ORIGIN is not configured in production; cross-origin browser requests will be rejected.');

@@ -367,6 +367,15 @@ const authEmail = z.string().trim().max(254).pipe(z.email({ message: 'Alamat ema
 export const EmailLoginSchema = z.strictObject({ email: authEmail, password: LoginSchema.shape.password });
 export const EmailRegisterSchema = z.strictObject({ email: authEmail, password: RegisterSchema.shape.password });
 
+export const RecoveryRequestSchema = z.strictObject({ email: authEmail });
+export const RecoveryResetSchema = z.strictObject({
+  code: z.string().regex(/^[a-zA-Z0-9._~-]{12,512}$/),
+  password: strongPassword('Kata sandi'),
+});
+export const MfaCodeSchema = z.strictObject({
+  code: z.string().trim().regex(/^(?:[0-9]{6}|[a-fA-F0-9]{32})$/),
+});
+
 export const ChangePasswordSchema = z
   .object({
     current_password: z

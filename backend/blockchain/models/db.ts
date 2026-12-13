@@ -60,6 +60,27 @@ export const initDb = async (filename = process.env.DATABASE_PATH || path.join(b
       role TEXT NOT NULL
     );
 
+    CREATE TABLE IF NOT EXISTS auth_sessions (
+      id TEXT PRIMARY KEY,
+      user_id INTEGER NOT NULL REFERENCES users(id),
+      token_version INTEGER NOT NULL,
+      role TEXT NOT NULL,
+      state TEXT NOT NULL CHECK (state IN ('pending', 'active')),
+      mfa_verified INTEGER NOT NULL DEFAULT 0,
+      encrypted TEXT NOT NULL,
+      attempts INTEGER NOT NULL DEFAULT 0,
+      expires_at INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_auth_sessions_user ON auth_sessions(user_id);
+    CREATE INDEX IF NOT EXISTS idx_auth_sessions_expiry ON auth_sessions(expires_at);
+
+    CREATE TABLE IF NOT EXISTS mfa_factors (
+      user_id INTEGER PRIMARY KEY REFERENCES users(id),
+      encrypted_secret TEXT NOT NULL,
+      recovery_hash TEXT NOT NULL,
+      last_step INTEGER NOT NULL
+    );
+
     CREATE TABLE IF NOT EXISTS transactions (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       amount REAL NOT NULL,
