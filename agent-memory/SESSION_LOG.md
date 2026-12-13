@@ -4,6 +4,7 @@
 - `frontend/src/components/ui/Input.tsx` menyediakan tombol tampilkan atau sembunyikan pada setiap kolom sandi secara terpisah.
 - `backend/confirmSignup.html` dan `backend/resetPassword.html` memakai tautan bawaan Supabase. Subjek tercatat di `README.md`.
 - [TERVERIFIKASI: npx tsc -b, npm run build, npm run lint, Chromium] Delapan kolom diuji pada 375 dan 1366 piksel, dua templat pada 375 dan 640 piksel. Simulasi lokal tanpa pengiriman email.
+- [TERVERIFIKASI: Dashboard Supabase → Authentication → Emails] Editor konfirmasi dan reset terkunci saat SMTP khusus nonaktif. Jalur pengirim yang dipilih adalah Resend.
 
 ## 2026-12-13 — Phase 2 · feat/phase-two-auth
 - `backend/blockchain/utils/authSession.ts` dan `backend/blockchain/controllers/mfaController.ts` menegakkan sesi dan MFA untuk ADMIN/AUDITOR pada kedua jenis login.

@@ -214,6 +214,8 @@ cd frontend && npx tsc -b && npm run lint && npm run build
 
 Ikon mata di login, pendaftaran, reset dan profil hanya menampilkan isi kolom yang sedang diisi. Setiap kolom memiliki pengaturan sendiri. Kolom kembali tersamarkan setelah isinya dikosongkan.
 
+Jika **Source** dan **Save changes** terkunci dengan pesan *Set up custom SMTP to edit templates*, siapkan pengirim sebelum memasang templat. Verifikasi domain di Resend, lalu gunakan [integrasi Supabase](https://resend.com/settings/integrations) pada proyek yang sesuai. Pilih alamat dari domain terverifikasi dan nama pengirim **ZakatChain**. Pastikan layanan siap sebelum mengganti pengirim karena perubahan berlaku untuk seluruh email Auth. Jangan masukkan kunci pengiriman ke frontend, Git atau chat. Lihat [panduan Resend untuk Supabase](https://resend.com/docs/send-with-supabase-smtp).
+
 Pada proyek hosted, salin HTML dan subjek berikut ke [Email Templates di Supabase](https://supabase.com/dashboard/project/_/auth/templates). Perubahan file lokal atau build frontend tidak otomatis memperbarui email yang dikirim penyedia.
 
 | Templat Supabase | Subjek | HTML |
