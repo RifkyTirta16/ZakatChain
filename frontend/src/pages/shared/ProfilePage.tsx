@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { CheckCircle2, KeyRound, LogOut, ShieldCheck, User } from 'lucide-react';
 import apiClient from '../../utils/api';
 import { Badge, Button, Card, Input, SectionHeader } from '../../components/ui';
@@ -17,6 +18,49 @@ const ROLE_DESCRIPTION: Record<string, string> = {
   AUDITOR: 'Akses Auditor Independen: memindai anomali, menyetujui/menolak bukti penyaluran, memeriksa log audit, dan mengekspor laporan CSV.',
   ADMIN: 'Akses Administrator: pemantauan infrastruktur & smart contract Ethereum, menjalankan rekonsiliasi dana, serta seluruh akses operasional dan audit.',
 };
+
+interface PersonalProfile {
+  id: number;
+  full_name: string | null;
+  email: string | null;
+  phone: string | null;
+}
+
+function ProfileIdentity({ user }: Pick<ProfilePageProps, 'user'>) {
+  const profile = useQuery({
+    queryKey: ['personal-profile', user?.id],
+    enabled: Boolean(user),
+    gcTime: 0,
+    queryFn: async ({ signal }) => {
+      const { data } = await apiClient.get<PersonalProfile>('/auth/profile', { signal });
+      if (data.id !== user?.id) throw new Error('Akun aktif telah berubah.');
+      return data;
+    },
+  });
+  const contact = profile.data;
+  return (
+    <div className="min-w-0 space-y-1 [overflow-wrap:anywhere]">
+      <h2 className="text-lg font-bold text-forest-dark">{contact?.full_name || user?.username || 'Pengguna'}</h2>
+      <p className="text-xs text-slate-500">ID Pengguna #{user?.id ?? '-'}</p>
+      {profile.isPending ? (
+        <p role="status" className="text-sm text-slate-600">Memuat data diri…</p>
+      ) : profile.isError ? (
+        <p role="alert" className="text-sm text-danger">
+          Data diri belum dapat dimuat.{' '}
+          <button type="button" className="font-semibold underline" onClick={() => void profile.refetch()}>Coba lagi</button>
+        </p>
+      ) : contact?.email ? (
+        <dl className="space-y-1 pt-2 text-sm text-slate-700">
+          {!contact.full_name && <div><dt className="font-semibold">Nama lengkap</dt><dd>Belum diisi</dd></div>}
+          <div><dt className="font-semibold">Email</dt><dd>{contact.email}</dd></div>
+          <div><dt className="font-semibold">Nomor HP</dt><dd>{contact.phone ?? 'Belum diisi'}</dd></div>
+        </dl>
+      ) : (
+        <p className="text-sm text-slate-600">Akun lokal menggunakan username untuk masuk.</p>
+      )}
+    </div>
+  );
+}
 
 const ProfilePage = ({ user, onLogout }: ProfilePageProps) => {
   const network = useNetworkInfo();
@@ -67,14 +111,11 @@ const ProfilePage = ({ user, onLogout }: ProfilePageProps) => {
 
       <Card className="space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-slate-100">
-          <div className="flex items-center gap-3">
-            <div className="w-12 h-12 rounded-xl bg-mint text-primary flex items-center justify-center">
+          <div className="flex min-w-0 items-start gap-3">
+            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-mint text-primary">
               <User size={22} />
             </div>
-            <div>
-              <h2 className="text-lg font-bold text-forest-dark">{user?.username || 'Pengguna'}</h2>
-              <p className="text-xs text-slate-500">ID Pengguna: #{user?.id ?? '-'}</p>
-            </div>
+            <ProfileIdentity user={user} />
           </div>
           <Badge tone="primary">{role ? `${ROLE_LABELS[role]} (${role})` : user?.role ?? '-'}</Badge>
         </div>

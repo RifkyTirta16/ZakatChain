@@ -365,7 +365,32 @@ export const LoginSchema = z.object({
 
 const authEmail = z.string().trim().max(254).pipe(z.email({ message: 'Alamat email tidak valid' }));
 export const EmailLoginSchema = z.strictObject({ email: authEmail, password: LoginSchema.shape.password });
-export const EmailRegisterSchema = z.strictObject({ email: authEmail, password: RegisterSchema.shape.password });
+const fullName = z.string({ message: 'Nama lengkap wajib diisi.' })
+  .trim().max(100, 'Nama lengkap maksimal 100 karakter.')
+  .transform(value => value.normalize('NFC').replace(/ +/g, ' '))
+  .refine(value => /^\p{L}[\p{L}\p{M} .,'’ʼ-]*$/u.test(value), 'Masukkan nama lengkap tanpa angka atau simbol khusus.');
+
+const contactPhone = z.string({ message: 'Nomor HP wajib diisi.' })
+  .trim().max(32, 'Nomor HP terlalu panjang.')
+  .transform(value => value.replace(/[ ()-]/g, ''))
+  .transform(value => value.replace(/^(?:0|62)(?=8)/, '+62'))
+  .refine(value => value.startsWith('+62')
+    ? /^\+628[1-9]\d{7,10}$/.test(value)
+    : /^\+[1-9]\d{7,14}$/.test(value),
+  'Masukkan nomor HP yang valid dengan awalan 08 atau kode negara seperti +62.');
+
+export const EmailRegisterSchema = z.strictObject({
+  email: authEmail,
+  password: RegisterSchema.shape.password,
+  full_name: fullName,
+  phone: contactPhone,
+});
+
+// Supabase users can edit their metadata. Read only valid display fields, independently of authorization.
+export const ContactMetadataSchema = z.object({
+  full_name: fullName.nullable().catch(null),
+  contact_phone: contactPhone.nullable().catch(null),
+}).catch({ full_name: null, contact_phone: null });
 
 export const RecoveryRequestSchema = z.strictObject({ email: authEmail });
 export const RecoveryResetSchema = z.strictObject({

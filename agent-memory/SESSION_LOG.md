@@ -1,5 +1,11 @@
 # Session Log
 
+## 2026-12-14 — Data diri pendaftar
+- [TERVERIFIKASI: frontend/src/components/auth/RegisterPage.tsx:90, backend/blockchain/utils/validation.ts:368] Nama lengkap dan nomor HP wajib pada pendaftaran email melalui aplikasi.
+- [TERVERIFIKASI: backend/blockchain/utils/supabaseAuth.ts:70, backend/blockchain/controllers/authController.ts:173, frontend/src/pages/shared/ProfilePage.tsx:29] Data kontak dari metadata Supabase tampil di profil pemilik sesi. Nomor HP hanya untuk kontak.
+- [TERVERIFIKASI: npx tsc --noEmit, node --import tsx --test, curl] 55/55 tes terpilih lulus. Simulasi Supabase mencakup pendaftaran, penolakan data tidak valid, akses profil dan kompatibilitas akun lama.
+- [TERVERIFIKASI: npx tsc -b, npm run build, npm run lint, Chromium] Frontend lulus pemeriksaan dan uji pada lebar 375 dan 1366 piksel.
+
 ## 2026-12-13 — Checkpoint GitHub
 - [TERVERIFIKASI: git show --stat 40fe2b6] Empat belas berkas tes yang sebelumnya di-stage beserta skrip dan konfigurasi pengujian disimpan sesuai permintaan pengguna.
 - [TERVERIFIKASI: git diff --check, git push --dry-run --atomic] Tiga branch tujuan adalah feat/phase-two-auth, feat/password-visibility-emails dan feat/public-home-navigation. Branch terakhir mencakup seluruh pekerjaan.

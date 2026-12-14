@@ -1,6 +1,6 @@
 import express from 'express';
-import { register, login, logout, getCurrentUser, changePassword } from '../controllers/authController.js';
-import { authenticate, optionalAuthenticate } from '../middleware/auth.js';
+import { register, login, logout, getCurrentUser, getCurrentProfile, changePassword } from '../controllers/authController.js';
+import { ALLOWED_ROLES, authenticate, authorize, optionalAuthenticate } from '../middleware/auth.js';
 
 import { verifyMfa } from '../controllers/mfaController.js';
 import { forgotPassword, resetPassword } from '../controllers/recoveryController.js';
@@ -21,6 +21,7 @@ router.post('/register', register);
 router.post('/login', login);
 router.post('/logout', optionalAuthenticate, logout);
 router.get('/me', authenticate, getCurrentUser);
+router.get('/profile', authenticate, authorize([...ALLOWED_ROLES]), getCurrentProfile);
 router.patch('/password', authenticate, changePassword);
 
 export default router;

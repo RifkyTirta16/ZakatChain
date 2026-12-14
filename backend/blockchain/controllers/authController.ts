@@ -169,6 +169,18 @@ export const getCurrentUser = async (req: Request, res: Response) => {
   res.json({ user: authUser });
 };
 
+// Keep contact details out of /me and login responses cached in browser storage.
+export function getCurrentProfile(req: AuthRequest, res: Response) {
+  if (!req.user) return res.status(401).json({ error: 'Silakan masuk terlebih dahulu.' });
+  const principal = req.emailPrincipal;
+  return res.json({
+    id: req.user.id,
+    full_name: principal?.contact.full_name ?? null,
+    phone: principal?.contact.contact_phone ?? null,
+    email: principal?.email ?? null,
+  });
+}
+
 export const logout = async (req: AuthRequest, res: Response) => {
   clearSessionCookie(res);
   const all = req.query.all === 'true';

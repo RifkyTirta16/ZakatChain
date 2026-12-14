@@ -34,7 +34,13 @@ function provider() {
     const action = options?.method + ' ' + path;
     calls.push(action);
     if (state.unavailable) throw new Error('offline');
-    if (action === 'POST /signup') return Response.json({ id: user.id });
+    if (action === 'POST /signup') {
+      const signup = JSON.parse(String(options?.body)) as { data: Record<string, unknown> };
+      assert.ok(!('phone' in signup) && !('full_name' in signup));
+      assert.deepEqual(Object.keys(signup.data).sort(), ['contact_phone', 'full_name']);
+      Object.assign(user.user_metadata, signup.data);
+      return Response.json({ id: user.id });
+    }
     if (action === 'POST /token?grant_type=password') {
       if (state.invalid) return Response.json({}, { status: 400 });
       return Response.json(session());
@@ -110,15 +116,49 @@ async function setup(t: import('node:test').TestContext) {
 
 const cookieOf = (response: Response) => response.headers.get('set-cookie')?.split(';')[0] ?? '';
 
-test('signup validates input and waits for confirmation before provisioning', async t => {
-  const { db, state, request } = await setup(t);
-  assert.equal((await request('/api/auth/register', { email: 'bad', password })).status, 400);
-  assert.equal((await request('/api/auth/register', { email: testEmail, password, role: 'ADMIN' })).status, 400);
-  const signup = await request('/api/auth/register', { email: testEmail, password });
+test('signup validates contact fields, waits for confirmation and exposes only the owner profile', async t => {
+  const { db, state, request, login } = await setup(t);
+  const input = { email: testEmail, password, full_name: '  Nur  Aini  ', phone: '0812-3456-7890' };
+  const register = (body: object) => request('/api/auth/register', body);
+  for (const patch of [
+    { email: 'bad' }, { role: 'ADMIN' }, { full_name: undefined }, { full_name: '   ' },
+    { full_name: '123' }, { full_name: 'A'.repeat(101) }, { phone: undefined },
+    { phone: '08' }, { phone: '0812abc34567890' }, { phone: '+62081234567890' },
+  ]) {
+    assert.equal((await register({ ...input, ...patch })).status, 400);
+  }
+  const signup = await register(input);
   assert.equal(signup.status, 201);
   assert.equal(cookieOf(signup), '');
   assert.deepEqual(state.calls, ['POST /signup']);
   assert.equal((await db.get('SELECT COUNT(*) AS n FROM users')).n, 0);
+  const profile = '/api/auth/profile';
+  assert.equal((await request(profile)).status, 401);
+  const signedIn = await login();
+  const cookie = cookieOf(signedIn);
+  const me = await request('/api/auth/me', undefined, cookie);
+  for (const response of [signedIn, me]) {
+    const { user } = await response.json() as { user: { role: string } };
+    assert.equal(user.role, 'USER');
+    assert.deepEqual(Object.keys(user).sort(), ['id', 'role', 'username']);
+  }
+  const result = await request(profile + '?id=999', undefined, cookie);
+  assert.equal(result.headers.get('cache-control'), 'no-store');
+  const { id } = await db.get('SELECT id FROM users WHERE supabase_id = ?', [state.user.id]);
+  assert.deepEqual(await result.json(), { id, email: testEmail, full_name: 'Nur Aini', phone: '+6281234567890' });
+  Object.assign(state.user.user_metadata, { full_name: '<invalid>', contact_phone: {}, role: 'ADMIN' });
+  const changed = await request(profile, undefined, cookie);
+  assert.deepEqual(await changed.json(), { id, email: testEmail, full_name: null, phone: null });
+  assert.equal((await request('/admin', undefined, cookie)).status, 403);
+});
+
+test('legacy username accounts keep their login and have no email profile', async t => {
+  const { db, request } = await setup(t);
+  const account = await db.run('INSERT INTO users(username, password, role) VALUES (?, ?, ?)',
+    ['existing', await bcrypt.hash(password, 4), 'USER']);
+  const login = await request('/api/auth/login', { username: 'existing', password });
+  const result = await request('/api/auth/profile', undefined, cookieOf(login));
+  assert.deepEqual(await result.json(), { id: account.lastID, full_name: null, phone: null, email: null });
 });
 
 test('verified UUID owns a separate USER account and live checks protect routes', async t => {

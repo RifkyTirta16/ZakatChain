@@ -94,6 +94,7 @@ Blockchain: kanonik di `blockchain/` (`contracts/ZakatVerify.sol`, `test/ZakatVe
 
 ## 4. Hak akses (diturunkan dari routes, verifikasi ulang bila route berubah)
 Role: USER, ADMIN, AMIL, AUDITOR. Login memakai email Supabase atau username akun lokal lama. Akun baru selalu mendapat USER pada login email terverifikasi pertama. Role dan token_version bersumber dari SQLite.
+Pendaftaran email melalui aplikasi mewajibkan nama lengkap dan nomor HP. Metadata Supabase full_name dan contact_phone hanya untuk profil pribadi. Nomor HP belum terverifikasi. Jangan gunakan data ini untuk otorisasi atau laporan publik.
 - Publik: GET /campaigns, GET /campaigns/:id, GET /explorer/verify/*, GET /explorer/verify/lookup/:query,
           POST /auth/login, POST /auth/register, POST /auth/logout, POST /auth/forgot-password,
           GET /public/transparency (agregat + non-PII), GET /public/distributions (paginated JSON + ?format=csv non-PII),
@@ -101,7 +102,7 @@ Role: USER, ADMIN, AMIL, AUDITOR. Login memakai email Supabase atau username aku
           GET /payments/sandbox/session/:sessionId & POST /payments/sandbox/scan-confirm/:sessionId (non-production, token HMAC)
 - Pra-sesi: POST /auth/mfa/verify (tiket 5 menit untuk ADMIN dan AUDITOR lokal maupun email),
   POST /auth/reset-password (kode Supabase dan cookie PKCE dari peramban yang meminta).
-- Login saja: GET /auth/me, PATCH /auth/password (ubah sandi akun sendiri), GET /donations/me/overview,
+- Login saja: GET /auth/me, GET /auth/profile (data diri pemilik sesi), PATCH /auth/password (ubah sandi akun sendiri), GET /donations/me/overview,
   dashboard/stats (non-PII & tanpa anomaly internal untuk USER), mapping (stats, recommendations, region/:r),
   payments (generate/session/create/status/verify dengan cek pemilik), POST /payments/sandbox/confirm/:sessionId (non-production)
 - AMIL+AUDITOR+ADMIN: GET /transactions, GET /transactions/:id, GET /donations, GET /uploads/*, GET /mustahik, GET /mustahik/:id

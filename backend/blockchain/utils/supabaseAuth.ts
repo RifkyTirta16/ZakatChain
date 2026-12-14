@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { z } from 'zod';
 import type { Response } from 'express';
 import type { Database } from '../models/db.js';
+import { ContactMetadataSchema, type EmailRegisterSchema } from './validation.js';
 
 const verifiedIdentity = z.object({
   id: z.uuid(),
@@ -16,7 +17,13 @@ const passwordSession = z.object({
 });
 type Credentials = { email: string; password: string };
 export type EmailSession = z.infer<typeof passwordSession>;
-export type EmailPrincipal = { id: string; email: string; token: string };
+const profileIdentity = verifiedIdentity.extend({ user_metadata: ContactMetadataSchema });
+export type EmailPrincipal = {
+  id: string;
+  email: string;
+  token: string;
+  contact: z.infer<typeof ContactMetadataSchema>;
+};
 
 export class AuthFailure extends Error {
   constructor(readonly status: number, message: string) {
@@ -60,11 +67,13 @@ async function requestAuth(path: string, method: 'GET' | 'POST' | 'PUT', body?: 
   return response;
 }
 
-export async function registerEmail(credentials: Credentials) {
+export async function registerEmail({ email, password, full_name, phone }: z.infer<typeof EmailRegisterSchema>) {
   // Confirmation proves email ownership. Use a fresh password login afterwards,
   // so the confirmation redirect never needs to carry a browser session.
   await requestAuth('/signup', 'POST', {
-    ...credentials,
+    email, password,
+    // A contact number is not a verified Supabase phone sign-in identity.
+    data: { full_name, contact_phone: phone },
     code_challenge: randomBytes(32).toString('base64url'),
     code_challenge_method: 's256',
   });
@@ -105,9 +114,9 @@ export async function resetEmailPassword(token: string, password: string) {
 
 export async function verifyEmailSession(token: string, expectedId: string): Promise<EmailPrincipal> {
   const response = await requestAuth('/user', 'GET', undefined, token);
-  const user = verifiedIdentity.safeParse(await response.json());
+  const user = profileIdentity.safeParse(await response.json());
   if (!user.success || user.data.id !== expectedId) throw new AuthFailure(401, 'Sesi tidak valid.');
-  return { id: user.data.id, email: user.data.email, token };
+  return { id: user.data.id, email: user.data.email, token, contact: user.data.user_metadata };
 }
 
 export async function logoutEmail(token: string, all: boolean) {
