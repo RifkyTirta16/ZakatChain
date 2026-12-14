@@ -1,5 +1,11 @@
 # Session Log
 
+## 2026-12-14 — Phase 3 · bukti privat
+- [TERVERIFIKASI: backend/blockchain/utils/proofStorage.ts, backend/blockchain/index.ts] Unggahan lokal atau Supabase privat, akses staf dan pemeriksaan hash sebelum unduh. Berkas lama tetap di disk.
+- [TERVERIFIKASI: backend/blockchain/utils/recordIntegrity.ts, backend/blockchain/controllers/proofController.ts, backend/blockchain/controllers/transactionController.ts] Baca objek sebelum transaksi SQLite, periksa kembali referensi dan isi laporan di dalam transaksi. Bersihkan objek baru bila penyimpanan laporan gagal.
+- [TERVERIFIKASI: npx tsc --noEmit, node --test, curl] 71/71 tes lulus dari 10 berkas termasuk enam tes Storage simulasi. HTTP 201, 400, 401, 403, 200, 503 sesuai skenario. Signer dimatikan saat uji.
+- [TERVERIFIKASI: npx tsc -b, npm run build, npm run lint] Frontend lulus. Uji bucket nyata, pemeriksaan kebijakan Storage dan aktivasi masih tertunda.
+
 ## 2026-12-14 — Edit profil pribadi
 - [TERVERIFIKASI: backend/blockchain/controllers/profileController.ts, backend/blockchain/utils/supabaseAuth.ts] GET dan PATCH /api/auth/profile memakai pemilik sesi. Profil lokal terenkripsi dan profil email memakai metadata Supabase. Audit tidak menyimpan nilai kontak.
 - [TERVERIFIKASI: cmp, sqlite3] Cadangan cocok sebelum migrasi backend/blockchain/models/db.ts. Sesudah migrasi ada 13 akun, pemeriksaan integritas dan kunci asing lulus.

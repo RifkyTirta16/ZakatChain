@@ -1,9 +1,6 @@
-import { constants } from 'node:fs';
-import { open } from 'node:fs/promises';
-import { join } from 'node:path';
-import { createHash, randomBytes } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
 import type { Database } from '../models/db.js';
-import { MAX_UPLOAD_BYTES, uploadDirectory } from '../middleware/upload.js';
+import { isRemoteProof, proofName, readProof } from './proofStorage.js';
 import { generateAuditHash, generateRecordAuditHash } from './crypto.js';
 
 export const PUBLIC_REVOKE_REASON = 'Pencabutan administratif';
@@ -56,20 +53,18 @@ export async function hashNewRecord(db: Database, id: number) {
   return recordHash(row, await loadAllocations(db, id));
 }
 
-async function proofMatches(row: AuditRecord) {
-  if (!row.proof_url && !row.file_hash) return true;
-  const fileName = row.proof_url?.match(/^\/uploads\/([a-zA-Z0-9_.-]+\.(?:jpg|jpeg|png|pdf))$/i)?.[1];
-  if (!fileName || !row.file_hash) return false;
-  const file = await open(join(uploadDirectory, fileName), constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
-  try {
-    const stat = await file.stat();
-    if (!stat.isFile() || stat.size > MAX_UPLOAD_BYTES) return false;
-    const hash = createHash('sha256');
-    for await (const chunk of file.createReadStream({ autoClose: false, end: MAX_UPLOAD_BYTES })) hash.update(chunk);
-    return hash.digest('hex') === row.file_hash;
-  } finally {
-    await file.close();
-  }
+// Fetch remote bytes before BEGIN. Under the lock we still re-read all report fields,
+// allocations and the expected digest. A changed URL cannot reuse the earlier check.
+export async function prepareProofCheck(db: Database, id: number) {
+  const current = await db.get<{ proof_url: string | null }>('SELECT proof_url FROM transactions WHERE id = ?', [id]);
+  const url = current?.proof_url;
+  const digest = url && isRemoteProof(url)
+    ? await readProof(url).then(proof => proof.sha256, () => null)
+    : undefined;
+  return (row: AuditRecord): Promise<Integrity> => {
+    if (row.id !== id || row.proof_url !== url) return Promise.resolve('MISMATCH');
+    return verifyRecord(db, row, undefined, digest);
+  };
 }
 
 export type Integrity = 'MATCH' | 'LEGACY_MATCH' | 'MISMATCH' | 'UNAVAILABLE';
@@ -77,6 +72,12 @@ export const matchesRecord = (value: Integrity) => value === 'MATCH' || value ==
 
 export async function checkRecord(
   db: Database, row: AuditRecord, allocations?: Allocation[]
+): Promise<Integrity> {
+  return verifyRecord(db, row, allocations);
+}
+
+async function verifyRecord(
+  db: Database, row: AuditRecord, allocations?: Allocation[], remoteDigest?: string | null
 ): Promise<Integrity> {
   const stored = row.audit_hash?.replace(/^0x/i, '').toLowerCase();
   if (!stored || !/^[a-f0-9]{64}$/.test(stored)) return 'UNAVAILABLE';
@@ -86,10 +87,15 @@ export async function checkRecord(
     return 'MISMATCH';
   }
   if (row.proof_status === 'APPROVED' && (!row.proof_url || !row.file_hash)) return 'UNAVAILABLE';
-  try {
-    if (!await proofMatches(row)) return 'MISMATCH';
-  } catch {
-    return 'UNAVAILABLE';
+  if (row.proof_url || row.file_hash) {
+    if (!row.proof_url || !proofName(row.proof_url) || !row.file_hash) return 'MISMATCH';
+    if (remoteDigest === null) return 'UNAVAILABLE';
+    try {
+      const actual = remoteDigest ?? (await readProof(row.proof_url)).sha256;
+      if (actual !== row.file_hash) return 'MISMATCH';
+    } catch {
+      return 'UNAVAILABLE';
+    }
   }
   return modern ? 'MATCH' : 'LEGACY_MATCH';
 }

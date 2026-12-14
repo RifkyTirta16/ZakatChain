@@ -60,6 +60,8 @@ Backend (Express 5 + TS via tsx, port 5000, prefix /api, ESM "type: module"):
 - backend/blockchain/tests/profile.test.ts  regresi profil lokal dan Supabase
 - backend/blockchain/tests/supabaseAuth.test.ts  tes integrasi auth terisolasi
 - backend/blockchain/utils/paymentSettlement.ts  validasi pasangan pembayaran/donasi dan perubahan saldo atomik
+- backend/blockchain/utils/proofStorage.ts  unggah, baca dan unduh bukti lokal atau Supabase Storage privat
+- backend/blockchain/tests/proofStorage.test.ts  tes Storage simulasi, akses staf dan kompatibilitas arsip
 - backend/blockchain/utils/recordIntegrity.ts  hitung ulang hash, verifikasi berkas dan kompatibilitas arsip
 - backend/blockchain/tests/phaseOne.test.ts  regresi konkurensi SQLite, audit dan verifikasi laporan
 - backend/blockchain/tests/paymentIntegrity.test.ts  regresi nominal, idempotensi dan konsistensi pembayaran
@@ -70,7 +72,7 @@ Backend (Express 5 + TS via tsx, port 5000, prefix /api, ESM "type: module"):
 - backend/blockchain/sync_local_chain.ts memulihkan hash terkonfirmasi/dicabut ke node Hardhat lokal
 - backend/blockchain/data/             dataset referensi statis (poverty_provinces_38.json, poverty_cities.json)
 - backend/database.sqlite              DB aktif (+ -shm/-wal: jangan dihapus manual)
-- backend/uploads/                     file bukti (terproteksi AMIL/AUDITOR/ADMIN via /uploads)
+- backend/uploads/                     bukti lokal dan arsip lama (terproteksi AMIL/AUDITOR/ADMIN via /uploads)
 - backend/.env                         RAHASIA. Dilarang dibaca/dicetak nilainya.
   Lihat nama variabel saja: sed 's/=.*/=/' backend/.env
 
@@ -136,6 +138,7 @@ payments, payment_events, anomalies, audit_logs, reconciliation_logs, poverty_st
 - Webhook pembayaran harus memverifikasi signature/secret sebelum mengubah status.
 - Setiap aksi yang mengubah data penting (verifikasi bukti, rekonsiliasi, resolve anomali)
   ditulis ke audit_logs lewat utils/auditLogger.ts.
+- Simpan bukti Supabase hanya di bucket privat melalui backend. Jangan ubah proof_url lama atau mengekspos kunci Storage. Lihat DEC-013.
 - Upload: batasi tipe & ukuran, nama acak. Jangan tambah endpoint yang membuka
   data penerima ke publik.
 - Jangan log data sensitif ke console. Error ke klien: pesan generik, detail hanya di log.

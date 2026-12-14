@@ -1,7 +1,7 @@
 import { Request, Response } from 'express';
 import { ethers } from 'ethers';
 import {
-  checkRecord, matchesRecord, createAuditSalt, hashNewRecord, PUBLIC_REVOKE_REASON,
+  checkRecord, prepareProofCheck, matchesRecord, createAuditSalt, hashNewRecord, PUBLIC_REVOKE_REASON,
 } from '../utils/recordIntegrity.js';
 import { RevokeReportSchema, TransactionSchema, formatIssues, parsePagination } from '../utils/validation.js';
 import {
@@ -12,7 +12,7 @@ import {
   withTimeout,
   type ZakatContract,
 } from '../utils/web3.js';
-import { persistUpload, removeUpload } from '../middleware/upload.js';
+import { ProofStorageError, saveProof } from '../utils/proofStorage.js';
 import { runInTransaction } from '../models/db.js';
 import { requireAuditLog } from '../utils/auditLogger.js';
 
@@ -191,6 +191,7 @@ type ChainChange = {
 // commits together with its audit entry, even when the receipt arrives later.
 async function recordChainChange(req: Request, change: ChainChange) {
   const { db } = req;
+  const verify = change.status === 'REVOKED' ? null : await prepareProofCheck(db, change.id);
   await runInTransaction(db, async () => {
     const row = await db.get('SELECT * FROM transactions WHERE id = ?', [change.id]);
     if (!row || row.audit_hash !== change.hash || row.blockchain_status === 'REVOKED') {
@@ -207,7 +208,7 @@ async function recordChainChange(req: Request, change: ChainChange) {
         [change.reason ?? null, change.reason ?? null, change.txHash ?? null, change.id]
       );
     } else {
-      if (row.proof_status === 'REJECTED' || !matchesRecord(await checkRecord(db, row))) {
+      if (row.proof_status === 'REJECTED' || !verify || !matchesRecord(await verify(row))) {
         throw new Error('Report no longer eligible for registration');
       }
       await db.run(
@@ -232,7 +233,7 @@ async function checkBeforeRegistration(req: Request, id: number, hash: string) {
 export const createTransaction = async (req: Request, res: Response) => {
   const { db } = req;
   const file = req.file as Express.Multer.File | undefined;
-  let persisted: ReturnType<typeof persistUpload> = null;
+  let persisted: Awaited<ReturnType<typeof saveProof>> = null;
 
   try {
     const parsed = TransactionSchema.safeParse(req.body ?? {});
@@ -270,7 +271,7 @@ export const createTransaction = async (req: Request, res: Response) => {
     let file_hash: string | null = null;
 
     if (file) {
-      persisted = persistUpload(file);
+      persisted = await saveProof(file);
       if (!persisted) {
         return res.status(400).json({
           error: 'Format berkas tidak valid. Isi berkas bukan JPG, PNG, atau PDF yang dikenali.',
@@ -373,9 +374,12 @@ export const createTransaction = async (req: Request, res: Response) => {
       tx_hash: txHash,
       blockchain_status: blockchainStatus,
     });
-  } catch (error: any) {
-    if (persisted) removeUpload(persisted.path);
-    console.error(`[CRITICAL ERROR] ${error?.stack || error?.message}`);
+  } catch (error) {
+    await persisted?.discard();
+    if (error instanceof ProofStorageError) {
+      return res.status(503).json({ error: 'Berkas bukti belum dapat disimpan. Coba lagi nanti.' });
+    }
+    console.error('[TRANSACTION ERROR] Failed to save report');
     res.status(500).json({ error: 'Failed to create transaction' });
   }
 };

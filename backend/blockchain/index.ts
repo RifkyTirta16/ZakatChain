@@ -27,7 +27,7 @@ import { createPaymentSession } from './controllers/paymentController.js';
 import { cookie, PENDING_COOKIE, RECOVERY_COOKIE } from './utils/authSession.js';
 import { authenticate, authorize, readSessionCookie } from './middleware/auth.js';
 import { rateLimit, AUTH_LIMIT } from './middleware/rateLimit.js';
-import { uploadDirectory } from './middleware/upload.js';
+import { downloadProof } from './utils/proofStorage.js';
 
 const backendEnvPath = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../.env');
 dotenv.config({ path: backendEnvPath });
@@ -163,18 +163,8 @@ app.use(async (req, res, next) => {
   }
 });
 
-// Serve uploaded proof files only after DB middleware so `authenticate` checks live token_version/role.
-// Force attachment download + sandbox CSP so PDF/files cannot run scripts on app origin.
-app.use('/uploads', authenticate, authorize(['AMIL', 'AUDITOR', 'ADMIN']), express.static(uploadDirectory, {
-  dotfiles: 'deny',
-  index: false,
-  maxAge: '1h',
-  setHeaders: (res) => {
-    res.setHeader('Content-Disposition', 'attachment');
-    res.setHeader('X-Content-Type-Options', 'nosniff');
-    res.setHeader('Content-Security-Policy', "sandbox; default-src 'none'");
-  },
-}));
+// Resolve the storage location only after verifying the live session and staff role.
+app.get('/uploads/:filename', authenticate, authorize(['AMIL', 'AUDITOR', 'ADMIN']), downloadProof);
 
 // Must stay after express.json() and the DB middleware: auth needs req.body and req.db.
 app.use('/api/auth', rateLimit({ limit: AUTH_LIMIT }), authRoutes);

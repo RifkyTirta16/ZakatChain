@@ -202,6 +202,24 @@ cd frontend && npx tsc -b && npm run lint && npm run build
 
 ---
 
+## Penyimpanan privat bukti penyaluran
+
+Secara bawaan, unggahan baru masuk ke `backend/uploads/`. Aplikasi mendukung Supabase Storage untuk unggahan baru tanpa memindahkan arsip atau mengubah skema SQLite. Semua pratinjau tetap melalui `GET /uploads/:filename` di Express. Hanya AMIL, AUDITOR dan ADMIN yang dapat mengakses bukti yang terhubung ke laporan. Aplikasi memeriksa SHA-256 sebelum mengirim berkas.
+
+### Mengaktifkan Supabase Storage
+
+1. Gunakan [bucket privat khusus bukti](https://supabase.com/docs/guides/storage/buckets/fundamentals) di proyek yang ditunjuk `SUPABASE_URL`. Pilih ID bucket 1–63 karakter berupa huruf kecil, angka, garis bawah atau tanda hubung, diawali huruf atau angka. Batasi unggahan hingga 5 MiB dengan MIME `image/jpeg`, `image/png` dan `application/pdf`.
+2. Tinjau [kebijakan Storage](https://supabase.com/docs/guides/storage/security/access-control) di `storage.objects`. Pastikan pengguna anonim maupun sesi Supabase biasa tidak mendapat akses langsung ke bucket ini melalui kebijakan lain. Akses staf diputuskan oleh Express. Membuat bucket publik bisa membuka objek yang sudah tersimpan, meskipun backend kemudian menolak permintaan.
+3. Atur `SUPABASE_PROOF_BUCKET` ke ID bucket dan `SUPABASE_STORAGE_SECRET_KEY` ke [secret key server](https://supabase.com/docs/guides/api/api-keys) berawalan `sb_secret_` di lingkungan backend. Kunci ini memiliki hak istimewa luas. Jangan gunakan di frontend, kirim lewat chat, atau simpan di Git. Auth email tetap memakai publishable key.
+4. Setel `PROOF_STORAGE_DRIVER=supabase` lalu mulai ulang backend. Di lingkungan uji, unggah dokumen simulasi lewat akun AMIL. Periksa unduhan AUDITOR, penolakan USER dan kecocokan hash. Uji lokal mandiri dari `backend/` dengan `NODE_ENV=test node --import tsx --test blockchain/tests/proofStorage.test.ts` memakai Storage simulasi.
+
+### Pemulihan dan kompatibilitas
+
+- Nama `sb-<32 digit heksadesimal>.<ekstensi>` merujuk ke Storage. Nama lama tetap mengarah ke disk. Pertahankan direktori lokal beserta cadangannya. Jangan mengganti `proof_url` karena nilainya ikut membentuk hash laporan.
+- Ganti `PROOF_STORAGE_DRIVER=local` dan mulai ulang backend untuk mengembalikan unggahan baru ke disk. Pertahankan URL proyek, akses bucket dan kunci server agar bukti yang sudah disimpan di Supabase tetap terbaca.
+- Jika pemeriksaan bucket privat atau unggahan gagal, API mengembalikan 503 tanpa membuat laporan. Bila penyimpanan SQLite gagal sesudah unggahan, backend mencoba menghapus objek baru tersebut. Putus koneksi atau proses yang terhenti bisa menyisakan objek tanpa laporan. Bandingkan nama objek dengan referensi `transactions.proof_url` sebelum penanganan manual. Jangan menghapus arsip secara massal.
+- Verifikasi hash berkas di Supabase memerlukan unduhan ulang. Perhitungkan latensi dan transfer saat memindai banyak laporan.
+
 ## Masuk dengan Supabase Auth
 
 1. Di `backend/.env`, isi `SUPABASE_URL` dan `SUPABASE_PUBLISHABLE_KEY` dari proyek Supabase serta pertahankan `JWT_SECRET` lokal. Jangan gunakan service role. Jalankan ulang backend setelah perubahan konfigurasi.

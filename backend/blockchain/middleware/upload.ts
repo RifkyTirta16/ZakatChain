@@ -85,39 +85,31 @@ export interface PersistedUpload {
   sha256: string;
 }
 
-/**
- * Validates the buffered upload by content and writes it to the uploads
- * directory under a randomly generated, extension-safe name.
- * Returns null when the buffer is not a supported file type.
- */
-export const persistUpload = (file: Express.Multer.File): PersistedUpload | null => {
+export function prepareUpload(file: Express.Multer.File) {
+  if (file.buffer.length > MAX_UPLOAD_BYTES) return null;
   const detected = detectFileType(file.buffer);
   if (!detected) return null;
-
-  const filename = `${crypto.randomBytes(16).toString('hex')}${detected.ext}`;
-  const destination = path.join(uploadDirectory, filename);
-
-  // Defence in depth: confirm the resolved path stays inside uploadDirectory.
-  if (path.dirname(path.resolve(destination)) !== path.resolve(uploadDirectory)) {
-    return null;
-  }
-
-  fs.writeFileSync(destination, file.buffer, { mode: 0o640 });
-
   return {
-    filename,
-    path: destination,
+    filename: crypto.randomBytes(16).toString('hex') + detected.ext,
     mime: detected.mime,
     size: file.buffer.length,
     sha256: crypto.createHash('sha256').update(file.buffer).digest('hex'),
   };
+}
+
+export const persistUpload = (file: Express.Multer.File): PersistedUpload | null => {
+  const prepared = prepareUpload(file);
+  if (!prepared) return null;
+  const destination = path.join(uploadDirectory, prepared.filename);
+  fs.writeFileSync(destination, file.buffer, { mode: 0o640, flag: 'wx' });
+  return { ...prepared, path: destination };
 };
 
 export const removeUpload = (filePath: string) => {
   try {
     if (fs.existsSync(filePath)) fs.unlinkSync(filePath);
-  } catch (error) {
-    console.error('[UPLOAD CLEANUP ERROR]', error);
+  } catch {
+    console.error('[UPLOAD CLEANUP ERROR] Local proof cleanup failed');
   }
 };
 

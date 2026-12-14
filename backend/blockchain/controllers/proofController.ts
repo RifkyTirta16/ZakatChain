@@ -1,5 +1,5 @@
 import { Request, Response } from 'express';
-import { checkRecord, matchesRecord } from '../utils/recordIntegrity.js';
+import { prepareProofCheck, matchesRecord } from '../utils/recordIntegrity.js';
 import { runInTransaction } from '../models/db.js';
 import { requireAuditLog } from '../utils/auditLogger.js';
 import { ProofStatusSchema, formatIssues } from '../utils/validation.js';
@@ -25,6 +25,7 @@ export const updateProofStatus = async (req: Request, res: Response) => {
   }
 
   try {
+    const verify = status === 'APPROVED' ? await prepareProofCheck(db, numericId) : null;
     const result = await runInTransaction(db, async () => {
       const oldRecord = await db.get(
         'SELECT * FROM transactions WHERE id = ?',
@@ -44,7 +45,7 @@ export const updateProofStatus = async (req: Request, res: Response) => {
         } };
       }
 
-      if (status === 'APPROVED' && !matchesRecord(await checkRecord(db, oldRecord))) {
+      if (verify && !matchesRecord(await verify(oldRecord))) {
         return { code: 409, body: { error: 'Integritas laporan atau berkas bukti tidak dapat dikonfirmasi.' } };
       }
 

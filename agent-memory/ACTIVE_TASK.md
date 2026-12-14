@@ -1,5 +1,7 @@
 # Active Task / Recovery Checkpoint
 
+**2026-12-14 · feat/phase-three-proof-storage** — [TERVERIFIKASI: backend/blockchain/tests/proofStorage.test.ts, curl, tsc, build, lint] Phase 3 mencakup integrasi penyimpanan bukti privat opsional. Driver bawaan lokal. 71 tes lulus dari 10 berkas terpilih. Simulasi tanpa perubahan Supabase aktif, pemindahan arsip, migrasi SQLite atau transaksi blockchain. Langkah berikutnya siapkan bucket privat, periksa kebijakan akses lalu uji berkas simulasi di lingkungan uji setelah disetujui. Lihat README.md.
+
 **2026-12-14 · feat/edit-profile** — [TERVERIFIKASI: sqlite3, curl, node --test, Chromium] Akun lama dapat melengkapi dan memperbarui nama serta nomor HP di /profile. Migrasi lokal mempertahankan 13 akun. Verifikasi lokal lulus termasuk sesi baru. Supabase diuji dengan simulasi. Berikutnya uji akun email khusus sebelum rilis. Nomor HP belum diverifikasi melalui SMS.
 
 **2026-12-14 · feat/registration-contact** — [TERVERIFIKASI: 55/55 tes terpilih, curl, Chromium, tsc, build, lint] Pendaftaran email melalui aplikasi kini mewajibkan nama lengkap dan nomor HP. Profil pribadi menampilkan kontak pemilik sesi. Akun lama tetap dapat masuk. Verifikasi lokal selesai dengan simulasi Supabase tanpa email atau SMS nyata. Nomor HP belum diverifikasi. Langkah berikutnya adalah uji akun tes di Supabase sebelum rilis saat pengiriman email disetujui.
