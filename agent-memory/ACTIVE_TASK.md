@@ -1,5 +1,7 @@
 # Active Task / Recovery Checkpoint
 
+**2026-12-14 · feat/edit-profile** — [TERVERIFIKASI: sqlite3, curl, node --test, Chromium] Akun lama dapat melengkapi dan memperbarui nama serta nomor HP di /profile. Migrasi lokal mempertahankan 13 akun. Verifikasi lokal lulus termasuk sesi baru. Supabase diuji dengan simulasi. Berikutnya uji akun email khusus sebelum rilis. Nomor HP belum diverifikasi melalui SMS.
+
 **2026-12-14 · feat/registration-contact** — [TERVERIFIKASI: 55/55 tes terpilih, curl, Chromium, tsc, build, lint] Pendaftaran email melalui aplikasi kini mewajibkan nama lengkap dan nomor HP. Profil pribadi menampilkan kontak pemilik sesi. Akun lama tetap dapat masuk. Verifikasi lokal selesai dengan simulasi Supabase tanpa email atau SMS nyata. Nomor HP belum diverifikasi. Langkah berikutnya adalah uji akun tes di Supabase sebelum rilis saat pengiriman email disetujui.
 
 **2026-12-13 · GitHub · feat/public-home-navigation** — [TERVERIFIKASI: git show --stat 40fe2b6, git push --dry-run --atomic] Pengguna meminta menyimpan seluruh pekerjaan ke GitHub. Suite dan konfigurasi tes lama kini masuk Git tanpa perbaikan perilaku. Tujuan publikasi adalah tiga branch fitur dengan verifikasi SHA setelah push. Belum ada permintaan merge ke main. Resend dan Phase 3 tetap ditunda.

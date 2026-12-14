@@ -379,11 +379,13 @@ const contactPhone = z.string({ message: 'Nomor HP wajib diisi.' })
     : /^\+[1-9]\d{7,14}$/.test(value),
   'Masukkan nomor HP yang valid dengan awalan 08 atau kode negara seperti +62.');
 
+export const ProfileContactSchema = z.strictObject({ full_name: fullName, phone: contactPhone });
+export type ProfileContact = z.infer<typeof ProfileContactSchema>;
+
 export const EmailRegisterSchema = z.strictObject({
   email: authEmail,
   password: RegisterSchema.shape.password,
-  full_name: fullName,
-  phone: contactPhone,
+  ...ProfileContactSchema.shape,
 });
 
 // Supabase users can edit their metadata. Read only valid display fields, independently of authorization.

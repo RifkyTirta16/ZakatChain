@@ -1,5 +1,11 @@
 # Session Log
 
+## 2026-12-14 — Edit profil pribadi
+- [TERVERIFIKASI: backend/blockchain/controllers/profileController.ts, backend/blockchain/utils/supabaseAuth.ts] GET dan PATCH /api/auth/profile memakai pemilik sesi. Profil lokal terenkripsi dan profil email memakai metadata Supabase. Audit tidak menyimpan nilai kontak.
+- [TERVERIFIKASI: cmp, sqlite3] Cadangan cocok sebelum migrasi backend/blockchain/models/db.ts. Sesudah migrasi ada 13 akun, pemeriksaan integritas dan kunci asing lulus.
+- [TERVERIFIKASI: npx tsc --noEmit, node --test, curl] 59/59 tes dalam delapan berkas lulus setelah izin port loopback. Termasuk backend/blockchain/tests/profile.test.ts, simulasi Supabase dan uji login ulang akun lokal.
+- [TERVERIFIKASI: npx tsc -b, npm run build, npm run lint, Chromium] frontend/src/pages/shared/ProfileIdentity.tsx di frontend/src/pages/shared/ProfilePage.tsx lulus alur lengkapi, validasi, batal, edit dan login ulang pada 375 dan 1366 piksel dengan API lokal. Ikon keluar di sisi kanan navigasi 375 piksel tampak terpotong. Tombol keluar di halaman tetap terlihat.
+
 ## 2026-12-14 — Data diri pendaftar
 - [TERVERIFIKASI: frontend/src/components/auth/RegisterPage.tsx:90, backend/blockchain/utils/validation.ts:368] Nama lengkap dan nomor HP wajib pada pendaftaran email melalui aplikasi.
 - [TERVERIFIKASI: backend/blockchain/utils/supabaseAuth.ts:70, backend/blockchain/controllers/authController.ts:173, frontend/src/pages/shared/ProfilePage.tsx:29] Data kontak dari metadata Supabase tampil di profil pemilik sesi. Nomor HP hanya untuk kontak.

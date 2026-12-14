@@ -51,11 +51,13 @@ Backend (Express 5 + TS via tsx, port 5000, prefix /api, ESM "type: module"):
 - backend/blockchain/models/db.ts      init SQLite + migrasi aditif (FK on, WAL on)
 - backend/blockchain/utils/            crypto.ts, validation.ts (Zod), web3.ts, auditLogger.ts, doku.ts, csv.ts
 - backend/blockchain/utils/supabaseAuth.ts  autentikasi email Supabase dan pemetaan UUID ke akun lokal
+- backend/blockchain/controllers/profileController.ts  baca dan ubah kontak pemilik sesi
 - backend/blockchain/controllers/mfaController.ts  pemasangan, verifikasi, pemulihan autentikator
 - backend/blockchain/controllers/recoveryController.ts  pemulihan kata sandi email dengan PKCE
 - backend/blockchain/utils/authSession.ts  tiket MFA, sesi SQLite dan token Supabase terenkripsi
 - backend/blockchain/utils/totp.ts  TOTP, URI autentikator dan pembuatan faktor
 - backend/blockchain/tests/phaseTwo.test.ts  regresi MFA lokal dan email
+- backend/blockchain/tests/profile.test.ts  regresi profil lokal dan Supabase
 - backend/blockchain/tests/supabaseAuth.test.ts  tes integrasi auth terisolasi
 - backend/blockchain/utils/paymentSettlement.ts  validasi pasangan pembayaran/donasi dan perubahan saldo atomik
 - backend/blockchain/utils/recordIntegrity.ts  hitung ulang hash, verifikasi berkas dan kompatibilitas arsip
@@ -77,7 +79,7 @@ Frontend (React 19 + Vite 8 + Tailwind 3 + React Router 7 + TanStack Query + vie
 - frontend/src/pages/        public/ (LandingPage, ZakatCalculatorPage, PublicTransparencyPage, SandboxPayPage),
                              home/ (DonorHome, AmilHome, AuditorHome, AdminHome),
                              amil/ (MustahikPage), muzakki/ (MyDonationsPage), admin/ (NetworkMonitorPage, RolesPermissionsPage),
-                             shared/ (ProfilePage), Dashboard, Campaigns, CampaignDetail, DonationPayment,
+                             shared/ (ProfilePage, ProfileIdentity), Dashboard, Campaigns, CampaignDetail, DonationPayment,
                              NewDistributionRecord, OnChainExplorer, EvidenceGraph, PovertyMapping,
                              PublicVerify, anomalies/, audit/, export/, proofs/, reconciliation/
 - frontend/src/components/   Analytics, admin/ (TransactionDetailDrawer, PaymentWebhookMonitor),
@@ -94,7 +96,7 @@ Blockchain: kanonik di `blockchain/` (`contracts/ZakatVerify.sol`, `test/ZakatVe
 
 ## 4. Hak akses (diturunkan dari routes, verifikasi ulang bila route berubah)
 Role: USER, ADMIN, AMIL, AUDITOR. Login memakai email Supabase atau username akun lokal lama. Akun baru selalu mendapat USER pada login email terverifikasi pertama. Role dan token_version bersumber dari SQLite.
-Pendaftaran email melalui aplikasi mewajibkan nama lengkap dan nomor HP. Metadata Supabase full_name dan contact_phone hanya untuk profil pribadi. Nomor HP belum terverifikasi. Jangan gunakan data ini untuk otorisasi atau laporan publik.
+Pendaftaran email melalui aplikasi mewajibkan nama lengkap dan nomor HP. Perubahan profil email memakai metadata Supabase full_name dan contact_phone. Kontak akun username disimpan terenkripsi di local_profiles. Jangan salin nama atau nomor HP ke log audit. Nomor HP belum terverifikasi. Jangan gunakan data ini untuk otorisasi atau laporan publik.
 - Publik: GET /campaigns, GET /campaigns/:id, GET /explorer/verify/*, GET /explorer/verify/lookup/:query,
           POST /auth/login, POST /auth/register, POST /auth/logout, POST /auth/forgot-password,
           GET /public/transparency (agregat + non-PII), GET /public/distributions (paginated JSON + ?format=csv non-PII),
@@ -102,7 +104,7 @@ Pendaftaran email melalui aplikasi mewajibkan nama lengkap dan nomor HP. Metadat
           GET /payments/sandbox/session/:sessionId & POST /payments/sandbox/scan-confirm/:sessionId (non-production, token HMAC)
 - Pra-sesi: POST /auth/mfa/verify (tiket 5 menit untuk ADMIN dan AUDITOR lokal maupun email),
   POST /auth/reset-password (kode Supabase dan cookie PKCE dari peramban yang meminta).
-- Login saja: GET /auth/me, GET /auth/profile (data diri pemilik sesi), PATCH /auth/password (ubah sandi akun sendiri), GET /donations/me/overview,
+- Login saja: GET /auth/me, GET dan PATCH /auth/profile (data diri pemilik sesi), PATCH /auth/password (ubah sandi akun sendiri), GET /donations/me/overview,
   dashboard/stats (non-PII & tanpa anomaly internal untuk USER), mapping (stats, recommendations, region/:r),
   payments (generate/session/create/status/verify dengan cek pemilik), POST /payments/sandbox/confirm/:sessionId (non-production)
 - AMIL+AUDITOR+ADMIN: GET /transactions, GET /transactions/:id, GET /donations, GET /uploads/*, GET /mustahik, GET /mustahik/:id
@@ -117,7 +119,7 @@ Pendaftaran email melalui aplikasi mewajibkan nama lengkap dan nomor HP. Metadat
 Endpoint baru WAJIB punya authenticate + authorize yang sesuai. Default: paling ketat.
 
 ## 5. Database (SQLite)
-Tabel: users, auth_sessions, mfa_factors, transactions, transaction_allocations, mustahik, campaigns, donations,
+Tabel: users, local_profiles, auth_sessions, mfa_factors, transactions, transaction_allocations, mustahik, campaigns, donations,
 payments, payment_events, anomalies, audit_logs, reconciliation_logs, poverty_stats.
 - Skema asli: sqlite3 backend/database.sqlite ".schema"
 - Migrasi harus ADITIF (ADD COLUMN / CREATE IF NOT EXISTS). Dilarang DROP, TRUNCATE,

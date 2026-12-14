@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { z } from 'zod';
 import type { Response } from 'express';
 import type { Database } from '../models/db.js';
-import { ContactMetadataSchema, type EmailRegisterSchema } from './validation.js';
+import { ContactMetadataSchema, type EmailRegisterSchema, type ProfileContact } from './validation.js';
 
 const verifiedIdentity = z.object({
   id: z.uuid(),
@@ -59,6 +59,10 @@ async function requestAuth(path: string, method: 'GET' | 'POST' | 'PUT', body?: 
   if (response.status === 429) throw new AuthFailure(429, 'Terlalu banyak permintaan. Coba lagi nanti.');
   if (response.status >= 500) throw new AuthFailure(503, 'Layanan autentikasi sedang tidak tersedia.');
   if (!response.ok) {
+    if (method === 'PUT' && body && 'data' in body) {
+      if (response.status === 401) throw new AuthFailure(401, 'Sesi berakhir. Silakan masuk kembali.');
+      throw new AuthFailure(400, 'Profil tidak dapat diperbarui. Periksa data Anda.');
+    }
     if (method === 'PUT' || path.startsWith('/signup')) {
       throw new AuthFailure(400, 'Periksa email dan ketentuan kata sandi Anda.');
     }
@@ -110,6 +114,18 @@ export async function exchangeRecoveryCode(code: string, verifier: string) {
 
 export async function resetEmailPassword(token: string, password: string) {
   await requestAuth('/user', 'PUT', { password }, token);
+}
+
+export async function updateEmailContact(principal: EmailPrincipal, contact: ProfileContact) {
+  const response = await requestAuth('/user', 'PUT', {
+    data: { full_name: contact.full_name, contact_phone: contact.phone },
+  }, principal.token);
+  const user = profileIdentity.safeParse(await response.json());
+  if (!user.success || user.data.id !== principal.id ||
+      user.data.user_metadata.full_name !== contact.full_name ||
+      user.data.user_metadata.contact_phone !== contact.phone) {
+    throw new AuthFailure(503, 'Perubahan profil belum dapat dikonfirmasi. Muat ulang profil Anda.');
+  }
 }
 
 export async function verifyEmailSession(token: string, expectedId: string): Promise<EmailPrincipal> {

@@ -117,3 +117,9 @@ Pakai penanda versi pada salt acak untuk laporan baru. Pertahankan hash arsip ag
 Wajibkan TOTP di lapisan Express untuk ADMIN dan AUDITOR. MFA yang hanya diterapkan di penyedia email tidak mencakup akun username lama. Pemeriksaan ini berlaku pada API ZakatChain dan tidak mengubah tingkat autentikasi sesi Supabase di luar aplikasi. Tiket tahap pertama tidak memberi akses data. Kode pemulihan hanya mengizinkan pemasangan ulang yang wajib dikonfirmasi dengan TOTP baru.
 
 Perbarui desain sesi DEC-008 dengan referensi ke sesi SQLite dan simpan token penyedia terenkripsi di server. Konsekuensinya adalah login ulang saat migrasi dan kewajiban menjaga kunci enkripsi terpisah dari cadangan database. Gunakan PKCE untuk reset email tanpa memberi sesi aplikasi otomatis. Penyegaran saat ini mengasumsikan satu proses Node. Beberapa proses memerlukan koordinasi lintas proses sebelum diaktifkan.
+
+## DEC-012 — 2026-12-14 — Profil pribadi menurut jenis akun
+
+[TERVERIFIKASI: backend/blockchain/controllers/profileController.ts, backend/blockchain/tests/profile.test.ts] Akun email membaca dan mengubah metadata Supabase dengan token pemilik sesi. Untuk mendukung akun username tanpa membuat akun email baru, simpan kontak lokal di tabel local_profiles terpisah. Enkripsi mengikat isi ke ID pengguna. Pertahankan kunci enkripsi saat memulihkan cadangan dan enkripsi ulang kontak sebelum mengganti kunci.
+
+Hanya nama lengkap dan nomor HP yang bisa diubah. Nomor HP belum diverifikasi. Hak akses tetap mengikuti SQLite. Log audit hanya mencatat tindakan beserta identitas internal dan informasi permintaan. Perubahan lokal dan audit berada dalam satu transaksi. Untuk Supabase, catat permintaan sebelum memanggil layanan eksternal dan catat keberhasilan setelah respons terkonfirmasi. Kedua sistem tidak berbagi transaksi.

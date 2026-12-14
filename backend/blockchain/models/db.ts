@@ -60,6 +60,11 @@ export const initDb = async (filename = process.env.DATABASE_PATH || path.join(b
       role TEXT NOT NULL
     );
 
+    CREATE TABLE IF NOT EXISTS local_profiles (
+      user_id INTEGER PRIMARY KEY REFERENCES users(id),
+      encrypted_contact TEXT NOT NULL
+    );
+
     CREATE TABLE IF NOT EXISTS auth_sessions (
       id TEXT PRIMARY KEY,
       user_id INTEGER NOT NULL REFERENCES users(id),
