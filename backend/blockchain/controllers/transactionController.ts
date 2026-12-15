@@ -1,7 +1,7 @@
 import { Request, Response } from 'express';
 import { ethers } from 'ethers';
 import {
-  checkRecord, prepareProofCheck, matchesRecord, createAuditSalt, hashNewRecord, PUBLIC_REVOKE_REASON,
+  canRegisterReport, prepareProofCheck, matchesRecord, createAuditSalt, hashNewRecord, PUBLIC_REVOKE_REASON,
 } from '../utils/recordIntegrity.js';
 import { RevokeReportSchema, TransactionSchema, formatIssues, parsePagination } from '../utils/validation.js';
 import {
@@ -14,6 +14,7 @@ import {
 } from '../utils/web3.js';
 import { ProofStorageError, saveProof } from '../utils/proofStorage.js';
 import { runInTransaction } from '../models/db.js';
+import { DraftConflict, finishDraft } from './distributionDraftController.js';
 import { requireAuditLog } from '../utils/auditLogger.js';
 
 const escapeLike = (value: string) => value.replace(/[\\%_]/g, (match) => `\\${match}`);
@@ -225,7 +226,7 @@ async function checkBeforeRegistration(req: Request, id: number, hash: string) {
   const row = await req.db.get('SELECT * FROM transactions WHERE id = ?', [id]);
   if (!row || row.audit_hash !== hash || row.proof_status === 'REJECTED' ||
       row.blockchain_status === 'REVOKED' || row.blockchain_status === 'CONFIRMED' ||
-      !matchesRecord(await checkRecord(req.db, row))) {
+      !await canRegisterReport(req.db, row)) {
     throw new Error('Report changed while waiting to register');
   }
 }
@@ -242,8 +243,8 @@ export const createTransaction = async (req: Request, res: Response) => {
     }
 
     const { amount, donor_name, recipient_name, category, region, campaign_id, mustahik_id, allocations } = parsed.data;
-    if (parsed.data.proof_expected && !file) {
-      return res.status(400).json({ error: 'Berkas bukti tidak diterima. Pilih ulang berkas dan coba lagi.' });
+    if (!file) {
+      return res.status(400).json({ error: 'Bukti wajib untuk finalisasi. Simpan sebagai draf jika belum lengkap.' });
     }
 
     if (allocations && allocations.length > 0) {
@@ -270,31 +271,22 @@ export const createTransaction = async (req: Request, res: Response) => {
       }
     }
 
-    let proof_url: string | null = null;
-    let file_hash: string | null = null;
-
-    if (file) {
-      persisted = await saveProof(file);
-      if (!persisted) {
-        return res.status(400).json({
-          error: 'Format berkas tidak valid. Isi berkas bukan JPG, PNG, atau PDF yang dikenali.',
-        });
-      }
-      file_hash = persisted.sha256;
-      proof_url = `/uploads/${persisted.filename}`;
+    persisted = await saveProof(file);
+    if (!persisted) {
+      return res.status(400).json({
+        error: 'Format berkas tidak valid. Isi berkas bukan JPG, PNG, atau PDF yang dikenali.',
+      });
     }
+    const file_hash = persisted.sha256;
+    const proof_url = `/uploads/${persisted.filename}`;
 
     const summaryRegion = allocations && allocations.length > 1
       ? `Multi-Wilayah (${allocations.length} daerah)`
       : (allocations?.[0]?.region ?? region);
 
-    // 128-bit CSPRNG salt prevents offline dictionary guessing of PII preimages
-    // when proof_url / file_hash are absent.
     const audit_salt = createAuditSalt();
-    const anomaly_flag = !file ? 1 : 0;
-    const anomaly_reason = anomaly_flag ? 'Missing proof of delivery' : null;
-
-    const { transactionId, audit_hash_hex } = await runInTransaction(db as any, async () => {
+    const { draft_id, draft_version } = parsed.data;
+    const { transactionId, audit_hash_hex } = await runInTransaction(db, async () => {
       const result = await (db as any).run(
         `INSERT INTO transactions (amount, donor_name, recipient_name, category, region, proof_url, file_hash, audit_hash, audit_salt, anomaly_flag, anomaly_reason, blockchain_status, campaign_id, mustahik_id)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -308,8 +300,8 @@ export const createTransaction = async (req: Request, res: Response) => {
           file_hash,
           null,
           audit_salt,
-          anomaly_flag,
-          anomaly_reason,
+          0,
+          null,
           'PENDING_BLOCKCHAIN',
           campaign_id ?? null,
           mustahik_id ?? null,
@@ -324,6 +316,7 @@ export const createTransaction = async (req: Request, res: Response) => {
           );
         }
       }
+      if (draft_id && draft_version) await finishDraft(req, draft_id, draft_version, id);
       const hash = await hashNewRecord(db, id);
       await db.run('UPDATE transactions SET audit_hash = ? WHERE id = ?', [hash, id]);
       await requireAuditLog(req, 'CREATE_TRANSACTION', 'TRANSACTION', id, null, 'PENDING_BLOCKCHAIN');
@@ -380,6 +373,7 @@ export const createTransaction = async (req: Request, res: Response) => {
     });
   } catch (error) {
     await persisted?.discard();
+    if (error instanceof DraftConflict) return res.status(409).json({ error: error.message });
     if (error instanceof ProofStorageError) {
       return res.status(503).json({ error: 'Berkas bukti belum dapat disimpan. Coba lagi nanti.' });
     }
@@ -413,7 +407,7 @@ const reconcileSingleTransaction = async (
     return { statusCode: 409, body: { error: 'Transaction has no audit hash' } };
   }
 
-  if (!matchesRecord(await checkRecord(db, transaction))) {
+  if (!await canRegisterReport(db, transaction)) {
     return { statusCode: 409, body: { error: 'Integritas laporan tidak dapat dikonfirmasi.' } };
   }
   const ref = { id: numericId, hash: transaction.audit_hash };
@@ -596,6 +590,7 @@ export const reconcileTransactionsBatch = async (req: Request, res: Response) =>
       const pendingRows: Array<{ id: number }> = await (db as any).all(
         `SELECT id FROM transactions
          WHERE COALESCE(proof_status, 'PENDING') != 'REJECTED'
+           AND proof_url IS NOT NULL AND file_hash IS NOT NULL
            AND COALESCE(blockchain_status, '') != 'REVOKED'
            AND COALESCE(blockchain_status, '') != 'CONFIRMED'
          ORDER BY id ASC

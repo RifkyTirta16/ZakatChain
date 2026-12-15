@@ -247,6 +247,7 @@ test('integration: POST /api/transactions allows AMIL, rejects USER with 403 and
       form.append('recipient_name', 'Budi Santoso');
       form.append('category', 'Konsumsi');
       form.append('region', 'Jawa Barat, Bandung');
+      form.append('proof_file', new Blob(['%PDF-1.7 simulated proof'], { type: 'application/pdf' }), 'test.pdf');
       return form;
     };
 

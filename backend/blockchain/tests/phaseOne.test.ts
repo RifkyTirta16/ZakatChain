@@ -83,7 +83,10 @@ test('audit failure rolls back proof, anomaly, scan, snapshot and distribution',
   assert.equal((await invoke(db, resolveAnomaly, { status: 'RESOLVED' })).code, 500);
   assert.equal((await invoke(db, scanForAnomalies)).code, 500);
   assert.equal((await invoke(db, performReconciliation)).code, 500);
-  const created = await invoke(db, createTransaction, { amount: 100, category: 'Konsumsi', region: 'Bali', recipient_name: 'Test' });
+  const created = { code: 200 };
+  const response = { status(code: number) { created.code = code; return this; }, json() {} };
+  await createTransaction({ db, body: { amount: 100, category: 'Konsumsi', region: 'Bali', recipient_name: 'Test' },
+    file: { buffer: Buffer.from('%PDF-1.7 simulated') } } as unknown as Request, response as unknown as Response);
   assert.equal(created.code, 500);
   assert.deepEqual(await db.all('SELECT proof_status FROM transactions'), [{ proof_status: 'PENDING' }]);
   assert.deepEqual(await db.all('SELECT status FROM anomalies'), [{ status: 'OPEN' }]);
@@ -181,4 +184,21 @@ test('three-way review flags an amount mismatch even when both statuses match', 
   assert.equal(result.code, 200);
   const gateway = result.body.gateway as { mismatchedSessions: { payment_session_id: string }[] };
   assert.deepEqual(gateway.mismatchedSessions.map(row => row.payment_session_id), ['test']);
+});
+
+test('proofless archives cannot be registered and sealed fields survive confirmation and revocation', async t => {
+  const db = await database(t);
+  await insertReport(db);
+  assert.equal((await invoke(db, reconcileTransaction)).code, 409);
+  await db.run("UPDATE transactions SET blockchain_status='PENDING_BLOCKCHAIN' WHERE id=1");
+  for (const status of ['PENDING_BLOCKCHAIN', 'CONFIRMED', 'REVOKED']) {
+    await db.run('UPDATE transactions SET blockchain_status=? WHERE id=1', status);
+    await assert.rejects(db.run('UPDATE transactions SET amount=12 WHERE id=1'), /immutable/);
+    await assert.rejects(db.run('UPDATE transactions SET proof_url=NULL WHERE id=1'), /immutable/);
+    await assert.rejects(db.run('UPDATE transaction_allocations SET amount=1 WHERE transaction_id=1'), /immutable/);
+    await assert.rejects(db.run('INSERT INTO transaction_allocations(transaction_id,region,amount) VALUES(1,?,1)', 'Bali'), /immutable/);
+    await assert.rejects(db.run('DELETE FROM transaction_allocations WHERE transaction_id=1'), /immutable/);
+    await assert.rejects(db.run('DELETE FROM transactions WHERE id=1'), /Revoke/);
+  }
+  await assert.rejects(db.run("UPDATE transactions SET blockchain_status='CONFIRMED' WHERE id=1"), /Invalid report transition/);
 });

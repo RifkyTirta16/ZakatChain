@@ -114,10 +114,10 @@ async function setup(t: TestContext) {
     body.set('proof_file', new Blob([new Uint8Array(bytes)], { type: 'image/png' }), 'private-name.png');
     return submit(body);
   };
-  return { db, state, submit, upload, download, approve, auditor, donor };
+  return { db, state, base, staff, submit, upload, download, approve, auditor, donor };
 }
 
-test('a lost attachment is rejected before saving, while intentional no-proof reports remain allowed', async t => {
+test('a missing attachment never creates a final report', async t => {
   const { db, state, submit } = await setup(t);
   const fields = { amount: '50000', recipient_name: 'Simulasi', region: 'Bali', category: 'Konsumsi' };
   const body = new FormData();
@@ -128,10 +128,63 @@ test('a lost attachment is rejected before saving, while intentional no-proof re
   assert.equal((await db.get('SELECT COUNT(*) n FROM transactions')).n, 0);
   assert.equal(state.calls, 0);
   body.delete('proof_expected');
-  const response = await submit(body);
-  assert.equal(response.status, 201);
-  assert.equal((await response.json()).proof_attached, false);
-  assert.equal((await db.get('SELECT anomaly_flag FROM transactions')).anomaly_flag, 1);
+  assert.equal((await submit(body)).status, 400);
+  assert.equal((await db.get('SELECT COUNT(*) n FROM transactions')).n, 0);
+});
+
+test('drafts are owner-only, encrypted and finalized just once even across retries', async t => {
+  const { base, staff, db, state, auditor, donor } = await setup(t);
+  const other = await session(db, 'ADMIN');
+  const url = base + '/api/transactions/drafts';
+  const list = (headers: Record<string, string>) => http(url, { headers });
+  const fields = {
+    recipientName: 'Simulasi', amountDigits: '', donorName: '', category: 'Konsumsi', province: '',
+    city: '', campaignId: '', mustahikId: '', multiRegion: false,
+    allocations: Array.from({ length: 2 }, () => ({ province: '', city: '', amountDigits: '' })),
+  };
+  const save = (current?: { id: number; version: number }, headers = staff) => http(url, {
+    method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' }, body: JSON.stringify({ fields, current }),
+  });
+  assert.equal((await list({})).status, 401);
+  assert.equal((await list(donor)).status, 403);
+  assert.equal((await save(undefined, auditor)).status, 403);
+  const created = await save();
+  assert.equal(created.status, 201);
+  const key = await created.json();
+  assert.deepEqual(await (await list(other)).json(), []);
+  assert.deepEqual((await (await list(staff)).json())[0].fields, fields);
+  assert.equal((await save(key, other)).status, 409);
+  assert.equal((await db.get('SELECT encrypted FROM distribution_drafts')).encrypted.includes(fields.recipientName), false);
+  assert.equal((await db.get('SELECT COUNT(*) n FROM transactions')).n, 0);
+  assert.equal(state.calls, 0);
+  fields.amountDigits = '50000';
+  const latest = await (await save(key)).json();
+  assert.equal(latest.version, 2);
+  assert.equal((await save(key)).status, 409);
+  const finalize = (headers = staff) => {
+    const body = new FormData();
+    body.set('draft_id', String(latest.id));
+    body.set('draft_version', String(latest.version));
+    body.set('amount', fields.amountDigits);
+    body.set('recipient_name', fields.recipientName);
+    body.set('category', fields.category);
+    body.set('region', 'Bali');
+    body.set('proof_file', new Blob([new Uint8Array(evidence)], { type: 'application/pdf' }), 'proof.pdf');
+    return http(base + '/api/transactions', { method: 'POST', headers, body });
+  };
+  assert.equal((await finalize(other)).status, 409);
+  state.failWrite = true;
+  assert.equal((await finalize()).status, 503);
+  assert.equal((await (await list(staff)).json()).length, 1);
+  state.failWrite = false;
+  const pair = await Promise.all([finalize(), finalize()]);
+  assert.deepEqual(pair.map(response => response.status).sort(), [201, 409]);
+  assert.equal(state.objects.size, 1);
+  assert.equal((await db.get('SELECT COUNT(*) n FROM transactions')).n, 1);
+  assert.deepEqual(await (await list(staff)).json(), []);
+  assert.equal((await save(latest)).status, 409);
+  assert.deepEqual(await db.get('SELECT encrypted, transaction_id FROM distribution_drafts'), { encrypted: null, transaction_id: 1 });
+  assert.ok(!JSON.stringify(await db.all('SELECT * FROM audit_logs')).includes(fields.recipientName));
 });
 
 test('private upload, staff-only download and hash verification survive a write driver switch', async t => {
@@ -241,10 +294,10 @@ test('approval rechecks the record after a slow download without blocking databa
   const { db, state, upload, approve } = await setup(t);
   assert.equal((await upload()).status, 201);
   state.beforeRead = async () => {
-    await db.run('UPDATE transactions SET amount = amount + 1 WHERE id = 1');
+    await db.run("UPDATE transactions SET blockchain_status = 'REVOKED' WHERE id = 1");
   };
   assert.equal((await approve()).status, 409);
   const row = await db.get('SELECT amount, proof_status FROM transactions WHERE id = 1');
-  assert.equal(row.amount, 50001);
+  assert.equal(row.amount, 50000);
   assert.equal(row.proof_status, 'PENDING');
 });

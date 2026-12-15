@@ -51,6 +51,7 @@ Backend (Express 5 + TS via tsx, port 5000, prefix /api, ESM "type: module"):
 - backend/blockchain/models/db.ts      init SQLite + migrasi aditif (FK on, WAL on)
 - backend/blockchain/utils/            crypto.ts, validation.ts (Zod), web3.ts, auditLogger.ts, doku.ts, csv.ts
 - backend/blockchain/utils/supabaseAuth.ts  autentikasi email Supabase dan pemetaan UUID ke akun lokal
+- backend/blockchain/controllers/distributionDraftController.ts  draf terenkripsi milik pembuat dan finalisasi atomik
 - backend/blockchain/controllers/profileController.ts  baca dan ubah kontak pemilik sesi
 - backend/blockchain/controllers/mfaController.ts  pemasangan, verifikasi, pemulihan autentikator
 - backend/blockchain/controllers/recoveryController.ts  pemulihan kata sandi email dengan PKCE
@@ -90,6 +91,7 @@ Frontend (React 19 + Vite 8 + Tailwind 3 + React Router 7 + TanStack Query + vie
                              auth/, dashboard/, ethereum/, layout/, mapping/,
                              ui/ (inkl. SlideOverDrawer, PaginationBar, ErrorBoundary, badgeStatus)
 - frontend/src/utils/        api.ts (axios), format.ts, regions.ts, cityCoords.ts, zakat.ts
+- frontend/src/components/DistributionDrafts.tsx  daftar dan pemilihan draf penyaluran privat
 - frontend/src/components/auth/MfaChallenge.tsx  pemasangan dan verifikasi dua langkah
 - frontend/src/components/auth/PasswordRecovery.tsx  permintaan tautan dan reset sandi
 - frontend/src/assets/       zakatchain-logo.png (mark logo geometris ETH)
@@ -117,12 +119,12 @@ Pendaftaran email melalui aplikasi mewajibkan nama lengkap dan nomor HP. Perubah
   proofs/verify/:id, reconciliation/history, export/csv
 - ADMIN: reconciliation/run, transactions/:id/reconcile, POST /transactions/reconcile-batch,
   transactions/:id/revoke, GET /users, PATCH /users/:id/role, PATCH /users/:id/unlock
-- AMIL+ADMIN: POST /transactions (upload bukti)
+- AMIL+ADMIN: GET dan POST /transactions/drafts (hanya milik sendiri), POST /transactions (finalisasi wajib bukti)
 - Donasi per donor: authorizeSelfOr(ADMIN, AUDITOR) pada /donations/donor/:donor_id; GET /donations/:id/trace (pemilik/ADMIN/AUDITOR)
 Endpoint baru WAJIB punya authenticate + authorize yang sesuai. Default: paling ketat.
 
 ## 5. Database (SQLite)
-Tabel: users, local_profiles, auth_sessions, mfa_factors, transactions, transaction_allocations, mustahik, campaigns, donations,
+Tabel: users, local_profiles, auth_sessions, mfa_factors, distribution_drafts, transactions, transaction_allocations, mustahik, campaigns, donations,
 payments, payment_events, anomalies, audit_logs, reconciliation_logs, poverty_stats.
 - Skema asli: sqlite3 backend/database.sqlite ".schema"
 - Migrasi harus ADITIF (ADD COLUMN / CREATE IF NOT EXISTS). Dilarang DROP, TRUNCATE,

@@ -90,6 +90,10 @@ async function main() {
         const [exists, , isRevoked]: [boolean, bigint, boolean] = await contract.verifyReport(formattedHash);
 
         if (!exists) {
+          if (!row.proof_url || !row.file_hash || (row.proof_status === 'REJECTED' && row.blockchain_status !== 'REVOKED')) {
+            console.warn('[SYNC LOCAL CHAIN] Laporan tanpa bukti atau ditolak dilewati, ID', row.id);
+            continue;
+          }
           const nonce = await provider.getTransactionCount(signerAddress, 'pending');
           const tx = await contract.registerReport(formattedHash, row.id, { nonce });
           const receipt = await tx.wait();

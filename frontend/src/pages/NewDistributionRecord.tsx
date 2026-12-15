@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   AlertCircle,
   CheckCircle2,
@@ -12,6 +12,9 @@ import {
   X,
 } from 'lucide-react';
 import { INDONESIA_REGIONS } from '../utils/regions';
+import DistributionDrafts, {
+  draftsPath, type DistributionDraft, type DraftKey,
+} from '../components/DistributionDrafts';
 import apiClient from '../utils/api';
 import { formatIDR, shortHash } from '../utils/format';
 import { Badge, Button, Card, JourneyTracker, ON_CHAIN_NOTE, SectionHeader } from '../components/ui';
@@ -76,6 +79,9 @@ const NewDistributionRecord = () => {
   ]);
   const [file, setFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const queryClient = useQueryClient();
+  const [current, setCurrent] = useState<DraftKey>();
+  const [notice, setNotice] = useState('');
   const [loading, setLoading] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [result, setResult] = useState<SubmitResult | null>(null);
@@ -175,8 +181,8 @@ const NewDistributionRecord = () => {
       const validRows = allocations.filter(
         (a) => a.province && a.city && Number(a.amountDigits) > 0,
       );
-      if (validRows.length < 2) {
-        errors.allocations = 'Mode multi-wilayah memerlukan minimal 2 wilayah lengkap beserta nominalnya.';
+      if (validRows.length < 2 || validRows.length !== allocations.length) {
+        errors.allocations = 'Lengkapi semua wilayah dan nominalnya. Minimal dua wilayah.';
       } else {
         const sum = validRows.reduce((s, a) => s + Number(a.amountDigits), 0);
         if (Math.abs(sum - amount) > 0.01) {
@@ -190,13 +196,33 @@ const NewDistributionRecord = () => {
     return Object.keys(errors).length === 0;
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setErrorMessage('');
+  const loadDraft = (draft?: DistributionDraft) => {
+    const values = draft?.fields;
+    setCurrent(draft ? { id: draft.id, version: draft.version } : undefined);
+    setAmountDigits(values?.amountDigits ?? '');
+    setDonorName(values?.donorName ?? '');
+    setMustahikId(values?.mustahikId ?? '');
+    setCampaignId(values?.campaignId ?? '');
+    setRecipientName(values?.recipientName ?? '');
+    setCategory(values?.category ?? CATEGORIES[0]);
+    setProvince(values?.province ?? '');
+    setCity(values?.city ?? '');
+    setMultiRegion(values?.multiRegion ?? false);
+    setAllocations(values?.allocations ?? Array.from({ length: 2 }, () => ({ province: '', city: '', amountDigits: '' })));
+    clearFile();
+    setFieldErrors({});
     setResult(null);
-    if (!validate()) return;
+    setNotice('');
+    setErrorMessage('');
+  };
 
-    setLoading(true);
+  const selectDraft = (draft?: DistributionDraft) => {
+    const hasInput = current || amountDigits || recipientName || donorName || province || campaignId || multiRegion || file;
+    if (hasInput && !window.confirm('Ganti isian formulir? Perubahan yang belum disimpan dan pilihan berkas akan hilang.')) return;
+    loadDraft(draft);
+  };
+
+  const buildReport = (draft: DraftKey, attachment: File) => {
     const data = new FormData();
     data.append('amount', amountDigits);
     data.append('donor_name', donorName.trim());
@@ -220,29 +246,34 @@ const NewDistributionRecord = () => {
     } else {
       data.append('region', `${province}, ${city}`);
     }
-    if (file) {
-      data.append('proof_expected', '1');
-      data.append('proof_file', file);
-    }
+    data.append('draft_id', String(draft.id));
+    data.append('draft_version', String(draft.version));
+    data.append('proof_expected', '1');
+    data.append('proof_file', attachment);
+    return data;
+  };
 
+  const submit = async (draftOnly: boolean) => {
+    if (loading) return;
+    const finalize = !draftOnly && file && validate();
+    if (finalize && !window.confirm('Finalisasi laporan? Data, alokasi, dan bukti akan dikunci. Setelah tercatat, hanya Admin yang dapat mencabut laporan.')) return;
+    setErrorMessage('');
+    setNotice('');
+    setResult(null);
+    setLoading(true);
     try {
-      // Override the client's JSON default so the browser sends the file and multipart boundary.
-      const response = await apiClient.postForm<SubmitResult>('/transactions', data);
+      const fields = { amountDigits, donorName, recipientName, mustahikId, campaignId,
+        category, province, city, multiRegion, allocations };
+      const { data: draft } = await apiClient.post<DraftKey>(draftsPath, { current, fields });
+      setCurrent(draft);
+      if (!finalize || !file) {
+        setNotice(`Draf #${draft.id} tersimpan tanpa lampiran. Lengkapi isian dan pilih bukti saat finalisasi.`);
+        return;
+      }
+      const response = await apiClient.postForm<SubmitResult>('/transactions', buildReport(draft, file));
+      loadDraft();
       setResult(response.data);
-      setAmountDigits('');
-      setDonorName('');
-      setMustahikId('');
-      setCampaignId('');
-      setRecipientName('');
-      setCategory(CATEGORIES[0]);
-      setProvince('');
-      setCity('');
-      setMultiRegion(false);
-      setAllocations([
-        { province: '', city: '', amountDigits: '' },
-        { province: '', city: '', amountDigits: '' },
-      ]);
-      clearFile();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (err: unknown) {
       const e2 = err as { response?: { data?: { error?: string; details?: unknown } } };
       const details = e2.response?.data?.details;
@@ -252,9 +283,10 @@ const NewDistributionRecord = () => {
           .join('; ');
         setErrorMessage(msgs || 'Validasi backend menolak data.');
       } else {
-        setErrorMessage(e2.response?.data?.error || 'Gagal mengirim laporan. Periksa koneksi backend.');
+        setErrorMessage(e2.response?.data?.error || 'Koneksi terputus. Periksa draf dan riwayat sebelum mencoba lagi.');
       }
     } finally {
+      void queryClient.invalidateQueries({ queryKey: [draftsPath] });
       setLoading(false);
     }
   };
@@ -263,23 +295,25 @@ const NewDistributionRecord = () => {
     ? result.blockchain_status === 'CONFIRMED'
       ? 4
       : 2
-    : loading
-      ? 1
-      : 0;
+    : current || loading ? 1 : 0;
 
   return (
     <div className="max-w-3xl mx-auto space-y-6">
       <SectionHeader
         title="Catat Distribusi Zakat"
-        subtitle="Simpan catatan penyaluran ke database terlebih dahulu, lalu catat hash audit ke smart contract Ethereum."
+        subtitle="Simpan isian sebagai draf atau lengkapi bukti untuk finalisasi dan pencatatan hash."
       />
 
       <Card>
-        <JourneyTracker
-          currentStep={stageStep}
-          steps={['Isi Data', 'Simpan DB & Hash', 'Kirim ke Ethereum', 'Tercatat On-Chain']}
-        />
+        <div className="[&_ol]:grid [&_ol]:grid-cols-2 sm:[&_ol]:flex">
+          <JourneyTracker
+            currentStep={stageStep}
+            steps={['Isian', 'Draf & bukti', 'Finalisasi', 'Tercatat']}
+          />
+        </div>
       </Card>
+
+      <DistributionDrafts activeId={current?.id} busy={loading} onSelect={selectDraft} />
 
       {result && (
         <Card className="border-emerald-200 bg-mint/50 space-y-2.5">
@@ -316,10 +350,11 @@ const NewDistributionRecord = () => {
       )}
 
       <Card>
-        <form onSubmit={handleSubmit} className="space-y-5" noValidate>
+        <form onChange={() => setNotice('')} onSubmit={e => { e.preventDefault(); void submit(false); }} noValidate>
+          <fieldset disabled={loading} className="min-w-0 space-y-5">
           <div className="flex items-center gap-2 pb-3 border-b border-slate-100">
             <FileText size={18} className="text-primary" />
-            <h2 className="text-base font-bold text-forest-dark">Formulir Penyaluran</h2>
+            <h2 className="text-base font-bold text-forest-dark">{current ? `Ubah draf #${current.id}` : 'Formulir Penyaluran'}</h2>
           </div>
 
           <div>
@@ -587,6 +622,7 @@ const NewDistributionRecord = () => {
                 <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                   <button
                     type="button"
+                    disabled={allocations.length >= 20}
                     onClick={() => setAllocations([...allocations, { province: '', city: '', amountDigits: '' }])}
                     className="inline-flex items-center gap-1 font-semibold text-primary hover:underline"
                   >
@@ -609,7 +645,7 @@ const NewDistributionRecord = () => {
 
           <div className="space-y-2">
             <label className="block text-xs uppercase tracking-wider text-slateText font-semibold">
-              Dokumen Bukti Penyaluran (JPG, PNG, PDF — maks. {MAX_FILE_MB} MB)
+              Bukti wajib saat finalisasi (JPG, PNG, PDF — maks. {MAX_FILE_MB} MB)
             </label>
 
             {!file ? (
@@ -681,7 +717,7 @@ const NewDistributionRecord = () => {
             {fieldErrors.proof_file && (
               <div role="alert" className="text-xs text-danger font-medium">
                 {fieldErrors.proof_file} Pilih berkas lain atau{' '}
-                <button type="button" className="underline" onClick={clearFile}>lanjutkan tanpa bukti</button>.
+                <button type="button" className="underline" onClick={clearFile}>batalkan pilihan</button>.
               </div>
             )}
           </div>
@@ -714,9 +750,20 @@ const NewDistributionRecord = () => {
             </div>
           )}
 
-          <Button type="submit" variant="primary" size="lg" loading={loading} className="w-full">
-            <Send size={16} /> Simpan Laporan Penyaluran
-          </Button>
+          <p className="text-xs text-slate-600">
+            Bukti hanya diunggah saat finalisasi. Data dan bukti langsung dikunci, termasuk selama menunggu blockchain.
+          </p>
+          {notice && <p role="status" className="rounded-xl bg-mint p-3 text-sm text-forest-dark">{notice}</p>}
+          {errorMessage && <p className="text-sm text-danger">{errorMessage}</p>}
+          <div className="flex flex-col gap-2 sm:flex-row">
+            {file && (
+              <Button type="button" variant="secondary" onClick={() => void submit(true)}>Simpan draf</Button>
+            )}
+            <Button type="submit" variant="primary" size="lg" loading={loading} className="flex-1">
+              <Send size={16} /> {file ? 'Finalisasi laporan' : 'Simpan draf'}
+            </Button>
+          </div>
+          </fieldset>
         </form>
       </Card>
     </div>

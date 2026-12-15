@@ -70,6 +70,12 @@ export async function prepareProofCheck(db: Database, id: number) {
 export type Integrity = 'MATCH' | 'LEGACY_MATCH' | 'MISMATCH' | 'UNAVAILABLE';
 export const matchesRecord = (value: Integrity) => value === 'MATCH' || value === 'LEGACY_MATCH';
 
+// Legacy hashes can still be inspected, but may never authorize a fresh registration without proof.
+export async function canRegisterReport(db: Database, row: AuditRecord) {
+  return Boolean(row.proof_url && row.file_hash && row.proof_status !== 'REJECTED'
+    && matchesRecord(await checkRecord(db, row)));
+}
+
 export async function checkRecord(
   db: Database, row: AuditRecord, allocations?: Allocation[]
 ): Promise<Integrity> {
