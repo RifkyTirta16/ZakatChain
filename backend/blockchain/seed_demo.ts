@@ -14,6 +14,7 @@ import { fileURLToPath } from 'node:url';
 import { upsertPovertyRows } from './controllers/mappingController.js';
 import { uploadDirectory } from './middleware/upload.js';
 import { initDb, runInTransaction } from './models/db.js';
+import { canRegisterReport, type AuditRecord } from './utils/recordIntegrity.js';
 import { generateRecordAuditHash } from './utils/crypto.js';
 import { PovertyImportSchema, RegisterSchema, formatIssues } from './utils/validation.js';
 import { getBlockchainWallet, getContractAddress, getZakatContract } from './utils/web3.js';
@@ -120,11 +121,11 @@ async function tryAnchorLocalChain(db: Db, txIds: number[]) {
     const signerAddress = await wallet.getAddress();
 
     for (const id of txIds) {
-      const row = await db.get<{ id: number; audit_hash: string | null; blockchain_status: string | null }>(
-        'SELECT id, audit_hash, blockchain_status FROM transactions WHERE id = ?',
+      const row = await db.get<AuditRecord & { blockchain_status: string | null }>(
+        'SELECT * FROM transactions WHERE id = ?',
         [id]
       );
-      if (!row?.audit_hash || row.blockchain_status === 'CONFIRMED') continue;
+      if (!row?.audit_hash || row.blockchain_status !== 'PENDING_BLOCKCHAIN' || !await canRegisterReport(db, row)) continue;
 
       const formattedHash = ethers.id(row.audit_hash);
       const [alreadyExists] = await contract.verifyReport(formattedHash);
@@ -303,11 +304,11 @@ async function main() {
           },
           rowId
         );
-        await db.run('UPDATE transactions SET audit_hash = ? WHERE id = ?', [auditHash, rowId]);
         await db.run(
           'INSERT INTO transaction_allocations (transaction_id, region, amount, notes) VALUES (?, ?, ?, ?)',
           [rowId, input.region, input.amount, 'Alokasi demo fiktif']
         );
+        await db.run('UPDATE transactions SET audit_hash = ? WHERE id = ?', [auditHash, rowId]);
         return rowId;
       };
 

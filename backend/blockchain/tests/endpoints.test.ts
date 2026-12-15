@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { Request, Response } from 'express';
+import { join } from 'node:path';
+import { removeUpload, uploadDirectory } from '../middleware/upload.js';
 import { initDb } from '../models/db.js';
 import { getTransactions, createTransaction, reconcileTransaction } from '../controllers/transactionController.js';
 import { updateProofStatus } from '../controllers/proofController.js';
@@ -102,6 +104,8 @@ test('POST /api/transactions rejects invalid input with path-tagged issue detail
   }
 });
 
+const simulatedProof = () => ({ buffer: Buffer.from('%PDF-1.7 simulated proof') }) as Express.Multer.File;
+
 test('POST /api/transactions persists a pending record when the chain is unreachable', async () => {
   const db = await initDb(':memory:');
   const previousRpc = process.env.BLOCKCHAIN_RPC_URL;
@@ -111,6 +115,7 @@ test('POST /api/transactions persists a pending record when the chain is unreach
     const response = mockResponse();
     await createTransaction(
       req(db, {
+        file: simulatedProof(),
         body: {
           amount: '250000',
           recipient_name: 'Budi Santoso',
@@ -130,12 +135,14 @@ test('POST /api/transactions persists a pending record when the chain is unreach
     const stored = await db.get('SELECT * FROM transactions WHERE id = ?', [body.id]);
     assert.equal(stored.amount, 250000);
     assert.equal(stored.audit_hash, body.audit_hash);
-    // No proof uploaded -> anomaly flagged, and the row stays retryable.
-    assert.equal(stored.anomaly_flag, 1);
+    assert.ok(stored.file_hash);
+    assert.equal(stored.anomaly_flag, 0);
     assert.equal(stored.is_reconciled, 0);
   } finally {
     if (previousRpc === undefined) delete process.env.BLOCKCHAIN_RPC_URL;
     else process.env.BLOCKCHAIN_RPC_URL = previousRpc;
+    const proofs = await db.all<{ proof_url: string }[]>('SELECT proof_url FROM transactions WHERE proof_url IS NOT NULL');
+    for (const row of proofs) removeUpload(join(uploadDirectory, row.proof_url.slice('/uploads/'.length)));
     await db.close();
   }
 });
@@ -152,9 +159,9 @@ test('POST /api/transactions produces a distinct audit hash for identical conten
       region: 'Jawa Barat, Bandung',
     };
     const first = mockResponse();
-    await createTransaction(req(db, { body: { ...payload } }), first.response);
+    await createTransaction(req(db, { file: simulatedProof(), body: { ...payload } }), first.response);
     const second = mockResponse();
-    await createTransaction(req(db, { body: { ...payload } }), second.response);
+    await createTransaction(req(db, { file: simulatedProof(), body: { ...payload } }), second.response);
 
     const firstHash = (first.result.body as any).audit_hash;
     const secondHash = (second.result.body as any).audit_hash;
@@ -163,6 +170,8 @@ test('POST /api/transactions produces a distinct audit hash for identical conten
   } finally {
     if (previousRpc === undefined) delete process.env.BLOCKCHAIN_RPC_URL;
     else process.env.BLOCKCHAIN_RPC_URL = previousRpc;
+    const proofs = await db.all<{ proof_url: string }[]>('SELECT proof_url FROM transactions WHERE proof_url IS NOT NULL');
+    for (const row of proofs) removeUpload(join(uploadDirectory, row.proof_url.slice('/uploads/'.length)));
     await db.close();
   }
 });

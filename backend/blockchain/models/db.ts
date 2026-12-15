@@ -245,6 +245,51 @@ export const initDb = async (filename = process.env.DATABASE_PATH || path.join(b
   await ensureColumn(db, 'users', 'supabase_id', 'TEXT');
   await db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_users_supabase_id ON users(supabase_id)');
 
+  await db.exec(`
+    CREATE TABLE IF NOT EXISTS distribution_drafts (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      owner_id INTEGER NOT NULL REFERENCES users(id),
+      version INTEGER NOT NULL DEFAULT 1,
+      encrypted TEXT,
+      updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      transaction_id INTEGER UNIQUE REFERENCES transactions(id),
+      CHECK ((transaction_id IS NULL) <> (encrypted IS NULL))
+    );
+    CREATE INDEX IF NOT EXISTS idx_draft_owner ON distribution_drafts(owner_id, transaction_id, updated_at);
+
+    -- The audit hash seals the payload. Receipts, review decisions and revocation remain writable.
+    CREATE TRIGGER IF NOT EXISTS protect_report_fields
+    BEFORE UPDATE OF id, amount, donor_name, recipient_name, category, region, timestamp,
+      proof_url, file_hash, audit_salt, audit_hash, campaign_id, mustahik_id ON transactions
+    WHEN OLD.audit_hash IS NOT NULL AND OLD.blockchain_status IN ('PENDING_BLOCKCHAIN','CONFIRMED','REVOKED')
+    BEGIN SELECT RAISE(ABORT, 'Final report is immutable'); END;
+
+    CREATE TRIGGER IF NOT EXISTS protect_report_state BEFORE UPDATE OF blockchain_status ON transactions
+    WHEN (OLD.blockchain_status = 'REVOKED' AND NEW.blockchain_status IS NOT 'REVOKED')
+      OR (OLD.blockchain_status = 'CONFIRMED' AND COALESCE(NEW.blockchain_status,'') NOT IN ('CONFIRMED','REVOKED'))
+      OR (OLD.blockchain_status = 'PENDING_BLOCKCHAIN' AND COALESCE(NEW.blockchain_status,'') NOT IN ('PENDING_BLOCKCHAIN','CONFIRMED','REVOKED'))
+    BEGIN SELECT RAISE(ABORT, 'Invalid report transition'); END;
+
+    CREATE TRIGGER IF NOT EXISTS protect_report_delete BEFORE DELETE ON transactions
+    WHEN OLD.blockchain_status IN ('PENDING_BLOCKCHAIN','CONFIRMED','REVOKED')
+    BEGIN SELECT RAISE(ABORT, 'Revoke final reports instead'); END;
+
+    CREATE VIEW IF NOT EXISTS sealed_distribution_ids AS
+      SELECT id FROM transactions WHERE audit_hash IS NOT NULL
+        AND blockchain_status IN ('PENDING_BLOCKCHAIN','CONFIRMED','REVOKED');
+
+    CREATE TRIGGER IF NOT EXISTS protect_allocation_insert BEFORE INSERT ON transaction_allocations
+    WHEN NEW.transaction_id IN (SELECT id FROM sealed_distribution_ids)
+    BEGIN SELECT RAISE(ABORT, 'Final allocation is immutable'); END;
+    CREATE TRIGGER IF NOT EXISTS protect_allocation_update BEFORE UPDATE ON transaction_allocations
+    WHEN OLD.transaction_id IN (SELECT id FROM sealed_distribution_ids)
+      OR NEW.transaction_id IN (SELECT id FROM sealed_distribution_ids)
+    BEGIN SELECT RAISE(ABORT, 'Final allocation is immutable'); END;
+    CREATE TRIGGER IF NOT EXISTS protect_allocation_delete BEFORE DELETE ON transaction_allocations
+    WHEN OLD.transaction_id IN (SELECT id FROM sealed_distribution_ids)
+    BEGIN SELECT RAISE(ABORT, 'Final allocation is immutable'); END;
+  `);
+
   // Lookup indexes. `audit_hash` is intentionally NOT unique: two legitimate
   // distributions to the same recipient for the same amount produce identical
   // hashes, so uniqueness would reject valid records.
