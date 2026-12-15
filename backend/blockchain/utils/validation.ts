@@ -59,6 +59,30 @@ const allocationItemSchema = z.object({
     .optional(),
 });
 
+const draftId = z.string().regex(/^\d{0,15}$/);
+const draftLocation = z.object({
+  province: z.string().max(MAX_TEXT),
+  city: z.string().max(MAX_TEXT),
+  amountDigits: draftId,
+}).strict();
+
+export const DraftFieldsSchema = draftLocation.extend({
+  donorName: z.string().max(MAX_TEXT),
+  recipientName: z.string().max(MAX_TEXT),
+  category: z.enum(CATEGORIES),
+  campaignId: draftId,
+  mustahikId: draftId,
+  multiRegion: z.boolean(),
+  allocations: z.array(draftLocation).min(2).max(20),
+}).strict().refine(fields => Boolean(fields.amountDigits || fields.recipientName.trim() ||
+  fields.donorName.trim() || fields.province || fields.campaignId || fields.mustahikId ||
+  fields.allocations.some(row => row.province || row.amountDigits)), 'Isi setidaknya satu data penyaluran.');
+
+export const DraftSaveSchema = z.object({
+  fields: DraftFieldsSchema,
+  current: z.object({ id: z.number().int().positive(), version: z.number().int().positive() }).optional(),
+}).strict();
+
 export const TransactionSchema = z.object({
   amount: RupiahSchema,
   donor_name: z
@@ -97,6 +121,10 @@ export const TransactionSchema = z.object({
   // Multer puts real files in req.file. A body field indicates a lost or malformed upload.
   proof_file: z.never({ message: 'Berkas bukti tidak diterima. Pilih ulang berkas dan coba lagi.' }).optional(),
   proof_expected: z.literal('1').optional(),
+  draft_id: optionalPositiveInt,
+  draft_version: optionalPositiveInt,
+}).refine(row => (row.draft_id === undefined) === (row.draft_version === undefined), {
+  path: ['draft_id'], message: 'ID dan versi draf harus disertakan bersama.',
 });
 
 export type TransactionInput = z.infer<typeof TransactionSchema>;

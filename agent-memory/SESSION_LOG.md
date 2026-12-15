@@ -1,5 +1,11 @@
 # Session Log
 
+## 2026-12-15 — Draf dan finalisasi penyaluran
+- [TERVERIFIKASI: backend/blockchain/models/db.ts, sqlite3] Cadangan dengan WAL, migrasi diuji dua kali pada salinan sebelum penerapan. Integritas dan FK lulus. Tabel lama tidak berubah.
+- [TERVERIFIKASI: backend/blockchain/controllers/distributionDraftController.ts, backend/blockchain/controllers/transactionController.ts] Draf pemilik terenkripsi, versi atomik, bukti wajib dan penguncian data inti. Registrasi ulang tanpa bukti diblokir.
+- [TERVERIFIKASI: frontend/src/pages/NewDistributionRecord.tsx, Chromium, curl] Uji draf sampai finalisasi di server terisolasi, lebar 390 px. HTTP 200/400/401/403. Server uji dihentikan.
+- [TERVERIFIKASI: node --test, tsc, build, lint] 77 tes terpilih dan 3 tes endpoint transaksi lulus. Sebelum perubahan 13 dari 32 tes lama di backend/blockchain/tests/endpoints.test.ts dan backend/blockchain/tests/apiIntegration.test.ts gagal. Suite lama lengkap belum diuji ulang.
+
 ## 2026-12-15 — Lampiran penyaluran
 - [TERVERIFIKASI: Chromium, frontend/src/pages/NewDistributionRecord.tsx] Header JSON menghilangkan isi File. Formulir kini memakai postForm, menandai lampiran dan menampilkan status dari server.
 - [TERVERIFIKASI: backend/blockchain/utils/validation.ts, backend/blockchain/controllers/transactionController.ts] Tolak berkas palsu di body atau penanda tanpa berkas sebelum menyimpan. Laporan tanpa lampiran yang disengaja tetap didukung.
