@@ -6,6 +6,7 @@ import type { AuthRequest } from '../middleware/auth.js';
 
 interface EffectiveDistributionRow {
   tx_id: number;
+  approved_2026: number;
   region: string | null;
   amount: number;
 }
@@ -160,6 +161,8 @@ const fetchEffectiveDistributions = async (db: Database): Promise<EffectiveDistr
   return (await (db as any).all(`
     SELECT
       t.id AS tx_id,
+      CASE WHEN t.proof_status = 'APPROVED' AND strftime('%Y', t.timestamp, '+7 hours') = '2026'
+        THEN 1 ELSE 0 END AS approved_2026,
       COALESCE(ta.region, t.region) AS region,
       COALESCE(ta.amount, t.amount) AS amount
     FROM transactions t
@@ -268,15 +271,60 @@ const queryPovertyRows = async (
   });
 };
 
+// Match against the full national level before applying any display filters.
+function findUniqueRegion(rows: PovertyRow[], location: string) {
+  const raw = location.trim().toLowerCase();
+  const province = normalizeRegionName(raw);
+  const matches = rows.filter(row => row.level === 'Kota/Kabupaten'
+    ? matchCityDistribution(raw, row.region_name, row.province_name, row.region_code)
+    : raw === row.region_code || province === normalizeRegionName(row.province_name));
+  return matches.length === 1 ? matches[0] : undefined;
+}
+
+function compareShares(rows: PovertyRow[], distributions: EffectiveDistributionRow[]) {
+  const population = rows.reduce((sum, row) => sum + (row.poor_population ?? 0), 0);
+  const complete = rows.length === (rows[0]?.level === 'Provinsi' ? 38 : 514)
+    && rows.every(row => row.reference_year === 2026 && row.poor_population != null);
+  const amounts = new Map<string, number>();
+  const reports = new Set<number>();
+  let total = 0;
+  let excluded = 0;
+  for (const item of distributions) {
+    if (item.amount <= 0) continue;
+    const match = findUniqueRegion(rows, item.region ?? '');
+    if (!match) {
+      excluded += item.amount;
+      continue;
+    }
+    reports.add(item.tx_id);
+    total += item.amount;
+    amounts.set(match.region_code, (amounts.get(match.region_code) ?? 0) + item.amount);
+  }
+  return (row: PovertyRow) => {
+    const amount = amounts.get(row.region_code) ?? 0;
+    const poorShare = complete && population > 0 ? (row.poor_population ?? 0) / population * 100 : null;
+    const fundingShare = total > 0 ? amount / total * 100 : null;
+    return {
+      amount, total, excluded, reports: reports.size, poorShare, fundingShare,
+      difference: poorShare == null || fundingShare == null ? null : fundingShare - poorShare,
+    };
+  };
+}
+
 export const getRegionStats = async (req: Request, res: Response) => {
   const { db } = req;
   try {
     const distributionStats = await fetchEffectiveDistributions(db);
     const dataToProcess = await queryPovertyRows(db, req);
 
+    const national: PovertyRow[] = await db.all('SELECT * FROM poverty_stats');
+    const approved = distributionStats.filter(item => item.approved_2026);
+    const province = compareShares(national.filter(row => row.level === 'Provinsi'), approved);
+    const district = compareShares(national.filter(row => row.level === 'Kota/Kabupaten'), approved);
     const finalStats = dataToProcess.map((p) => {
       const { _p1: _, _scoreNum: __, ...publicFields } = computeRegionMetrics(p, distributionStats);
-      return publicFields;
+      const compare = p.level === 'Provinsi' ? province : district;
+      return { ...publicFields, comparison2026: p.reference_year === 2026 ? compare(p) : null };
     });
 
     res.json(finalStats);

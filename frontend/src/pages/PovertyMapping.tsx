@@ -131,6 +131,7 @@ const PovertyMapping = () => {
     });
   }, [filteredStats, selectedCode]);
 
+  const coverage = allStats.find(row => row.comparison2026)?.comparison2026;
   const sources = new Set(allStats.map(row => row.source_name));
   const source = sources.size === 1 ? allStats[0]?.source_name : null;
 
@@ -273,6 +274,27 @@ const PovertyMapping = () => {
             <span className="font-mono">poverty_stats</span> di basis data masih kosong sehingga angka tingkat kemiskinan dan populasi miskin berasal dari nilai bawaan server.
           </p>
         </div>
+      )}
+
+      {coverage && (
+        <Card className="space-y-2 p-4 text-sm text-forest-dark">
+          <h2 className="font-bold">Porsi penyaluran dan penduduk miskin · 2026 WIB</h2>
+          <p>
+            {formatNumber(coverage.reports)} laporan dengan bukti disetujui dan tidak dicabut
+            mencatat {formatIDR(coverage.total)} yang dapat dipetakan secara nasional pada tingkat {unitLabel}.
+          </p>
+          {coverage.excluded > 0 && (
+            <p>Lokasi belum dapat dipastikan untuk {formatIDR(coverage.excluded)} sehingga dikeluarkan dari perhitungan.</p>
+          )}
+          {coverage.total === 0 ? (
+            <p>Belum ada penyaluran yang dapat dibandingkan pada tingkat ini.</p>
+          ) : (
+            <p>
+              Selisih negatif berarti porsi dana tercatat lebih kecil dari porsi penduduk miskin.
+              Filter hanya mengubah daftar. Angka ini tidak menentukan hak zakat atau kebutuhan aktual.
+            </p>
+          )}
+        </Card>
       )}
 
       {/* Ringkasan Wilayah Aktif */}
@@ -576,7 +598,7 @@ const PovertyMapping = () => {
           <Card className="rounded-3xl p-5 bg-white border border-slate-200/80 shadow-card space-y-3">
             <div className="flex items-center justify-between gap-2">
               <h3 className="text-xs uppercase tracking-wider text-forest-dark font-extrabold flex items-center gap-1.5">
-                <TrendingUp size={15} className="text-primary" /> Daftar Prioritas Distribusi
+                <TrendingUp size={15} className="text-primary" /> Prioritas simulasi dan selisih 2026
               </h3>
               <span className="text-[11px] font-mono font-semibold text-slate-500">
                 {filteredStats.length} wilayah
@@ -601,8 +623,13 @@ const PovertyMapping = () => {
                     <div className="flex flex-col min-w-0 pr-2">
                       <span className="font-bold text-forest-dark truncate">{reg.region}</span>
                       <span className="text-[10px] text-slate-500">
-                        {reg.poverty_rate}% miskin · {reg.total_reports} laporan ({formatIDR(reg.total_distributed)})
+                        {reg.poverty_rate}% miskin · {reg.total_reports} laporan lintas tahun ({formatIDR(reg.total_distributed)})
                       </span>
+                      {reg.comparison2026?.difference != null && (
+                        <span className="mt-1 font-semibold text-forest-dark">
+                          Selisih 2026 {formatNumber(reg.comparison2026.difference)} poin persentase
+                        </span>
+                      )}
                     </div>
                     <Badge tone={statusBadge(reg.status).tone}>
                       {statusBadge(reg.status).label} · {reg.priority_score}

@@ -1,5 +1,10 @@
 # Session Log
 
+## 2026-12-15 — Selisih porsi 2026
+- [TERVERIFIKASI: backend/blockchain/controllers/mappingController.ts] Perbandingan per tingkat nasional, penyebut tetap saat filter, lokasi ambigu dikecualikan.
+- [TERVERIFIKASI: frontend/src/pages/PovertyMapping.tsx, frontend/src/components/mapping/ProvinceDetailCard.tsx, README.md] Cakupan, selisih, asumsi simulasi dan metode.
+- [TERVERIFIKASI: backend/blockchain/tests/povertyMapping.test.ts, curl, tsc, build, lint] Tiga tes lulus, API 200/400/401/403, dua laporan lokal di 38 provinsi dan 514 kabupaten/kota secara agregat.
+
 ## 2026-12-15 — Pemetaan Maret 2026
 - [TERVERIFIKASI: backend/blockchain/seed_poverty.ts, sqlite3] Dua impor percobaan, backup lokal lalu pembaruan poverty_stats. Seluruh 552 baris cocok dengan Excel, tabel lain identik.
 - [TERVERIFIKASI: frontend/src/utils/cityCoords.ts, frontend/src/pages/PovertyMapping.tsx] 514 titik administratif dan keterangan verifikasi sebagian. Selisih agregat 430 jiwa dipertahankan.

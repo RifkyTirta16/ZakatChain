@@ -292,3 +292,11 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 </details>
+
+### Selisih porsi penyaluran 2026
+
+[TERVERIFIKASI: backend/blockchain/controllers/mappingController.ts, backend/blockchain/tests/povertyMapping.test.ts] Pada setiap tingkat wilayah, porsi dana adalah nominal wilayah dibagi nominal nasional yang dapat dipetakan pada tingkat tersebut. Porsi penduduk miskin memakai jumlah penduduk miskin wilayah dibagi total pada tingkat yang sama. Selisih dalam poin persentase adalah 100 × (porsi dana − porsi penduduk miskin). Contohnya, 6% dana dan 10% penduduk miskin menghasilkan −4 poin persentase. Filter provinsi tidak mengubah penyebut nasional.
+
+[TERVERIFIKASI: backend/blockchain/controllers/mappingController.ts] Periode mengikuti waktu pencatatan transaksi 2026 WIB. Hanya nominal positif dengan bukti APPROVED dan status blockchain selain REVOKED yang dihitung. Alokasi multiwilayah dihitung per lokasi, satu laporan dihitung sekali pada tiap tingkat. Nominal tanpa satu kecocokan lokasi yang unik dikeluarkan dan ditampilkan terpisah. Perbandingan memerlukan total nominal positif dan populasi 2026 lengkap dengan total positif untuk 38 provinsi atau 514 kabupaten/kota. Nilai kosong tidak diartikan sebagai selisih nol.
+
+[ASUMSI] Perbandingan proporsional membantu meninjau sebaran dana yang tercatat di aplikasi. Data tidak mencakup seluruh penyaluran nasional dan tidak menentukan jumlah mustahik atau hak zakat. Urutan prioritas tetap memakai simulasi lama lintas tahun dengan asumsi Rp50.000 per penduduk miskin dan populasi pengganti 100.000 jika kosong atau nol.

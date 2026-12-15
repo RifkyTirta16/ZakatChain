@@ -40,3 +40,39 @@ test('March 2026 snapshot preserves units and separates similarly named district
   assert.equal(totals.get('Kabupaten Bandung'), 20);
   assert.equal(totals.get('Kabupaten Aceh Barat'), 50);
 });
+
+test('national shares exclude ambiguous, pending, revoked and out-of-year records', async t => {
+  const db = await initDb(':memory:');
+  t.after(() => db.close());
+  await upsertPovertyRows(db, rows);
+  const read = async () => {
+    const req = { db, query: { level: 'city', province: '32' } } as unknown as Request;
+    type Comparison = { total: number; excluded: number; reports: number; fundingShare: number;
+      poorShare: number; difference: number | null };
+    const results = new Map<string, Comparison>();
+    const res = { json(stats: { region: string; comparison2026: Comparison }[]) {
+      for (const stat of stats) results.set(stat.region, stat.comparison2026);
+    } } as unknown as Response;
+    await getRegionStats(req, res);
+    return results.get('Kota Bandung')!;
+  };
+  assert.equal((await read()).difference, null);
+  const add = (region: string, amount: number, date = '2026-03-01', proof = 'APPROVED', chain = 'CONFIRMED') =>
+    db.run('INSERT INTO transactions(region,amount,timestamp,proof_status,blockchain_status) VALUES(?,?,?,?,?)',
+      region, amount, date, proof, chain);
+  await add('Jawa Barat, Kota Bandung', 6, '2025-12-31 17:00:00');
+  await add('Aceh, Meulaboh', 94);
+  await add('Banjar', 10);
+  await add('Unknown', 1);
+  await add('Bandung', 100, '2026-12-31 17:00:00');
+  await add('Bandung', 100, '2026-03-01', 'PENDING');
+  await add('Bandung', 100, '2026-03-01', 'APPROVED', 'REVOKED');
+  const result = await read();
+  assert.equal(result.total, 100);
+  assert.equal(result.reports, 2);
+  assert.equal(result.excluded, 11);
+  assert.equal(result.fundingShare, 6);
+  assert.equal(result.difference, 6 - result.poorShare);
+  await db.run('UPDATE poverty_stats SET poor_population=NULL WHERE region_code=?', '1101');
+  assert.equal((await read()).difference, null);
+});
