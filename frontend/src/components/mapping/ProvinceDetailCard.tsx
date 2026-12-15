@@ -41,6 +41,8 @@ export interface RegionStatDetail {
   region: string;
   province: string;
   region_code: string;
+  source_name?: string | null;
+  reference_year?: number | null;
   level?: string;
   poverty_rate: number;
   poor_population: number | null;
@@ -94,8 +96,9 @@ export const ProvinceDetailCard = ({
           <div className="min-w-0">
             <h2 className="text-lg font-extrabold text-forest-dark leading-tight truncate">{region.region}</h2>
             <p className="text-[10px] uppercase tracking-wider text-slate-500 font-semibold mt-0.5">
-              {isCity ? `${region.province} · Kode ${region.region_code}` : `${region.level || 'Provinsi'} · Kode BPS ${region.region_code}`}
+              {isCity ? `${region.province} · Kode ${region.region_code}` : `${region.level || 'Provinsi'} · Kode ${region.region_code}`}
             </p>
+            {region.source_name && <p className="mt-1 text-xs text-slate-600">{region.source_name}</p>}
           </div>
         </div>
         <button

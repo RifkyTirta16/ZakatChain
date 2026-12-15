@@ -1,5 +1,10 @@
 # Session Log
 
+## 2026-12-15 — Pemetaan Maret 2026
+- [TERVERIFIKASI: backend/blockchain/seed_poverty.ts, sqlite3] Dua impor percobaan, backup lokal lalu pembaruan poverty_stats. Seluruh 552 baris cocok dengan Excel, tabel lain identik.
+- [TERVERIFIKASI: frontend/src/utils/cityCoords.ts, frontend/src/pages/PovertyMapping.tsx] 514 titik administratif dan keterangan verifikasi sebagian. Selisih agregat 430 jiwa dipertahankan.
+- [TERVERIFIKASI: curl, tsc, build, lint, node --import tsx] API 200/400/401/403 dan enam tes pemetaan lulus. npm test frontend terhambat TS2307 lama di frontend/tests/rbacAndStatus.test.ts:5.
+
 ## 2026-12-14 — Phase 3 · bukti privat
 - [TERVERIFIKASI: backend/blockchain/utils/proofStorage.ts, backend/blockchain/index.ts] Unggahan lokal atau Supabase privat, akses staf dan pemeriksaan hash sebelum unduh. Berkas lama tetap di disk.
 - [TERVERIFIKASI: backend/blockchain/utils/recordIntegrity.ts, backend/blockchain/controllers/proofController.ts, backend/blockchain/controllers/transactionController.ts] Baca objek sebelum transaksi SQLite, periksa kembali referensi dan isi laporan di dalam transaksi. Bersihkan objek baru bila penyimpanan laporan gagal.

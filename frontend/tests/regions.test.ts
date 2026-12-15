@@ -28,8 +28,8 @@ test('all 38 provinces resolve valid coordinates inside Indonesia bounding box',
   }
 });
 
-test('all 114 cities resolve distinct coordinates via getRegionCoords', () => {
-  assert.equal(Object.keys(CITY_COORDS_BY_CODE).length, 114);
+test('all 514 cities resolve distinct coordinates via getRegionCoords', () => {
+  assert.equal(Object.keys(CITY_COORDS_BY_CODE).length, 514);
   for (const [prov, cities] of Object.entries(INDONESIA_REGIONS)) {
     for (const city of cities) {
       const coords = getRegionCoords(undefined, city, prov, 'Kota/Kabupaten');
@@ -39,4 +39,10 @@ test('all 114 cities resolve distinct coordinates via getRegionCoords', () => {
       assert.ok(lng >= 94.5 && lng <= 141.5, `Longitude out of bounds for ${city}: ${lng}`);
     }
   }
+});
+
+test('unknown districts never inherit province coordinates', () => {
+  assert.equal(getRegionCoords('unknown', 'unknown', 'Aceh', 'Kota/Kabupaten'), null);
+  assert.equal(new Set(Object.values(CITY_COORDS_BY_CODE).map(String)).size, 514);
+  assert.equal(Object.values(INDONESIA_REGIONS).flat().length, 514);
 });

@@ -68,7 +68,8 @@ Backend (Express 5 + TS via tsx, port 5000, prefix /api, ESM "type: module"):
 - backend/blockchain/seed.ts           seed 5 transaksi, TIDAK membuat user
 - backend/blockchain/seed_admin.ts     CLI provisioning akun ADMIN awal (aman untuk produksi)
 - backend/blockchain/seed_demo.ts      CLI data demo fiktif non-PII + PNG bukti (non-production)
-- backend/blockchain/seed_poverty.ts   impor data kemiskinan 38 provinsi + 114 kota/kabupaten ke SQLite
+- backend/blockchain/tests/povertyMapping.test.ts  regresi impor, agregasi dan pencocokan kota/kabupaten
+- backend/blockchain/seed_poverty.ts   impor data kemiskinan 38 provinsi + 514 kabupaten/kota ke SQLite
 - backend/blockchain/sync_local_chain.ts memulihkan hash terkonfirmasi/dicabut ke node Hardhat lokal
 - backend/blockchain/data/             dataset referensi statis (poverty_provinces_38.json, poverty_cities.json)
 - backend/database.sqlite              DB aktif (+ -shm/-wal: jangan dihapus manual)
@@ -148,7 +149,7 @@ payments, payment_events, anomalies, audit_logs, reconciliation_logs, poverty_st
 - Workspace kontrak sudah terkonsolidasi ke `blockchain/` (workspace lama `contracts/` & `backend/contracts/` sudah dihapus per `DEC-007`).
 - Unit test smart contract kini tersedia di `blockchain/test/ZakatVerify.test.cjs` (`27` kasus uji lulus dan dijalankan otomatis di GitHub Actions CI); tes integrasi backend/frontend tetap mengandalkan `tsc`, `oxlint`, `vite build`, dan uji live/script eksternal sesuai kebijakan pembersihan repo.
 - paymentRoutes masih menjaga alias endpoint pembuat sesi (`generate`/`session`/`create`) dan legacy `/api/payment/generate` untuk kompatibilitas.
-- Data kemiskinan `poverty_stats` kini mencakup 38 Provinsi BPS dan 114 Kota/Kabupaten kalibrasi referensi (dapat ditimpa dengan impor JSON BPS resmi tingkat kota lewat `POST /api/mapping/import`).
+- Data kemiskinan `poverty_stats` kini mencakup 38 provinsi dan 514 kabupaten/kota Maret 2026 dengan verifikasi BPS sebagian (dapat ditimpa dengan impor JSON BPS resmi tingkat kota lewat `POST /api/mapping/import`).
 Sumber lengkap: agent-memory/KNOWN_ISSUES.md. Temuan baru dicatat di sana.
 
 ## 8. Protokol memori (di akhir setiap tugas)

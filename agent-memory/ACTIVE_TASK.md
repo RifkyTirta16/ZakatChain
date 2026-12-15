@@ -1,5 +1,7 @@
 # Active Task / Recovery Checkpoint
 
+**2026-12-15 · feat/poverty-map-2026** — [TERVERIFIKASI: sqlite3, curl, backend/blockchain/tests/povertyMapping.test.ts, frontend/tests/regions.test.ts] Data Maret 2026 aktif lokal setelah backup. 38 provinsi, 514 kabupaten/kota, 5 indikator. Verifikasi lanjutan terhadap tabel BPS kabupaten/kota masih diperlukan. Tes frontend penuh terhambat impor lama di frontend/tests/rbacAndStatus.test.ts:5.
+
 **2026-12-14 · feat/phase-three-proof-storage** — [TERVERIFIKASI: backend/blockchain/tests/proofStorage.test.ts, curl, tsc, build, lint] Phase 3 mencakup integrasi penyimpanan bukti privat opsional. Driver bawaan lokal. 71 tes lulus dari 10 berkas terpilih. Simulasi tanpa perubahan Supabase aktif, pemindahan arsip, migrasi SQLite atau transaksi blockchain. Langkah berikutnya siapkan bucket privat, periksa kebijakan akses lalu uji berkas simulasi di lingkungan uji setelah disetujui. Lihat README.md.
 
 **2026-12-14 · feat/edit-profile** — [TERVERIFIKASI: sqlite3, curl, node --test, Chromium] Akun lama dapat melengkapi dan memperbarui nama serta nomor HP di /profile. Migrasi lokal mempertahankan 13 akun. Verifikasi lokal lulus termasuk sesi baru. Supabase diuji dengan simulasi. Berikutnya uji akun email khusus sebelum rilis. Nomor HP belum diverifikasi melalui SMS.

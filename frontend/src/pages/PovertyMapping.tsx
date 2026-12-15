@@ -131,6 +131,9 @@ const PovertyMapping = () => {
     });
   }, [filteredStats, selectedCode]);
 
+  const sources = new Set(allStats.map(row => row.source_name));
+  const source = sources.size === 1 ? allStats[0]?.source_name : null;
+
   const topThreeRegions = useMemo(
     () => [...allStats].sort((a, b) => parseFloat(b.priority_score) - parseFloat(a.priority_score)).slice(0, 3),
     [allStats]
@@ -256,7 +259,13 @@ const PovertyMapping = () => {
         </div>
       </header>
 
-      {isDemoData && (
+      {source && (
+        <p className="rounded-xl bg-mint px-4 py-3 text-sm text-forest-dark">
+          {source}. Titik menandai lokasi administratif wilayah.
+        </p>
+      )}
+      {sources.size > 1 && <p>Sumber data beragam. Lihat rincian tiap wilayah.</p>}
+      {isDemoData && !source && sources.size === 1 && (
         <div className="flex items-start gap-3 p-4 rounded-2xl border border-gold/40 bg-gold/10 text-forest-dark text-xs leading-relaxed">
           <Database size={16} className="text-forest-dark shrink-0 mt-0.5" />
           <p>
@@ -309,7 +318,7 @@ const PovertyMapping = () => {
                 viewLevel === 'Provinsi' ? 'bg-primary text-white shadow-sm' : 'text-forest-dark hover:bg-mint/50'
               }`}
             >
-              Provinsi (38)
+              Provinsi ({PROVINCE_NAMES.length})
             </button>
             <button
               type="button"
@@ -332,7 +341,7 @@ const PovertyMapping = () => {
                 setSelectedCode(null);
               }}
             >
-              <option value="">Semua Provinsi (114 Kota/Kab.)</option>
+              <option value="">Semua Provinsi ({Object.values(INDONESIA_REGIONS).flat().length} Kota/Kab.)</option>
               {PROVINCE_NAMES.map((prov) => (
                 <option key={prov} value={prov}>
                   {prov}
@@ -345,7 +354,7 @@ const PovertyMapping = () => {
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={14} />
             <input
               type="text"
-              placeholder={viewLevel === 'Provinsi' ? 'Cari provinsi atau kode BPS…' : 'Cari kota/kabupaten atau kode…'}
+              placeholder={viewLevel === 'Provinsi' ? 'Cari provinsi atau kode wilayah…' : 'Cari kota/kabupaten atau kode…'}
               className="w-full bg-cream/60 border border-slate-200 pl-9 pr-3 py-2 rounded-xl text-xs sm:text-sm text-forest-dark outline-none focus:ring-2 focus:ring-primary/20"
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}

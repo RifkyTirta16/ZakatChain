@@ -231,7 +231,7 @@ export const PovertyImportSchema = z.object({
           source_url: z.string().max(500).optional(),
           poverty: z
             .object({
-              poor_population_thousand: nullableMetric,
+              poor_population_thousand: z.number().finite().nonnegative().nullable().optional(),
               poverty_rate_percent: z.number().finite().min(0).max(100).optional(),
               poverty_depth_index_p1: nullableMetric,
               poverty_severity_index_p2: nullableMetric,
@@ -317,7 +317,9 @@ export const PovertyImportSchema = z.object({
         })
     )
     .min(1, 'Minimal satu baris data diperlukan')
-    .max(5000, 'Maksimal 5000 baris per impor'),
+    .max(5000, 'Maksimal 5000 baris per impor')
+    .refine(rows => new Set(rows.map(row => row.region_code)).size === rows.length,
+      'Kode wilayah tidak boleh berulang'),
 });
 
 export type NormalizedPovertyRow = z.infer<typeof PovertyImportSchema>['data'][number];

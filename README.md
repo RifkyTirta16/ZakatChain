@@ -1,6 +1,6 @@
 # ZakatChain
 
-Platform **Web2 + Web3** untuk transparansi distribusi zakat: pencatatan bukti distribusi, deteksi anomali, audit trail, rekonsiliasi saldo, pemetaan kemiskinan Indonesia (38 provinsi + 114 kota/kabupaten), serta verifikasi hash publik on-chain berbasis Ethereum.
+Platform **Web2 + Web3** untuk transparansi distribusi zakat: pencatatan bukti distribusi, deteksi anomali, audit trail, rekonsiliasi saldo, pemetaan kemiskinan Indonesia (38 provinsi + 514 kabupaten/kota), serta verifikasi hash publik on-chain berbasis Ethereum.
 
 > **Prinsip Inti:** Pencatatan on-chain pada smart contract `ZakatVerify` hanya membuktikan bahwa **hash audit laporan tercatat pada blockchain**, bukan membuktikan kebenaran distribusi fisik di dunia nyata.
 
@@ -80,7 +80,7 @@ cd backend
 # 1. Buat akun ADMIN awal (isi username & sandi kuat: min 10 karakter, huruf besar+kecil+angka)
 ADMIN_USERNAME=admin ADMIN_PASSWORD='GantiSandiKuat123' npm run create:admin
 
-# 2. Opsi A: Hanya impor 38 provinsi + 114 kota data kemiskinan BPS
+# 2. Opsi A: Hanya impor 38 provinsi + 514 kabupaten/kota Maret 2026
 npm run seed:poverty
 
 # 2. Opsi B: Impor data kemiskinan + program zakat, mustahik, donasi, & laporan demo fiktif
@@ -256,3 +256,39 @@ Pertahankan `{{ .ConfirmationURL }}` sebagai tujuan tombol. Periksa pratinjau, s
 - **Role**: `USER` (Muzakki/publik terdaftar), `AMIL`, `AUDITOR`, dan `ADMIN`. Login menggunakan email atau username lokal dengan sesi berbasis cookie **`HttpOnly` (`zakat_session`)**.
 - **Perlindungan Keamanan**: Hash kata sandi lokal `bcrypt`, pencabutan sesi via `token_version` saat ganti sandi/perubahan role, account lockout lokal setelah 5 percobaan gagal login (15 menit), proteksi CSRF Origin/Referer, validasi input `Zod`, magic-byte upload & sandbox header pada `/uploads/*`, serta validasi timestamp dan nominal pada webhook DOKU.
 - **Deploy Produksi**: Wajib menggunakan HTTPS reverse proxy, `NODE_ENV=production`, `TRUST_PROXY`, `CORS_ORIGIN` & `PUBLIC_FRONTEND_URL` eksplisit, rotasi `JWT_SECRET` & `PAYMENT_WEBHOOK_SECRET`, dompet signer baru non-Hardhat, dan backup berkala `backend/database.sqlite` + `backend/uploads/`.
+
+## Pemetaan kemiskinan Maret 2026
+
+[TERVERIFIKASI: backend/blockchain/data/poverty_provinces_38.json, backend/blockchain/data/poverty_cities.json] Data diolah dari lembar Provinsi dan Kabupaten_Kota dalam `kemiskinan_only.xlsx` milik tim. Lembar Khusus_Kota merupakan bagian dari lembar kedua. Verifikasi terhadap publikasi BPS masih sebagian. P0 dalam persen, P1 dan P2 berupa indeks, garis kemiskinan dalam rupiah per kapita per bulan. Jumlah dalam ribu jiwa dikalikan 1.000. Agregat provinsi 22.929.690 jiwa dan agregat kabupaten/kota 22.930.120 jiwa berbeda 430 jiwa di sumber. Gunakan satu tingkat saja. Indikator pendidikan, pekerjaan dan perumahan periode sebelumnya tidak tersedia dalam berkas ini.
+
+[TERVERIFIKASI: backend/blockchain/seed_poverty.ts, backend/blockchain/controllers/mappingController.ts] Cadangkan SQLite sebelum menjalankan `npm run seed:poverty` dari backend. Impor memperbarui kedua tingkat dalam satu transaksi dan membersihkan satu titik kalibrasi lama Sofifi 2024. Sofifi dipetakan ke Kota Tidore Kepulauan. Nama lama tanpa awalan seperti Bandung merujuk ke kota. Untuk data baru gunakan nama lengkap termasuk Kota atau Kabupaten dan nama provinsi.
+
+[TERVERIFIKASI: frontend/src/utils/cityCoords.ts] Kode wilayah dan titik administratif mengacu pada [Cahya DSN, wilayah_level_1_2](https://github.com/cahyadsn/wilayah/blob/master/db/wilayah_level_1_2.sql), versi 14 Desember 2026. Kode Kemendagri ditulis tanpa titik dan bisa berbeda dari kode statistik BPS. Pencocokan memakai provinsi dan nama wilayah, termasuk [Ogan Komering Ilir 16.02](https://www.satudata.sumselprov.go.id/storage/documents/Buku%20Pedoman%20Penyelenggaraan%20Statistik%20Sektoral_2024-02-27%2007-25-46.pdf#page=25). Titik menunjukkan lokasi administratif dan tidak mewakili lokasi penerima zakat.
+
+<details>
+<summary>Lisensi data wilayah Cahya DSN</summary>
+
+```text
+MIT License
+
+Copyright (c) 2017-2025 Cahya DSN
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+</details>

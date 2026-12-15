@@ -51,15 +51,40 @@ const REGION_ALIASES: Record<string, string> = {
   kepri: 'kepulauan riau',
 };
 
-const REGION_SPLIT_REGEX = /[,\-–—|]/;
+const REGION_SPLIT_REGEX = /[,–—|]|\s+-\s+/;
 
-const stripCityPrefix = (value: string | null | undefined): string => {
-  if (!value) return '';
-  return value
-    .trim()
-    .toLowerCase()
-    .replace(/^(kota|kabupaten|kab\.?)\s+/i, '')
-    .trim();
+// Older forms stored unqualified city names and several administrative seats.
+const legacyCities = new Map<string, string>([
+  ['meulaboh', 'kabupatenacehbarat'], ['solo', 'kotasurakarta'],
+  ['purwokerto', 'kabupatenbanyumas'], ['singaraja', 'kabupatenbuleleng'],
+  ['praya', 'kabupatenlomboktengah'], ['maumere', 'kabupatensikka'],
+  ['sampit', 'kabupatenkotawaringintimur'], ['pangkalanbun', 'kabupatenkotawaringinbarat'],
+  ['martapura', 'kabupatenbanjar'], ['tanjungselor', 'kabupatenbulungan'],
+  ['luwuk', 'kabupatenbanggai'], ['limboto', 'kabupatengorontalo'],
+  ['polewali', 'kabupatenpolewalimandar'], ['masohi', 'kabupatenmalukutengah'],
+  ['sofifi', 'kotatidorekepulauan'], ['tidore', 'kotatidorekepulauan'],
+  ['biak', 'kabupatenbiaknumfor'], ['jayawijaya(wamena)', 'kabupatenjayawijaya'],
+]);
+for (const name of ['solok', 'bogor', 'sukabumi', 'bandung', 'tasikmalaya', 'cirebon',
+  'bekasi', 'magelang', 'semarang', 'pekalongan', 'tegal', 'blitar', 'kediri', 'malang',
+  'probolinggo', 'pasuruan', 'mojokerto', 'madiun', 'tangerang', 'serang', 'bima',
+  'kupang', 'gorontalo', 'jayapura', 'sorong']) {
+  legacyCities.set(name, 'kota' + name);
+}
+
+const cityKey = (value: string): string => {
+  const normalized = value.trim().toLowerCase().replace(/^kab\.?\s+/, 'kabupaten ')
+    .replace(/administrasi\s+/, '').replace(/[\s-]/g, '');
+  return legacyCities.get(normalized) ?? normalized;
+};
+
+const sameCity = (left: string, right: string): boolean => {
+  const a = cityKey(left);
+  const b = cityKey(right);
+  if (a === b) return true;
+  const prefix = /^(kota|kabupaten)/;
+  if (prefix.test(a) && prefix.test(b)) return false;
+  return a.replace(prefix, '') === b.replace(prefix, '');
 };
 
 const normalizeRegionName = (value: string | null | undefined): string => {
@@ -79,27 +104,26 @@ const matchCityDistribution = (
   const codeTarget = regionCode.trim().toLowerCase();
   if (raw === codeTarget) return true;
 
-  const cityTarget = stripCityPrefix(cityName);
+
   const provTarget = normalizeRegionName(provinceName);
   const parts = (rowRegion ?? '').split(REGION_SPLIT_REGEX).map((s) => s.trim()).filter(Boolean);
   const firstPart = parts[0];
   if (!firstPart) return false;
 
   if (parts.length === 1) {
-    const token = stripCityPrefix(firstPart);
-    if (token !== cityTarget) return false;
+    if (!sameCity(firstPart, cityName)) return false;
     // Avoid attributing ambiguous province-only strings (e.g., "Jambi", "Gorontalo") to capital cities unless explicit prefix
-    return cityTarget !== provTarget || /^kota\s+/i.test(firstPart);
+    return normalizeRegionName(firstPart) !== provTarget || /^kota\s+/i.test(firstPart);
   }
 
   const headProv = normalizeRegionName(firstPart);
-  const tailMatchesCity = parts.slice(1).some((seg) => stripCityPrefix(seg) === cityTarget);
+  const tailMatchesCity = parts.slice(1).some((seg) => sameCity(seg, cityName));
   if (headProv === provTarget && tailMatchesCity) return true;
 
   const secondPart = parts[1];
   return (
-    cityTarget !== provTarget &&
-    stripCityPrefix(firstPart) === cityTarget &&
+    normalizeRegionName(firstPart) !== provTarget &&
+    sameCity(firstPart, cityName) &&
     normalizeRegionName(secondPart) === provTarget
   );
 };
@@ -176,6 +200,8 @@ const computeRegionMetrics = (p: PovertyRow, distributionRows: EffectiveDistribu
     province: p.province_name,
     region_code: p.region_code,
     level: p.level ?? 'Provinsi',
+    reference_year: p.reference_year ?? null,
+    source_name: p.source_name ?? null,
     poverty_rate: p.poverty_rate,
     poor_population: p.poor_population,
     poverty_line: p.poverty_line ?? null,
@@ -260,12 +286,26 @@ export const getRegionStats = async (req: Request, res: Response) => {
   }
 };
 
-export const upsertPovertyRows = async (db: Database, rows: NormalizedPovertyRow[]): Promise<number> => {
+export const upsertPovertyRows = async (db: Database, rows: NormalizedPovertyRow[],
+  options: { replaceLegacySnapshot?: boolean } = {}
+): Promise<number> => {
   return runInTransaction(db, async () => {
-    const statement = await (db as any).prepare(`
-      INSERT OR REPLACE INTO poverty_stats
+    // Sofifi was an extra demonstration point within Tidore, never a separate district.
+    if (options.replaceLegacySnapshot) {
+      await db.run(`DELETE FROM poverty_stats WHERE region_code = ? AND region_name = ?
+        AND reference_year = ? AND source_name = ?`, '8279', 'Sofifi', 2024,
+        'BPS Provinsi / Referensi Kalibrasi Kota-Kabupaten (2024)');
+    }
+    const statement = await db.prepare(`
+      INSERT INTO poverty_stats
       (region_code, region_name, province_name, level, poverty_rate, poor_population, poverty_line, reference_year, source_name, source_url, indicators_json)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(region_code) DO UPDATE SET
+        region_name=excluded.region_name, province_name=excluded.province_name, level=excluded.level,
+        poverty_rate=excluded.poverty_rate, poor_population=excluded.poor_population,
+        poverty_line=excluded.poverty_line, reference_year=excluded.reference_year,
+        source_name=excluded.source_name, source_url=excluded.source_url,
+        indicators_json=excluded.indicators_json, imported_at=CURRENT_TIMESTAMP
     `);
     try {
       for (const item of rows) {
@@ -324,7 +364,7 @@ export const getRegionalDistribution = async (req: Request, res: Response) => {
   const targetParts = region.split(REGION_SPLIT_REGEX).map((s) => s.trim()).filter(Boolean);
   const normalizedTarget = normalizeRegionName(region);
   const rawTarget = region.trim().toLowerCase();
-  const targetCity = targetParts.length >= 2 ? stripCityPrefix(targetParts[1]) : stripCityPrefix(region);
+  const targetCity = targetParts[1] ?? region;
 
   try {
     const rows = await (db as any).all(
@@ -353,12 +393,12 @@ export const getRegionalDistribution = async (req: Request, res: Response) => {
           return (
             Boolean(normalizedTarget) &&
             candidateProv === normalizedTarget &&
-            candidateParts.slice(1).some((seg) => stripCityPrefix(seg) === targetCity)
+            candidateParts.slice(1).some((seg) => sameCity(seg, targetCity))
           );
         }
 
         if (normalizedTarget && candidateProv === normalizedTarget) return true;
-        return Boolean(targetCity) && candidateParts.slice(1).some((seg) => stripCityPrefix(seg) === targetCity);
+        return Boolean(targetCity) && candidateParts.slice(1).some((seg) => sameCity(seg, targetCity));
       })
       .map((row: any) => {
         const base = {
