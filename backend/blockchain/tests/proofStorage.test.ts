@@ -100,21 +100,45 @@ async function setup(t: TestContext) {
     method: 'PATCH', headers: { ...auditor, 'Content-Type': 'application/json' },
     body: JSON.stringify({ status: 'APPROVED' }),
   });
+  const submit = (body: FormData | string) => http(base + '/api/transactions', {
+    headers: typeof body === 'string' ? { ...staff, 'Content-Type': 'application/json' } : staff,
+    method: 'POST', body,
+  });
   const upload = (bytes = evidence) => {
     const body = new FormData();
     body.set('amount', '50000');
     body.set('recipient_name', 'Simulasi');
     body.set('region', 'Bali');
     body.set('category', 'Konsumsi');
+    body.set('proof_expected', '1');
     body.set('proof_file', new Blob([new Uint8Array(bytes)], { type: 'image/png' }), 'private-name.png');
-    return http(base + '/api/transactions', { headers: staff, method: 'POST', body });
+    return submit(body);
   };
-  return { db, state, upload, download, approve, auditor, donor };
+  return { db, state, submit, upload, download, approve, auditor, donor };
 }
+
+test('a lost attachment is rejected before saving, while intentional no-proof reports remain allowed', async t => {
+  const { db, state, submit } = await setup(t);
+  const fields = { amount: '50000', recipient_name: 'Simulasi', region: 'Bali', category: 'Konsumsi' };
+  const body = new FormData();
+  for (const [key, value] of Object.entries(fields)) body.set(key, value);
+  body.set('proof_expected', '1');
+  assert.equal((await submit(body)).status, 400);
+  assert.equal((await submit(JSON.stringify({ ...fields, proof_file: {} }))).status, 400);
+  assert.equal((await db.get('SELECT COUNT(*) n FROM transactions')).n, 0);
+  assert.equal(state.calls, 0);
+  body.delete('proof_expected');
+  const response = await submit(body);
+  assert.equal(response.status, 201);
+  assert.equal((await response.json()).proof_attached, false);
+  assert.equal((await db.get('SELECT anomaly_flag FROM transactions')).anomaly_flag, 1);
+});
 
 test('private upload, staff-only download and hash verification survive a write driver switch', async t => {
   const { db, state, upload, download, approve, auditor, donor } = await setup(t);
-  assert.equal((await upload()).status, 201);
+  const response = await upload();
+  assert.equal(response.status, 201);
+  assert.equal((await response.json()).proof_attached, true);
   const row = await db.get('SELECT * FROM transactions WHERE id = 1');
   assert.match(row.proof_url, /^\/uploads\/sb-[0-9a-f]{32}\.pdf$/);
   assert.equal(state.objects.size, 1);

@@ -1,5 +1,10 @@
 # Session Log
 
+## 2026-12-15 — Lampiran penyaluran
+- [TERVERIFIKASI: Chromium, frontend/src/pages/NewDistributionRecord.tsx] Header JSON menghilangkan isi File. Formulir kini memakai postForm, menandai lampiran dan menampilkan status dari server.
+- [TERVERIFIKASI: backend/blockchain/utils/validation.ts, backend/blockchain/controllers/transactionController.ts] Tolak berkas palsu di body atau penanda tanpa berkas sebelum menyimpan. Laporan tanpa lampiran yang disengaja tetap didukung.
+- [TERVERIFIKASI: backend/blockchain/tests/proofStorage.test.ts, curl, tsc, build, lint] 31 tes lulus. HTTP 201/400/401/403. Chromium pada API lokal terisolasi memverifikasi byte dan hash JPG, PNG, PDF simulasi. Tidak ada perubahan laporan aktif.
+
 ## 2026-12-15 — Pengujian LAN
 - [TERVERIFIKASI: curl] Vite menerima koneksi LAN tetapi API semula menolak origin LAN dengan 403.
 - [TERVERIFIKASI: git check-ignore, ss] Perbarui CORS_ORIGIN hanya pada konfigurasi lokal di luar Git dan mulai ulang nodemon pengguna. Server simulasi ditutup.

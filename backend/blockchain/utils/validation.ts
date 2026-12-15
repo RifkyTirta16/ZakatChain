@@ -94,6 +94,9 @@ export const TransactionSchema = z.object({
   // Accepted for compatibility, but the server always derives proof_url from the
   // uploaded file; a client-supplied value is never persisted.
   proof_url: z.string().max(500).optional(),
+  // Multer puts real files in req.file. A body field indicates a lost or malformed upload.
+  proof_file: z.never({ message: 'Berkas bukti tidak diterima. Pilih ulang berkas dan coba lagi.' }).optional(),
+  proof_expected: z.literal('1').optional(),
 });
 
 export type TransactionInput = z.infer<typeof TransactionSchema>;

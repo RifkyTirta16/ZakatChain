@@ -242,6 +242,9 @@ export const createTransaction = async (req: Request, res: Response) => {
     }
 
     const { amount, donor_name, recipient_name, category, region, campaign_id, mustahik_id, allocations } = parsed.data;
+    if (parsed.data.proof_expected && !file) {
+      return res.status(400).json({ error: 'Berkas bukti tidak diterima. Pilih ulang berkas dan coba lagi.' });
+    }
 
     if (allocations && allocations.length > 0) {
       const allocSum = allocations.reduce((sum, item) => sum + item.amount, 0);
@@ -370,6 +373,7 @@ export const createTransaction = async (req: Request, res: Response) => {
 
     res.status(201).json({
       id: transactionId,
+      proof_attached: Boolean(proof_url && file_hash),
       audit_hash: audit_hash_hex,
       tx_hash: txHash,
       blockchain_status: blockchainStatus,

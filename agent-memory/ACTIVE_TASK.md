@@ -1,5 +1,7 @@
 # Active Task / Recovery Checkpoint
 
+**2026-12-15 · codex/fix-proof-upload** — [TERVERIFIKASI: frontend/src/pages/NewDistributionRecord.tsx, backend/blockchain/tests/proofStorage.test.ts, Chromium] Bukti dikirim sebagai multipart dan server menolak lampiran hilang. Tes simulasi lulus. Dua laporan lama tanpa berkas di database lokal belum diidentifikasi. Hindari pengiriman ulang laporan yang sama.
+
 **2026-12-15 · codex/local-lan-preview** — [TERVERIFIKASI: ss, curl] Pratinjau LAN di port 5173 memakai daftar asal eksplisit lokal. Nodemon terminal pengguna aktif. Login dengan akun dari perangkat lain belum diuji. Sesuaikan konfigurasi jika IP berubah, hapus izin LAN setelah pengujian.
 
 **2026-12-15 · codex/distribution-gap-2026** — [TERVERIFIKASI: backend/blockchain/controllers/mappingController.ts, curl, tsc, build, lint] Perbandingan porsi nasional 2026 WIB tersedia di peta. Dua laporan lokal terpetakan pada kedua tingkat. Berikutnya tinjau representativitas data sebelum menarik kesimpulan.
