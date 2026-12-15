@@ -5,7 +5,7 @@ import apiClient from '../../utils/api';
 import { formatDateTime } from '../../utils/format';
 import { Badge, Button, Card, ErrorState, ON_CHAIN_NOTE, SectionHeader, Skeleton, StatCard } from '../../components/ui';
 import { EthereumLogo, NetworkBadge, useNetworkInfo } from '../../components/ethereum';
-import { publicClient, RPC_URL, ZAKAT_CONTRACT_ADDRESS } from '../../web3';
+import { maskRpcUrl, publicClient, RPC_URL, ZAKAT_CONTRACT_ADDRESS } from '../../web3';
 
 interface BlockchainTelemetryResponse {
   rpc: 'Connected' | 'Unreachable' | 'Unknown';
@@ -18,9 +18,11 @@ interface BlockchainTelemetryResponse {
   latestBlockTimestamp: string | null;
   rpcLatencyMs: number | null;
   contractOwner: string | null;
+  contractRegistrar?: string | null;
   signerAddress: string | null;
   signerBalanceEth: string | null;
   signerMatchesOwner: boolean | null;
+  signerAuthorized?: boolean | null;
   pendingQueueCount: number;
   confirmedCount: number;
   revokedCount: number;
@@ -63,7 +65,7 @@ const NetworkMonitorPage = () => {
         checkedAt: new Date().toLocaleTimeString('id-ID'),
         chainId: null,
         blockNumber: null,
-        error: `Node RPC frontend (${RPC_URL}) tidak dapat dihubungi dari browser.`,
+        error: `Node RPC frontend (${maskRpcUrl(RPC_URL)}) tidak dapat dihubungi dari browser.`,
       });
     } finally {
       setProbing(false);
@@ -132,12 +134,18 @@ const NetworkMonitorPage = () => {
               sublabel={
                 t.signerMatchesOwner === true
                   ? 'Cocok dengan owner() kontrak'
-                  : t.signerMatchesOwner === false
-                    ? 'PERHATIAN: Signer bukan owner()!'
-                    : 'Status owner() belum terdeteksi'
+                  : t.signerAuthorized === true
+                    ? 'Cocok dengan registrar() terdelegasi'
+                    : t.signerAuthorized === false || t.signerMatchesOwner === false
+                      ? 'PERHATIAN: Signer belum diotorisasi!'
+                      : 'Status otorisasi kontrak belum terdeteksi'
               }
               icon={<Wallet size={18} />}
-              tone={t.signerMatchesOwner === false ? 'danger' : 'gold'}
+              tone={
+                t.signerAuthorized === false || (t.signerAuthorized == null && t.signerMatchesOwner === false)
+                  ? 'danger'
+                  : 'gold'
+              }
             />
             <StatCard
               label="Antrean Sinkronisasi"
@@ -177,6 +185,14 @@ const NetworkMonitorPage = () => {
                     {t.contractOwner || '-'}
                   </span>
                 </div>
+                {t.contractRegistrar && (
+                  <div className="flex justify-between gap-4 py-2 border-b border-slate-100">
+                    <span className="text-slate-500 shrink-0">Registrar Terdelegasi (registrar())</span>
+                    <span className="font-mono text-xs font-semibold text-forest-dark break-all text-right">
+                      {t.contractRegistrar}
+                    </span>
+                  </div>
+                )}
                 <div className="flex justify-between gap-4 py-2 border-b border-slate-100">
                   <span className="text-slate-500 shrink-0">Alamat Signer Backend</span>
                   <span className="font-mono text-xs font-semibold text-forest-dark break-all text-right">
@@ -184,10 +200,12 @@ const NetworkMonitorPage = () => {
                   </span>
                 </div>
                 <div className="flex justify-between items-center py-2">
-                  <span className="text-slate-500">Verifikasi Kepemilikan</span>
+                  <span className="text-slate-500">Verifikasi Kepemilikan / Otorisasi</span>
                   {t.signerMatchesOwner === true ? (
                     <Badge tone="success">Cocok dengan Owner</Badge>
-                  ) : t.signerMatchesOwner === false ? (
+                  ) : t.signerAuthorized === true ? (
+                    <Badge tone="success">Cocok dengan Registrar (Hot Signer)</Badge>
+                  ) : t.signerAuthorized === false || t.signerMatchesOwner === false ? (
                     <Badge tone="danger">Tidak Cocok — Cek BLOCKCHAIN_PRIVATE_KEY</Badge>
                   ) : (
                     <Badge tone="warning">Belum Terverifikasi</Badge>
@@ -240,7 +258,7 @@ const NetworkMonitorPage = () => {
                 </div>
                 <div className="flex justify-between gap-2">
                   <span className="text-slate-500">Frontend RPC URL</span>
-                  <span className="font-semibold text-forest-dark truncate max-w-[220px]">{RPC_URL}</span>
+                  <span className="font-semibold text-forest-dark truncate max-w-[220px]">{maskRpcUrl(RPC_URL)}</span>
                 </div>
                 <div className="flex justify-between gap-2">
                   <span className="text-slate-500">Env Contract Address</span>

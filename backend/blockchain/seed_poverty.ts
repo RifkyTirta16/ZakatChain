@@ -23,15 +23,20 @@ function loadAndValidate(filePath: string) {
 
 async function seedPovertyData() {
   const provinceRows = loadAndValidate(PROVINCES_FILE);
-  const cityRows = fs.existsSync(CITIES_FILE) ? loadAndValidate(CITIES_FILE) : [];
+  const cityRows = loadAndValidate(CITIES_FILE);
 
+  const rows = [...provinceRows, ...cityRows];
+  const provinces = new Set(provinceRows.map(row => row.region_name));
+  if (provinces.size !== 38 || provinceRows.length !== 38 || cityRows.length !== 514 ||
+      new Set(rows.map(row => row.region_code)).size !== rows.length ||
+      provinceRows.some(row => row.level !== 'Provinsi') ||
+      cityRows.some(row => row.level !== 'Kota/Kabupaten' || !provinces.has(row.province_name))) {
+    throw new Error('Incomplete or inconsistent poverty dataset');
+  }
   const db = await initDb();
   try {
-    const provCount = await upsertPovertyRows(db, provinceRows);
-    const cityCount = cityRows.length > 0 ? await upsertPovertyRows(db, cityRows) : 0;
-    console.log(
-      `Seeded ${provCount} province and ${cityCount} city/kabupaten poverty records into poverty_stats.`
-    );
+    await upsertPovertyRows(db, rows, { replaceLegacySnapshot: true });
+    console.log(`Imported ${provinceRows.length} provinces and ${cityRows.length} districts.`);
   } finally {
     await db.close();
   }

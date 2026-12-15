@@ -8,7 +8,7 @@ on:
 
 jobs:
   blockchain:
-    name: Blockchain (Hardhat Compile)
+    name: Blockchain (Compile & Unit Tests)
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -22,6 +22,7 @@ jobs:
           cache-dependency-path: blockchain/package-lock.json
       - run: npm ci
       - run: npm run compile
+      - run: npm test
 
   backend:
     name: Backend (Typecheck)

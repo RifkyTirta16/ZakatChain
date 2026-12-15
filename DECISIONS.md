@@ -99,3 +99,33 @@ empty `backend/contracts/`. The canonical Hardhat workspace `blockchain/` (`Zaka
 
 **Consequences:** Fewer duplicate manifests/dependencies in the repo; `docs/audit/HARDHAT_CONSOLIDATION.md`
 is fulfilled and `DEC-001` legacy guard is retired.
+
+## DEC-008 — 2026-12-12 — Supabase Auth untuk akun email
+
+Pertahankan username lokal, ID, role dan relasi donasi lama. Gunakan Auth API Supabase dari Express untuk akun email baru. Petakan UUID terverifikasi ke akun lokal terpisah dengan role awal `USER`. Hindari penggabungan otomatis berdasarkan metadata atau nama yang sama karena dapat memindahkan hak akses dan riwayat akun. Pemeriksaan identitas daring menambah latensi dan memerlukan Supabase tersedia untuk sesi email. Sesi berakhir bersama access token, tanpa menyimpan refresh token.
+
+## DEC-009 — 2026-12-12 — Isolasi transaksi pada koneksi SQLite bersama
+
+Gunakan antrean per koneksi dan AsyncLocalStorage untuk mengenali perintah milik transaksi aktif. Mengantrekan BEGIN saja masih memungkinkan kueri dari permintaan lain masuk ke transaksi yang sama. Pencatatan audit wajib untuk mutasi Phase 1. Jika audit gagal, batalkan mutasi lokal. Tidak ada transaksi SQL yang menunggu penambangan blok. Pemulihan setelah RPC sukses namun pencatatan lokal gagal menggunakan rekonsiliasi atau sinkronisasi ulang status pencabutan. Alternatif memindahkan semua data ke PostgreSQL ditunda ke fase migrasi.
+
+## DEC-010 — 2026-12-12 — Versi hash laporan dan keterbatasan BSZ
+
+Pakai penanda versi pada salt acak untuk laporan baru. Pertahankan hash arsip agar referensi yang sudah tercatat tetap berlaku. Periksa berkas dan hitung ulang isi laporan sesuai format asal sebelum menyatakan kecocokan. Status on-chain saja tidak memastikan persetujuan auditor maupun kebenaran distribusi fisik. Karena donasi dan penyaluran terkait melalui program, BSZ terkonfirmasi hanya dapat menampilkan konteks penyaluran program sejak waktu donasi. Jangan menyimpulkan penyaluran individual.
+
+## DEC-011 — 2026-12-13 — Sesi server dan MFA untuk dua jalur login
+
+Wajibkan TOTP di lapisan Express untuk ADMIN dan AUDITOR. MFA yang hanya diterapkan di penyedia email tidak mencakup akun username lama. Pemeriksaan ini berlaku pada API ZakatChain dan tidak mengubah tingkat autentikasi sesi Supabase di luar aplikasi. Tiket tahap pertama tidak memberi akses data. Kode pemulihan hanya mengizinkan pemasangan ulang yang wajib dikonfirmasi dengan TOTP baru.
+
+Perbarui desain sesi DEC-008 dengan referensi ke sesi SQLite dan simpan token penyedia terenkripsi di server. Konsekuensinya adalah login ulang saat migrasi dan kewajiban menjaga kunci enkripsi terpisah dari cadangan database. Gunakan PKCE untuk reset email tanpa memberi sesi aplikasi otomatis. Penyegaran saat ini mengasumsikan satu proses Node. Beberapa proses memerlukan koordinasi lintas proses sebelum diaktifkan.
+
+## DEC-012 — 2026-12-14 — Profil pribadi menurut jenis akun
+
+[TERVERIFIKASI: backend/blockchain/controllers/profileController.ts, backend/blockchain/tests/profile.test.ts] Akun email membaca dan mengubah metadata Supabase dengan token pemilik sesi. Untuk mendukung akun username tanpa membuat akun email baru, simpan kontak lokal di tabel local_profiles terpisah. Enkripsi mengikat isi ke ID pengguna. Pertahankan kunci enkripsi saat memulihkan cadangan dan enkripsi ulang kontak sebelum mengganti kunci.
+
+Hanya nama lengkap dan nomor HP yang bisa diubah. Nomor HP belum diverifikasi. Hak akses tetap mengikuti SQLite. Log audit hanya mencatat tindakan beserta identitas internal dan informasi permintaan. Perubahan lokal dan audit berada dalam satu transaksi. Untuk Supabase, catat permintaan sebelum memanggil layanan eksternal dan catat keberhasilan setelah respons terkonfirmasi. Kedua sistem tidak berbagi transaksi.
+
+## DEC-013 — 2026-12-14 — Bukti privat di disk dan Supabase Storage
+
+[TERVERIFIKASI: backend/blockchain/utils/proofStorage.ts, backend/blockchain/utils/recordIntegrity.ts] Driver mengatur tujuan unggahan baru. Nama dengan awalan sb- dan 32 digit heksadesimal menandai objek Supabase agar pembacaan tetap menuju asalnya saat driver diganti. Memindahkan arsip dengan mengubah proof_url akan mengubah hash laporan. Karena itu pertahankan URL serta disk lama. Kegagalan Storage membatalkan unggahan tanpa berpindah penyimpanan.
+
+Express memeriksa sesi dan role sebelum mengirim berkas yang tercatat dan cocok dengan hash. Pendekatan ini menjaga alur akses akun lokal dan Supabase serta menghindari tautan unduh yang bisa diteruskan. Biayanya adalah transfer berkas melalui backend dan unduhan saat pengecekan integritas. Untuk persetujuan dan pencatatan status blockchain, baca objek sebelum transaksi SQLite, lalu periksa ulang data dan alokasi di dalam transaksi. SQLite dan Storage tidak memiliki transaksi bersama. Pembersihan saat rollback bisa gagal sehingga objek tanpa referensi perlu ditinjau.

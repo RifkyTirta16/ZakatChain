@@ -1,5 +1,95 @@
 # Session Log
 
+## 2026-12-15 — Lampiran penyaluran
+- [TERVERIFIKASI: Chromium, frontend/src/pages/NewDistributionRecord.tsx] Header JSON menghilangkan isi File. Formulir kini memakai postForm, menandai lampiran dan menampilkan status dari server.
+- [TERVERIFIKASI: backend/blockchain/utils/validation.ts, backend/blockchain/controllers/transactionController.ts] Tolak berkas palsu di body atau penanda tanpa berkas sebelum menyimpan. Laporan tanpa lampiran yang disengaja tetap didukung.
+- [TERVERIFIKASI: backend/blockchain/tests/proofStorage.test.ts, curl, tsc, build, lint] 31 tes lulus. HTTP 201/400/401/403. Chromium pada API lokal terisolasi memverifikasi byte dan hash JPG, PNG, PDF simulasi. Tidak ada perubahan laporan aktif.
+
+## 2026-12-15 — Pengujian LAN
+- [TERVERIFIKASI: curl] Vite menerima koneksi LAN tetapi API semula menolak origin LAN dengan 403.
+- [TERVERIFIKASI: git check-ignore, ss] Perbarui CORS_ORIGIN hanya pada konfigurasi lokal di luar Git dan mulai ulang nodemon pengguna. Server simulasi ditutup.
+- [TERVERIFIKASI: curl] API publik 200, login kosong 400, tanpa sesi 401, origin asing 403. Belum menguji kredensial dari perangkat kedua.
+
+## 2026-12-15 — Selisih porsi 2026
+- [TERVERIFIKASI: backend/blockchain/controllers/mappingController.ts] Perbandingan per tingkat nasional, penyebut tetap saat filter, lokasi ambigu dikecualikan.
+- [TERVERIFIKASI: frontend/src/pages/PovertyMapping.tsx, frontend/src/components/mapping/ProvinceDetailCard.tsx, README.md] Cakupan, selisih, asumsi simulasi dan metode.
+- [TERVERIFIKASI: backend/blockchain/tests/povertyMapping.test.ts, curl, tsc, build, lint] Tiga tes lulus, API 200/400/401/403, dua laporan lokal di 38 provinsi dan 514 kabupaten/kota secara agregat.
+
+## 2026-12-15 — Pemetaan Maret 2026
+- [TERVERIFIKASI: backend/blockchain/seed_poverty.ts, sqlite3] Dua impor percobaan, backup lokal lalu pembaruan poverty_stats. Seluruh 552 baris cocok dengan Excel, tabel lain identik.
+- [TERVERIFIKASI: frontend/src/utils/cityCoords.ts, frontend/src/pages/PovertyMapping.tsx] 514 titik administratif dan keterangan verifikasi sebagian. Selisih agregat 430 jiwa dipertahankan.
+- [TERVERIFIKASI: curl, tsc, build, lint, node --import tsx] API 200/400/401/403 dan enam tes pemetaan lulus. npm test frontend terhambat TS2307 lama di frontend/tests/rbacAndStatus.test.ts:5.
+
+## 2026-12-14 — Phase 3 · bukti privat
+- [TERVERIFIKASI: backend/blockchain/utils/proofStorage.ts, backend/blockchain/index.ts] Unggahan lokal atau Supabase privat, akses staf dan pemeriksaan hash sebelum unduh. Berkas lama tetap di disk.
+- [TERVERIFIKASI: backend/blockchain/utils/recordIntegrity.ts, backend/blockchain/controllers/proofController.ts, backend/blockchain/controllers/transactionController.ts] Baca objek sebelum transaksi SQLite, periksa kembali referensi dan isi laporan di dalam transaksi. Bersihkan objek baru bila penyimpanan laporan gagal.
+- [TERVERIFIKASI: npx tsc --noEmit, node --test, curl] 71/71 tes lulus dari 10 berkas termasuk enam tes Storage simulasi. HTTP 201, 400, 401, 403, 200, 503 sesuai skenario. Signer dimatikan saat uji.
+- [TERVERIFIKASI: npx tsc -b, npm run build, npm run lint] Frontend lulus. Uji bucket nyata, pemeriksaan kebijakan Storage dan aktivasi masih tertunda.
+
+## 2026-12-14 — Edit profil pribadi
+- [TERVERIFIKASI: backend/blockchain/controllers/profileController.ts, backend/blockchain/utils/supabaseAuth.ts] GET dan PATCH /api/auth/profile memakai pemilik sesi. Profil lokal terenkripsi dan profil email memakai metadata Supabase. Audit tidak menyimpan nilai kontak.
+- [TERVERIFIKASI: cmp, sqlite3] Cadangan cocok sebelum migrasi backend/blockchain/models/db.ts. Sesudah migrasi ada 13 akun, pemeriksaan integritas dan kunci asing lulus.
+- [TERVERIFIKASI: npx tsc --noEmit, node --test, curl] 59/59 tes dalam delapan berkas lulus setelah izin port loopback. Termasuk backend/blockchain/tests/profile.test.ts, simulasi Supabase dan uji login ulang akun lokal.
+- [TERVERIFIKASI: npx tsc -b, npm run build, npm run lint, Chromium] frontend/src/pages/shared/ProfileIdentity.tsx di frontend/src/pages/shared/ProfilePage.tsx lulus alur lengkapi, validasi, batal, edit dan login ulang pada 375 dan 1366 piksel dengan API lokal. Ikon keluar di sisi kanan navigasi 375 piksel tampak terpotong. Tombol keluar di halaman tetap terlihat.
+
+## 2026-12-14 — Data diri pendaftar
+- [TERVERIFIKASI: frontend/src/components/auth/RegisterPage.tsx:90, backend/blockchain/utils/validation.ts:368] Nama lengkap dan nomor HP wajib pada pendaftaran email melalui aplikasi.
+- [TERVERIFIKASI: backend/blockchain/utils/supabaseAuth.ts:70, backend/blockchain/controllers/authController.ts:173, frontend/src/pages/shared/ProfilePage.tsx:29] Data kontak dari metadata Supabase tampil di profil pemilik sesi. Nomor HP hanya untuk kontak.
+- [TERVERIFIKASI: npx tsc --noEmit, node --import tsx --test, curl] 55/55 tes terpilih lulus. Simulasi Supabase mencakup pendaftaran, penolakan data tidak valid, akses profil dan kompatibilitas akun lama.
+- [TERVERIFIKASI: npx tsc -b, npm run build, npm run lint, Chromium] Frontend lulus pemeriksaan dan uji pada lebar 375 dan 1366 piksel.
+
+## 2026-12-13 — Checkpoint GitHub
+- [TERVERIFIKASI: git show --stat 40fe2b6] Empat belas berkas tes yang sebelumnya di-stage beserta skrip dan konfigurasi pengujian disimpan sesuai permintaan pengguna.
+- [TERVERIFIKASI: git diff --check, git push --dry-run --atomic] Tiga branch tujuan adalah feat/phase-two-auth, feat/password-visibility-emails dan feat/public-home-navigation. Branch terakhir mencakup seluruh pekerjaan.
+- Publikasi ini tidak mencakup perubahan fungsional atau perbaikan suite tes lama. Lihat batas verifikasi di `agent-memory/KNOWN_ISSUES.md`.
+
+## 2026-12-13 — Tampilan beranda dan navigasi publik
+- `frontend/src/pages/public/LandingPage.tsx` menonjolkan bayar dan hitung zakat, menambahkan ilustrasi SVG, memisahkan pemeriksaan BSZ, serta membedakan pemuatan, data kosong dan kesalahan API.
+- `frontend/src/components/layout/shells/PublicShell.tsx` merapikan navigasi, akses akun, menu keyboard dan tautan footer.
+- [TERVERIFIKASI: npx tsc -b, npm run build, npm run lint, Chromium] Beranda diuji dari 320 sampai 1440 piksel. Simulasi mencakup navigasi seluler, FAQ, pencarian, nominal panjang, respons lambat, kosong dan gagal, serta pemulihan lewat kedua tombol coba lagi.
+- Resend dan Phase 3 ditunda. Tidak ada perubahan backend atau pembayaran.
+
+## 2026-12-13 — Visibilitas kata sandi dan email Auth
+- `frontend/src/components/ui/Input.tsx` menyediakan tombol tampilkan atau sembunyikan pada setiap kolom sandi secara terpisah.
+- `backend/confirmSignup.html` dan `backend/resetPassword.html` memakai tautan bawaan Supabase. Subjek tercatat di `README.md`.
+- [TERVERIFIKASI: npx tsc -b, npm run build, npm run lint, Chromium] Delapan kolom diuji pada 375 dan 1366 piksel, dua templat pada 375 dan 640 piksel. Simulasi lokal tanpa pengiriman email.
+- [TERVERIFIKASI: Dashboard Supabase → Authentication → Emails] Editor konfirmasi dan reset terkunci saat SMTP khusus nonaktif. Jalur pengirim yang dipilih adalah Resend.
+
+## 2026-12-13 — Phase 2 · feat/phase-two-auth
+- `backend/blockchain/utils/authSession.ts` dan `backend/blockchain/controllers/mfaController.ts` menegakkan sesi dan MFA untuk ADMIN/AUDITOR pada kedua jenis login.
+- `frontend/src/components/auth/MfaChallenge.tsx` dan `frontend/src/components/auth/PasswordRecovery.tsx` menyediakan pemasangan, pemulihan dan reset email PKCE simulasi.
+- [TERVERIFIKASI: npx tsc --noEmit, node --import tsx --test, curl, npx tsc -b, npm run build, npm run lint, Chromium] 54/54 tes terpilih lulus, UI diuji pada 375 dan 1366 piksel. Tidak ada email nyata.
+- [TERVERIFIKASI: PRAGMA integrity_check, foreign_key_check] Cadangan sebelum migrasi, 13 akun tetap ada, dua tabel baru dan nol pelanggaran FK.
+
+## 2026-12-12 — Push seluruh branch ke GitHub
+- `git fetch origin` + `git push --all origin` mengunggah semua 30 branch lokal ke `origin` tanpa force push; GitHub membuat branch `feat/supabase-auth` dan `feat/web3-portfolio-audit-tests`.
+- Verifikasi setelah fetch: tidak ada branch lokal yang hilang di origin; seluruh branch sama-nama menunjukkan `0 ahead / 0 behind`.
+- Perubahan staged/unstaged/untracked yang ada sebelum push tetap lokal dan tidak ikut terkirim atau di-commit.
+
+## 2026-12-12 — fix/phase-one-integrity
+- `backend/blockchain/models/db.ts` mengisolasi transaksi. Audit wajib untuk mutasi Phase 1 dan `backend/blockchain/utils/paymentSettlement.ts` menyatukan pemeriksaan pembayaran.
+- `backend/blockchain/utils/recordIntegrity.ts` dan `frontend/src/pages/PublicVerify.tsx` memeriksa cakupan hash dan menjelaskan batas laporan program untuk BSZ.
+- [TERVERIFIKASI: node --import tsx --test] 42/42 pada enam berkas terpilih, termasuk 17 tes baru. curl 200/201/400/401/403/409 pada Express terisolasi, tsc, build, lint dan Chromium 375/1366 lulus.
+- Verifikasi eksternal terbatas pada simulasi lokal. Tidak ada migrasi skema, pembayaran nyata atau transaksi blockchain. Perubahan pengguna yang sudah ada dipisahkan.
+
+## 2026-12-12 — feat/supabase-auth
+- `backend/blockchain/utils/supabaseAuth.ts`, middleware, controller, validasi dan migrasi SQLite menambahkan login email dan mempertahankan akses username lokal.
+- `frontend/src/MainApp.tsx`, halaman auth dan RequireRole menunggu sesi server. Konfigurasi lokal diabaikan Git.
+- `backend/blockchain/tests/supabaseAuth.test.ts` 4/4, curl 200/400/401/403, tsc kedua workspace, build, lint dan Chromium 375/1366 dengan API simulasi lulus. SQLite integrity_check ok, FK 0.
+- Pengaturan Auth proyek HTTP 200. Email nyata belum dikirim. Suite lama terpisah sebelumnya gagal pada 5 berkas backend di sandbox dan impor modul status frontend.
+
+## 2026-12-03 - Perbaikan Penuh Audit Keamanan, Tata Kelola Kontrak, Efisiensi Gas & Integrasi (`feat/web3-portfolio-audit-tests`)
+- **Smart Contract & Workspace (`blockchain/`):** rewrite `ZakatVerify.sol` dengan `pragma solidity 0.8.24`, 1-slot packed struct (`uint64 timestamp`), `Ownable2Step`, peran `registrar` terdelegasi (`setRegistrar`), cek auth-first, `reportId != 0`, alasan revoke non-kosong, `calldata` string, dan optimizer `runs: 200` (`hardhat.config.cjs`); update `test/ZakatVerify.test.cjs` (**27/27 passing**, deploy `689,460`, `registerReport` avg `48,892`) serta bersihkannya metadata `zakatchain-blockchain` & `blockchain/README.md`/`AGENTS.md`.
+- **Backend Hardening (`backend/`):** backup SQLite + tambah kolom `audit_salt` (`db.ts`, `transactionController.ts`), samakan `CONTRACT_ABI` & tambah telemetry `registrar()` (`web3.ts`), cegah status hijau palsu pada bukti `REJECTED`/`PENDING` (`explorerController.ts`), pasang RPC `withTimeout` (`explorerController.ts`, `anomalyController.ts`), naikkan tx wait ke `45s` + cek mempool/receipt (`transactionController.ts`), wajibkan `amount` & window timestamp pada webhook (`paymentController.ts`), batasi ukuran map memori (`rateLimit.ts`, `dokuPollCooldown`), cabut token admin di `seed_admin.ts --update`, filter `REVOKED` di `getPublicDistributions`, perbaiki `seed.ts`, serta hapus 17 devDependencies usang (`backend/package.json` & lockfile).
+- **Frontend & Docs (`frontend/`, `README.md`, `ARCHITECTURE.md`, `agent-memory/*`):** validasi jalur `/uploads/*` + `<iframe sandbox="">` (`ProofsPage.tsx`, `TransactionDetailDrawer.tsx`), `maskRpcUrl` & UI `registrar()` (`web3.ts`, `.env.example`, `NetworkMonitorPage.tsx`), `bytes32 formattedHash` & `#readContract` (`PublicVerify.tsx`), sinkron `badgeStatus.ts` + prop `user` (`MainApp.tsx`, `OnChainExplorer.tsx`), dan selaraskan dokumentasi + status **RESOLVED** di `KNOWN_ISSUES.md`.
+- **Verifikasi:** `blockchain` `hardhat compile --force` + `npm run test:gas` (`27/27`) + `npm ci --dry-run`; `backend` `npm ci --dry-run` (`0 vulnerabilities`) + `tsc --noEmit` + `PRAGMA integrity_check = ok` (`0` FK) + smoke test terisolasi `/tmp` (`ALL_ISOLATED_SMOKE_TESTS_PASSED`); `frontend` `tsc -b` + `oxlint` (`0/0`) + `vite build` (`✓ built in 1.38s`).
+
+## 2026-12-02 - Audit Kritis Web3 Portfolio, Hardhat Test Suite, Konfigurasi Sepolia Etherscan V2 & Threat Model (`feat/web3-portfolio-audit-tests`)
+- **Audit & Memori (`agent-memory/KNOWN_ISSUES.md`):** mengaudit lintas stack (`blockchain/`, `backend/`, `frontend/`, env/git history) tanpa mengubah `ZakatVerify.sol`/kode backend/frontend; mencatat temuan **High/Medium/Low** (single-owner EOA vs Multisig, 2-slot struct & optimizer off, `REJECTED` vs `VERIFIED` di explorer, timeout RPC publik/Sepolia, validasi nominal webhook, PDF `blob:` iframe sandbox) untuk PR hardening lanjutan.
+- **Smart Contract Testing & Sepolia Verify (`blockchain/test/ZakatVerify.test.cjs`, `hardhat.config.cjs`, `.env.example`, `scripts/deploy.cjs`, `package.json`, `.github/workflows/ci.yml`):** menulis **28 unit test** Hardhat/Chai (deploy, register, zero/duplikat, sticky revoke, `transferOwnership`, edge cases, ABI), menambahkan script `test`/`test:gas`/`deploy:sepolia`/`verify:sepolia`, mengonfigurasi Etherscan V2 + Sourcify + 5 konfirmasi deploy non-lokal, serta menambahkan `npm test` ke GitHub Actions CI.
+- **Dokumentasi Portofolio (`README.md`, `ARCHITECTURE.md`, `agent-memory/ARCHITECTURE.md`, `AGENTS.md`):** menambahkan **Threat Model & Security Assumptions** (rekomendasi **Safe Multisig** + `Ownable2Step` + `REGISTRAR`, derivasi `SHA-256 -> ethers.id -> bytes32`, Zero-PII), panduan test/Sepolia verify, dan tabel slot kontrak Sepolia terverifikasi.
+- **Verifikasi:** `blockchain` `hardhat compile --force` (0 warnings), `npm test` (`28/28` passing), `npm run test:gas` (`28/28`, deploy `947,314`, register avg `71,479`), `hardhat verify --list-networks` (`sepolia 11155111`); `backend tsc --noEmit` bersih; `frontend tsc -b && oxlint (0/0) && vite build` bersih; diff bebas secret/DB/uploads.
+
 ## 2026-11-28 - Perombakan Global Enterprise UI/UX, Admin Command Center & Hardening Lintas Stack (`feat/ui-ux-enterprise-overhaul`)
 - **Backend, Web3 & DB (`cb29fef`, `sync_local_chain.ts`):** tambah 7 indeks SQLite aditif, tutup kebocoran PII `/dashboard/stats` (`USER`), perbaiki `logout?all=true`, sinkronkan `donations.status = 'EXPIRED'`, cegah approval transaksi `REVOKED`, tambah `enqueueChainWrite` + `owner()` guard di `sync_local_chain.ts`, serta sediakan `/api/admin/overview`, `/api/admin/blockchain/telemetry`, `/api/reconciliation/three-way`, `/api/payments*`, `/api/transactions/:id`, `/api/transactions/reconcile-batch`, `/api/users/:id/unlock`, `/api/donations/me/overview`, `/api/public/distributions`, `/api/explorer/verify/lookup/:query`, dan `?meta=1`.
 - **Frontend Muzakki & Publik (`384acf8`, `PublicTransparencyPage.tsx`, `MyDonationsPage.tsx`):** satukan 4 alur bayar menjadi `UnifiedPaymentFlow` + `PaymentSuccessCard` + `DonationReceiptDrawer`, perbaiki `DBG-01`..`DBG-08` (UTC `'Z'` WIB, `statusBadge` Bahasa Indonesia, `RequireRole` `authHydrating`, `EvidenceGraph` -> `/verify?query=`), dan lengkapi `/transparency` (kebijakan `87,5%` / `12,5%` + skor integritas + CSV anonim) serta `PublicVerify` progresif.

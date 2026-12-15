@@ -41,6 +41,17 @@ export interface RegionStatDetail {
   region: string;
   province: string;
   region_code: string;
+  comparison2026?: {
+    amount: number;
+    total: number;
+    excluded: number;
+    reports: number;
+    poorShare: number | null;
+    fundingShare: number | null;
+    difference: number | null;
+  } | null;
+  source_name?: string | null;
+  reference_year?: number | null;
   level?: string;
   poverty_rate: number;
   poor_population: number | null;
@@ -83,6 +94,7 @@ export const ProvinceDetailCard = ({
   onSelectCity,
 }: ProvinceDetailCardProps) => {
   const ind = region.indicators;
+  const comparison = region.comparison2026;
   const isCity = region.level === 'Kota/Kabupaten';
   return (
     <Card className="rounded-3xl p-5 sm:p-6 bg-white border border-primary/30 shadow-card space-y-4">
@@ -94,8 +106,9 @@ export const ProvinceDetailCard = ({
           <div className="min-w-0">
             <h2 className="text-lg font-extrabold text-forest-dark leading-tight truncate">{region.region}</h2>
             <p className="text-[10px] uppercase tracking-wider text-slate-500 font-semibold mt-0.5">
-              {isCity ? `${region.province} · Kode ${region.region_code}` : `${region.level || 'Provinsi'} · Kode BPS ${region.region_code}`}
+              {isCity ? `${region.province} · Kode ${region.region_code}` : `${region.level || 'Provinsi'} · Kode ${region.region_code}`}
             </p>
+            {region.source_name && <p className="mt-1 text-xs text-slate-600">{region.source_name}</p>}
           </div>
         </div>
         <button
@@ -131,10 +144,29 @@ export const ProvinceDetailCard = ({
         </div>
       </div>
 
-      {/* Progress Celah Pendanaan */}
+      {comparison && (
+        <section className="rounded-xl bg-mint p-3 text-xs space-y-2">
+          <h3 className="font-bold">Perbandingan nasional 2026</h3>
+          <p>Penyaluran disetujui di wilayah ini {formatIDR(comparison.amount)}</p>
+          {comparison.difference == null ? (
+            <p>Perbandingan belum tersedia. Periksa cakupan data dan total penyaluran.</p>
+          ) : (
+            <>
+              <p>Porsi penyaluran {formatPercent(comparison.fundingShare, 3)}</p>
+              <p>Porsi penduduk miskin {formatPercent(comparison.poorShare, 3)}</p>
+              <p className="font-bold">Selisih {formatNumber(comparison.difference)} poin persentase</p>
+            </>
+          )}
+        </section>
+      )}
+
+      <p className="text-xs text-slate-600">
+        Simulasi skor lama memakai penyaluran lintas tahun dan asumsi {formatIDR(50000)} per penduduk miskin.
+        Jika populasi kosong atau nol, simulasi memakai 100.000 orang.
+      </p>
       <div className="p-3.5 bg-slate-50 rounded-xl border border-slate-200/70 space-y-1.5 text-xs">
         <div className="flex justify-between text-[11px] font-semibold text-forest-dark">
-          <span>Jangkauan ({formatPercent(region.reach_percentage, 2)})</span>
+          <span>Simulasi capaian ({formatPercent(region.reach_percentage, 2)})</span>
           <span className="font-extrabold tabular-nums">Celah {formatIDR(region.gap)}</span>
         </div>
         <div className="w-full bg-slate-200 h-2 rounded-full overflow-hidden">

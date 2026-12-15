@@ -1,52 +1,23 @@
 import { Request, Response, NextFunction } from 'express';
-import jwt from 'jsonwebtoken';
+import { AuthFailure, type EmailPrincipal } from '../utils/supabaseAuth.js';
+import { cookie, cookieOptions, findSession, PENDING_COOKIE, resolveEmail, SESSION_COOKIE_NAME } from '../utils/authSession.js';
 
 export type Role = 'ADMIN' | 'AMIL' | 'AUDITOR' | 'USER';
 export const ALLOWED_ROLES: readonly Role[] = ['ADMIN', 'AMIL', 'AUDITOR', 'USER'];
-export const SESSION_COOKIE_NAME = 'zakat_session';
-const SESSION_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+export { SESSION_COOKIE_NAME };
 
 export interface AuthRequest extends Request {
+  emailPrincipal?: EmailPrincipal;
   user?: { id: number; username: string; role: Role };
 }
 
-export const getJwtSecret = (): string | undefined => process.env.JWT_SECRET;
+export const readSessionCookie = (req: Request) => cookie(req, SESSION_COOKIE_NAME);
+export function clearSessionCookie(res: Response) {
+  res.clearCookie(SESSION_COOKIE_NAME, cookieOptions());
+  res.clearCookie(PENDING_COOKIE, cookieOptions());
+}
 
-export const readSessionCookie = (req: Request): string | null => {
-  const raw = req.headers.cookie;
-  if (!raw || typeof raw !== 'string') return null;
-  for (const part of raw.split(';')) {
-    const idx = part.indexOf('=');
-    if (idx === -1) continue;
-    const name = part.slice(0, idx).trim();
-    if (name === SESSION_COOKIE_NAME) {
-      const value = part.slice(idx + 1).trim();
-      return value ? decodeURIComponent(value) : null;
-    }
-  }
-  return null;
-};
-
-export const setSessionCookie = (res: Response, token: string) => {
-  res.cookie(SESSION_COOKIE_NAME, token, {
-    httpOnly: true,
-    sameSite: 'lax',
-    secure: process.env.NODE_ENV === 'production',
-    path: '/',
-    maxAge: SESSION_MAX_AGE_MS,
-  });
-};
-
-export const clearSessionCookie = (res: Response) => {
-  res.clearCookie(SESSION_COOKIE_NAME, {
-    httpOnly: true,
-    sameSite: 'lax',
-    secure: process.env.NODE_ENV === 'production',
-    path: '/',
-  });
-};
-
-const extractToken = (req: Request): string | null => {
+export const extractToken = (req: Request): string | null => {
   const cookieToken = readSessionCookie(req);
   if (cookieToken) return cookieToken;
   const authHeader = req.headers.authorization;
@@ -60,49 +31,24 @@ type VerifyTokenResult =
   | { ok: true; user: { id: number; username: string; role: Role } }
   | { ok: false; status: 401 | 503; error: string };
 
-const verifyActiveUserToken = async (req: Request): Promise<VerifyTokenResult> => {
-  const jwtSecret = getJwtSecret();
-  if (!jwtSecret) {
-    return { ok: false, status: 503, error: 'Authentication is not configured' };
-  }
+const verifyActiveUserToken = async (req: AuthRequest): Promise<VerifyTokenResult> => {
   const token = extractToken(req);
-  if (!token) {
-    return { ok: false, status: 401, error: 'Authentication token required' };
-  }
-
+  if (!token) return { ok: false, status: 401, error: 'Silakan masuk terlebih dahulu.' };
   try {
-    const decoded = jwt.verify(token, jwtSecret, { algorithms: ['HS256'] }) as any;
-    if (
-      !decoded ||
-      typeof decoded !== 'object' ||
-      typeof decoded.id !== 'number' ||
-      typeof decoded.tv !== 'number' ||
-      typeof decoded.role !== 'string' ||
-      !ALLOWED_ROLES.includes(decoded.role as Role)
-    ) {
-      return { ok: false, status: 401, error: 'Invalid or expired token' };
+    const row = await findSession(req.db, token);
+    const role = row.role as Role;
+    if (!ALLOWED_ROLES.includes(role)) return { ok: false, status: 401, error: 'Peran tidak valid.' };
+    if (row.supabase_id) {
+      req.emailPrincipal = await resolveEmail(req.db, row, row.supabase_id);
+      // A concurrent logout or role change may have occurred during the provider call.
+      await findSession(req.db, token);
     }
-
-    const db = (req as any).db;
-    if (!db) {
-      return { ok: false, status: 503, error: 'Database is unavailable' };
+    return { ok: true, user: { id: row.user_id, username: row.username, role } };
+  } catch (error) {
+    if (error instanceof AuthFailure && error.status === 401) {
+      return { ok: false, status: 401, error: 'Sesi berakhir. Silakan masuk kembali.' };
     }
-    const userRow = await db.get(
-      'SELECT id, username, role, COALESCE(token_version, 1) AS token_version FROM users WHERE id = ?',
-      [decoded.id]
-    );
-    if (
-      !userRow ||
-      typeof userRow.role !== 'string' ||
-      !ALLOWED_ROLES.includes(userRow.role as Role) ||
-      Number(userRow.token_version) !== decoded.tv
-    ) {
-      return { ok: false, status: 401, error: 'Session expired or revoked' };
-    }
-
-    return { ok: true, user: { id: userRow.id, username: userRow.username, role: userRow.role as Role } };
-  } catch {
-    return { ok: false, status: 401, error: 'Invalid or expired token' };
+    return { ok: false, status: 503, error: 'Layanan autentikasi sedang tidak tersedia.' };
   }
 };
 

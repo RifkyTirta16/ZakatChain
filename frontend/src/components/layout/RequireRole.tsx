@@ -15,7 +15,7 @@ interface RequireRoleProps {
 const RequireRole = ({ user, roles, isHydrating = false, children }: RequireRoleProps) => {
   const location = useLocation();
 
-  if (isHydrating && !user) {
+  if (isHydrating) {
     return (
       <div className="max-w-7xl mx-auto px-4 py-8">
         <Skeleton lines={6} />

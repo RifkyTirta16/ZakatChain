@@ -1,4 +1,5 @@
 
+import { AsyncLocalStorage } from 'node:async_hooks';
 import sqlite3 from 'sqlite3';
 import { open } from 'sqlite';
 import path from 'node:path';
@@ -57,6 +58,32 @@ export const initDb = async (filename = process.env.DATABASE_PATH || path.join(b
       username TEXT UNIQUE NOT NULL,
       password TEXT NOT NULL,
       role TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS local_profiles (
+      user_id INTEGER PRIMARY KEY REFERENCES users(id),
+      encrypted_contact TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS auth_sessions (
+      id TEXT PRIMARY KEY,
+      user_id INTEGER NOT NULL REFERENCES users(id),
+      token_version INTEGER NOT NULL,
+      role TEXT NOT NULL,
+      state TEXT NOT NULL CHECK (state IN ('pending', 'active')),
+      mfa_verified INTEGER NOT NULL DEFAULT 0,
+      encrypted TEXT NOT NULL,
+      attempts INTEGER NOT NULL DEFAULT 0,
+      expires_at INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_auth_sessions_user ON auth_sessions(user_id);
+    CREATE INDEX IF NOT EXISTS idx_auth_sessions_expiry ON auth_sessions(expires_at);
+
+    CREATE TABLE IF NOT EXISTS mfa_factors (
+      user_id INTEGER PRIMARY KEY REFERENCES users(id),
+      encrypted_secret TEXT NOT NULL,
+      recovery_hash TEXT NOT NULL,
+      last_step INTEGER NOT NULL
     );
 
     CREATE TABLE IF NOT EXISTS transactions (
@@ -208,11 +235,15 @@ export const initDb = async (filename = process.env.DATABASE_PATH || path.join(b
   await ensureColumn(db, 'transactions', 'mustahik_id', 'INTEGER');
   await ensureColumn(db, 'transactions', 'revoke_tx_hash', 'TEXT');
   await ensureColumn(db, 'transactions', 'revoke_reason', 'TEXT');
+  await ensureColumn(db, 'transactions', 'audit_salt', 'TEXT');
   await ensureColumn(db, 'poverty_stats', 'level', 'TEXT');
   await ensureColumn(db, 'poverty_stats', 'indicators_json', 'TEXT');
   await ensureColumn(db, 'users', 'token_version', 'INTEGER NOT NULL DEFAULT 1');
   await ensureColumn(db, 'users', 'failed_login_attempts', 'INTEGER NOT NULL DEFAULT 0');
   await ensureColumn(db, 'users', 'locked_until', 'DATETIME');
+
+  await ensureColumn(db, 'users', 'supabase_id', 'TEXT');
+  await db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_users_supabase_id ON users(supabase_id)');
 
   // Lookup indexes. `audit_hash` is intentionally NOT unique: two legitimate
   // distributions to the same recipient for the same amount produce identical
@@ -252,27 +283,57 @@ export const initDb = async (filename = process.env.DATABASE_PATH || path.join(b
      )`
   );
 
-  return db;
+  return isolateStatements(db);
 };
 
-/**
- * Runs `operation` inside an IMMEDIATE transaction so a failure cannot leave a
- * partially applied multi-statement write behind.
- */
+const pending = new WeakMap<Db, Promise<void>>();
+const owner = new AsyncLocalStorage<{ db: Db; active: boolean }>();
+
+// SQLite transactions belong to the connection. A standalone statement from a
+// different request must also wait, or it could be committed/rolled back with it.
+function enqueue<T>(db: Db, operation: () => Promise<T>): Promise<T> {
+  const previous = pending.get(db) ?? Promise.resolve();
+  const task = previous.then(operation);
+  pending.set(db, task.then(() => undefined, () => undefined));
+  return task;
+}
+
+const statementMethods = new Set(['get', 'all', 'run', 'exec', 'each', 'prepare', 'close']);
+
+function isolateStatements(connection: Db): Db {
+  const db: Db = new Proxy(connection, {
+    get(target, key) {
+      const method = Reflect.get(target, key);
+      if (typeof key !== 'string' || !statementMethods.has(key)) return method;
+      return (...args: unknown[]) => {
+        const execute = () => Reflect.apply(method, target, args) as Promise<unknown>;
+        const scope = owner.getStore();
+        return scope?.active && scope.db === db ? execute() : enqueue(db, execute);
+      };
+    },
+  });
+  return db;
+}
+
 export async function runInTransaction<T>(db: Db, operation: () => Promise<T>): Promise<T> {
-  await (db as any).exec('BEGIN IMMEDIATE');
-  try {
-    const result = await operation();
-    await (db as any).exec('COMMIT');
-    return result;
-  } catch (error) {
+  const scope = owner.getStore();
+  if (scope?.active && scope.db === db) throw new Error('Nested transactions are not supported');
+  const transaction = { db, active: true };
+  return enqueue(db, () => owner.run(transaction, async () => {
     try {
-      await (db as any).exec('ROLLBACK');
-    } catch {
-      // Preserve the original failure.
+      await db.exec('BEGIN IMMEDIATE');
+      try {
+        const result = await operation();
+        await db.exec('COMMIT');
+        return result;
+      } catch (error) {
+        await db.exec('ROLLBACK');
+        throw error;
+      }
+    } finally {
+      transaction.active = false;
     }
-    throw error;
-  }
+  }));
 }
 
 export type Database = Db;

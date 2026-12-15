@@ -28,6 +28,9 @@ apiClient.interceptors.response.use(
     const isCredentialMismatch =
       requestUrl.includes('/auth/login') ||
       requestUrl.includes('/auth/register') ||
+      requestUrl.includes('/auth/mfa/verify') ||
+      requestUrl.includes('/auth/forgot-password') ||
+      requestUrl.includes('/auth/reset-password') ||
       requestUrl.includes('/auth/me') ||
       (requestUrl.includes('/auth/password') && apiErrMsg.includes('Kata sandi saat ini'));
     if (error.response?.status === 401 && !isCredentialMismatch) {

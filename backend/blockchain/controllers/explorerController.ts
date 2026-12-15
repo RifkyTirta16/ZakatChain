@@ -4,7 +4,9 @@ import {
   getBlockchainProvider,
   getZakatContract,
   resolveNetworkName,
+  withTimeout,
 } from '../utils/web3.js';
+import { checkRecord, matchesRecord, loadAllocations, type Integrity } from '../utils/recordIntegrity.js';
 import { ethers } from 'ethers';
 
 const normalizeHash = (value: string): string | null => {
@@ -26,120 +28,55 @@ const findTxByAnyHash = async (db: any, bareLowerHash: string) => {
   );
 };
 
-const buildVerdictAndTimeline = (input: {
-  status: 'VERIFIED' | 'REVOKED' | 'CHAIN_UNAVAILABLE' | 'NOT_FOUND_ON_CHAIN';
-  dbInfo: any;
+type State = 'completed' | 'pending' | 'danger' | 'warning';
+type Checks = {
+  integrity: Integrity | null;
+  proofStatus: string | null;
   exists: boolean;
   revoked: boolean;
-  timestamp: bigint;
   chainUnavailable: boolean;
-}) => {
-  const { status, dbInfo, exists, revoked, timestamp, chainUnavailable } = input;
-
-  let verdict: { label: string; tone: 'success' | 'danger' | 'warning' | 'info' | 'neutral'; summary: string };
-  if (status === 'VERIFIED') {
-    verdict = {
-      label: 'Tercatat & Utuh',
-      tone: 'success',
-      summary:
-        'Sidik jari digital laporan ini cocok dengan catatan di smart contract Ethereum dan belum pernah dicabut.',
-    };
-  } else if (status === 'REVOKED') {
-    verdict = {
-      label: 'Catatan Dicabut',
-      tone: 'danger',
-      summary:
-        'Laporan ini telah dicabut secara permanen pada smart contract dan tidak dihitung sebagai penyaluran aktif.',
-    };
-  } else if (status === 'CHAIN_UNAVAILABLE') {
-    verdict = {
-      label: 'Jaringan Sedang Sinkronisasi',
-      tone: 'warning',
-      summary:
-        'Data laporan ditemukan di basis data, namun node Ethereum sedang tidak terjangkau sementara.',
-    };
-  } else if (dbInfo) {
-    verdict = {
-      label: 'Menunggu Pencatatan On-Chain',
-      tone: 'info',
-      summary:
-        'Laporan sudah tercatat di basis data internal dan sedang menunggu pencatatan hash ke Ethereum.',
-    };
-  } else {
-    verdict = {
-      label: 'Laporan Tidak Ditemukan',
-      tone: 'neutral',
-      summary: 'Tidak ditemukan laporan penyaluran dengan nomor atau kode hash tersebut.',
-    };
-  }
-
-  const proofStatus = String(dbInfo?.proof_status ?? 'PENDING').toUpperCase();
-  const chainTimeIso =
-    Number(timestamp) > 0 ? new Date(Number(timestamp) * 1000).toISOString() : null;
-
-  const timeline = [
-    {
-      step: 'Laporan Penyaluran Dicatat',
-      state: dbInfo ? 'completed' : 'pending',
-      timestamp: dbInfo?.timestamp ?? null,
-      detail: dbInfo
-        ? `Laporan #${dbInfo.id} sebesar Rp ${Number(dbInfo.amount || 0).toLocaleString('id-ID')} dicatat untuk ${dbInfo.region || 'wilayah sasaran'}.`
-        : 'Belum ditemukan arsip internal untuk kode ini.',
-    },
-    {
-      step: 'Verifikasi Bukti Lapangan',
-      state: !dbInfo
-        ? 'pending'
-        : proofStatus === 'APPROVED'
-          ? 'completed'
-          : proofStatus === 'REJECTED'
-            ? 'danger'
-            : 'warning',
-      timestamp: dbInfo?.timestamp ?? null,
-      detail: !dbInfo
-        ? 'Menunggu data laporan.'
-        : proofStatus === 'APPROVED'
-          ? 'Bukti penyaluran telah diverifikasi dan disetujui oleh Auditor.'
-          : proofStatus === 'REJECTED'
-            ? dbInfo.proof_rejection_reason || 'Bukti ditolak dalam peninjauan.'
-            : 'Berkas bukti sedang menunggu peninjauan Auditor.',
-    },
-    {
-      step: 'Pencatatan Hash ke Ethereum',
-      state: chainUnavailable
-        ? 'warning'
-        : exists
-          ? 'completed'
-          : 'pending',
-      timestamp: chainTimeIso,
-      detail: chainUnavailable
-        ? 'Node blockchain sedang tidak terjangkau saat pengecekan.'
-        : exists
-          ? `Hash audit tercatat pada blok #${dbInfo?.block_number ?? '-'}.`
-          : 'Hash audit belum tercatat di smart contract ZakatVerify.',
-    },
-    {
-      step: 'Status Keutuhan Catatan',
-      state: revoked
-        ? 'danger'
-        : chainUnavailable
-          ? 'warning'
-          : exists
-            ? 'completed'
-            : 'pending',
-      timestamp: chainTimeIso,
-      detail: revoked
-        ? dbInfo?.revoke_reason
-          ? `Dicabut dengan alasan: ${dbInfo.revoke_reason}`
-          : 'Catatan telah dicabut secara permanen di smart contract.'
-        : exists
-          ? 'Catatan aktif dan utuh tanpa pencabutan.'
-          : 'Menunggu pencatatan hash aktif.',
-    },
-  ];
-
-  return { verdict, timeline };
 };
+
+function evaluate(checks: Checks) {
+  const { integrity, proofStatus, exists, revoked, chainUnavailable } = checks;
+  const result = (status: string, tone: string, label: string, summary: string) =>
+    ({ status, verdict: { tone, label, summary } });
+  if (revoked) return result('REVOKED', 'danger', 'Catatan Dicabut', 'Hash laporan telah dicabut.');
+  if (integrity === 'MISMATCH') return result('INTEGRITY_MISMATCH', 'danger', 'Integritas Tidak Sesuai',
+    'Isi laporan atau berkas bukti tidak sesuai dengan hash yang tersimpan. Hubungi auditor.');
+  if (integrity === 'UNAVAILABLE') return result('INTEGRITY_UNAVAILABLE', 'warning', 'Pemeriksaan Belum Lengkap',
+    'Hash atau berkas bukti belum dapat diperiksa. Integritas laporan belum dapat dikonfirmasi.');
+  if (proofStatus === 'REJECTED') return result('PROOF_REJECTED', 'danger', 'Bukti Ditolak Auditor',
+    'Laporan ini tidak dihitung sebagai penyaluran yang disetujui.');
+  if (chainUnavailable) return result('CHAIN_UNAVAILABLE', 'warning', 'Jaringan Tidak Terjangkau',
+    'Pencatatan hash di Ethereum belum dapat diperiksa. Coba lagi nanti.');
+  if (!exists) return result('NOT_FOUND_ON_CHAIN', 'info', 'Hash Belum Ditemukan',
+    'Hash ini belum ditemukan pada smart contract yang diperiksa.');
+  if (integrity === null) return result('HASH_ONLY', 'info', 'Hash Tercatat',
+    'Tidak ada laporan lokal untuk memeriksa isi dan persetujuan bukti.');
+  if (proofStatus !== 'APPROVED') return result('PROOF_PENDING', 'info', 'Menunggu Review Bukti',
+    'Hash tercatat di Ethereum. Bukti masih menunggu persetujuan auditor.');
+  return result('VERIFIED', 'success', 'Hash Laporan Cocok',
+    'Hash yang dihitung ulang cocok dengan hash tercatat di Ethereum dan bukti telah disetujui auditor.');
+}
+
+function buildTimeline(checks: Checks, recordedAt: string | null, chainTime: bigint) {
+  const { integrity, proofStatus, exists, chainUnavailable, revoked } = checks;
+  const step = (step: string, state: State, detail: string, timestamp: string | null = null) =>
+    ({ step, state, detail, timestamp });
+  const matched = integrity && matchesRecord(integrity);
+  return [
+    step('Laporan Penyaluran', integrity ? 'completed' : 'pending',
+      integrity ? 'Arsip laporan ditemukan.' : 'Arsip lokal tidak ditemukan.', recordedAt),
+    step('Verifikasi Bukti', proofStatus === 'APPROVED' ? 'completed' : proofStatus === 'REJECTED' ? 'danger' : 'pending',
+      proofStatus === 'APPROVED' ? 'Bukti disetujui auditor.' : proofStatus === 'REJECTED' ? 'Bukti ditolak auditor.' : 'Belum disetujui.'),
+    step('Hitung Ulang Hash', matched ? 'completed' : integrity === 'MISMATCH' ? 'danger' : 'warning',
+      matched ? 'Data yang dicakup hash cocok.' : 'Kecocokan data belum dapat dikonfirmasi.'),
+    step('Pencatatan di Ethereum', revoked ? 'danger' : chainUnavailable ? 'warning' : exists ? 'completed' : 'pending',
+      revoked ? 'Hash dicabut.' : chainUnavailable ? 'Jaringan tidak terjangkau.' : exists ? 'Hash tercatat.' : 'Hash belum ditemukan.',
+      chainTime > 0n ? new Date(Number(chainTime) * 1000).toISOString() : null),
+  ];
+}
 
 export const verifyReportProof = async (req: Request, res: Response) => {
   const id = typeof req.params.id === 'string' ? req.params.id : undefined;
@@ -151,56 +88,59 @@ export const verifyReportProof = async (req: Request, res: Response) => {
     let targetHash: string | null = null;
     let dbInfo: any = null;
     let resolvedVia: 'tx_id' | 'audit_hash' | 'tx_hash' | 'bsz' = 'audit_hash';
-    let donationRef: { id: number; status: string } | null = null;
+    let donationRef: string | null = null;
 
     if (rawQuery !== undefined) {
       if (!rawQuery || rawQuery.length > 128) {
         return res.status(400).json({ error: 'Nomor laporan, BSZ, atau hash tidak valid' });
       }
-      const bszMatch = rawQuery.match(/^BSZ-\d{4}-(\d+)$/i);
+      const bszMatch = rawQuery.match(/^BSZ-(\d{4})-(\d+)$/i);
       const txIdMatch = rawQuery.match(/^(?:#|ZC-TX-)?(\d+)$/i);
       const maybeHex = normalizeHash(rawQuery);
 
       if (bszMatch) {
         resolvedVia = 'bsz';
-        const donationId = Number(bszMatch[1]);
-        const donation = await (db as any).get(
-          'SELECT id, campaign_id, status FROM donations WHERE id = ?',
-          [donationId]
+        const donationId = Number(bszMatch[2]);
+        if (!Number.isSafeInteger(donationId) || donationId < 1) {
+          return res.status(400).json({ error: 'Nomor BSZ tidak valid' });
+        }
+        const donation = await db.get(
+          `SELECT id, campaign_id, status, timestamp FROM donations
+           WHERE id = ? AND strftime('%Y', timestamp, '+7 hours') = ?`,
+          [donationId, bszMatch[1]]
         );
         if (!donation) {
           return res.status(404).json({ error: 'Nomor BSZ tidak ditemukan di sistem' });
         }
-        donationRef = { id: donation.id, status: donation.status };
-        const poolClause = donation.campaign_id !== null ? 'campaign_id = ?' : 'campaign_id IS NULL';
-        const poolArgs = donation.campaign_id !== null ? [donation.campaign_id] : [];
-        dbInfo = await (db as any).get(
-          `SELECT * FROM transactions
-           WHERE proof_status = 'APPROVED'
-             AND COALESCE(blockchain_status, '') != 'REVOKED'
-             AND ${poolClause}
-           ORDER BY timestamp DESC, id DESC
-           LIMIT 1`,
-          poolArgs
-        );
+        donationRef = `BSZ-${bszMatch[1]}-${String(donation.id).padStart(5, '0')}`;
+        if (donation.status === 'CONFIRMED') {
+          // A pooled campaign has no direct donation-to-report foreign key.
+          dbInfo = await db.get(
+            `SELECT * FROM transactions WHERE proof_status = 'APPROVED'
+               AND COALESCE(blockchain_status, '') != 'REVOKED'
+               AND campaign_id IS ? AND datetime(timestamp) >= datetime(?)
+             ORDER BY timestamp DESC, id DESC LIMIT 1`,
+            [donation.campaign_id, donation.timestamp]
+          );
+        }
         if (!dbInfo) {
           return res.json({
             verified: false,
             verified_as: 'audit_hash_present_on_chain',
             resolved_via: 'bsz',
-            donation_reference: `BSZ-2026-${donation.id}`,
+            donation_reference: donationRef,
             network: { chainId: null, networkName: 'Menunggu Penyaluran', contractAddress: getContractAddress() },
             blockchain: { exists: false, timestamp: '0', revoked: false, formattedHash: null, unavailable: false },
             database: null,
             data: null,
             match: false,
-            status: 'NOT_FOUND_ON_CHAIN',
+            status: donation.status === 'CONFIRMED' ? 'AWAITING_REPORT' : 'DONATION_UNCONFIRMED',
             verdict: {
               label: donation.status === 'CONFIRMED' ? 'Dana Terhimpun, Menunggu Penyaluran' : 'Donasi Belum Terkonfirmasi',
               tone: 'info',
               summary:
                 donation.status === 'CONFIRMED'
-                  ? 'Donasi Anda sudah terkonfirmasi di pool program dan akan segera terhubung ke laporan penyaluran terverifikasi.'
+                  ? 'Donasi terkonfirmasi. Belum ada laporan program yang disetujui sejak waktu donasi.'
                   : 'Pembayaran donasi untuk nomor BSZ ini belum terkonfirmasi.',
             },
             timeline: [],
@@ -270,10 +210,11 @@ export const verifyReportProof = async (req: Request, res: Response) => {
     try {
       provider = getBlockchainProvider();
       const contract = getZakatContract(provider);
-      const [reportInfo, network] = await Promise.all([
-        contract.verifyReport(formattedHash),
-        provider.getNetwork(),
-      ]);
+      const [reportInfo, network] = await withTimeout(
+        Promise.all([contract.verifyReport(formattedHash), provider.getNetwork()]),
+        5000,
+        'explorer verifyReport'
+      );
       exists = reportInfo[0];
       timestamp = reportInfo[1];
       revoked = reportInfo[2];
@@ -285,19 +226,22 @@ export const verifyReportProof = async (req: Request, res: Response) => {
       provider?.destroy();
     }
 
-    const status: 'VERIFIED' | 'REVOKED' | 'CHAIN_UNAVAILABLE' | 'NOT_FOUND_ON_CHAIN' = chainUnavailable
-      ? 'CHAIN_UNAVAILABLE'
-      : exists
-        ? (revoked ? 'REVOKED' : 'VERIFIED')
-        : 'NOT_FOUND_ON_CHAIN';
-
-    const allocations = dbInfo
-      ? await (db as any).all(
-          'SELECT region, amount FROM transaction_allocations WHERE transaction_id = ? ORDER BY id ASC',
-          [dbInfo.id]
-        )
-      : [];
-
+    // An auditor may have rejected the proof while the RPC was pending.
+    if (dbInfo) {
+      const current = await db.get('SELECT * FROM transactions WHERE id = ?', [dbInfo.id]);
+      if (!current || current.audit_hash !== dbInfo.audit_hash) {
+        return res.status(409).json({ error: 'Laporan berubah saat diperiksa. Silakan coba lagi.' });
+      }
+      dbInfo = current;
+    }
+    const allocations = dbInfo ? await loadAllocations(db, dbInfo.id) : [];
+    const integrity = dbInfo ? await checkRecord(db, dbInfo, allocations) : null;
+    const checks: Checks = {
+      integrity, proofStatus: dbInfo?.proof_status ?? null, exists, chainUnavailable,
+      revoked: revoked || dbInfo?.blockchain_status === 'REVOKED',
+    };
+    const { status, verdict } = evaluate(checks);
+    const timeline = buildTimeline(checks, dbInfo?.timestamp ?? null, timestamp);
     const database = dbInfo
       ? {
           id: dbInfo.id,
@@ -313,25 +257,16 @@ export const verifyReportProof = async (req: Request, res: Response) => {
           block_number: dbInfo.block_number ?? null,
           proof_status: dbInfo.proof_status ?? null,
           revoke_tx_hash: dbInfo.revoke_tx_hash ?? null,
-          revoke_reason: dbInfo.revoke_reason ?? null,
-          allocations,
+          allocations: allocations.map(({ region, amount }) => ({ region, amount })),
         }
       : null;
 
-    const { verdict, timeline } = buildVerdictAndTimeline({
-      status,
-      dbInfo,
-      exists,
-      revoked,
-      timestamp,
-      chainUnavailable,
-    });
-
     return res.json({
-      verified: !chainUnavailable && exists && !revoked,
+      verified: status === 'VERIFIED',
+      integrity,
       verified_as: 'audit_hash_present_on_chain',
       resolved_via: resolvedVia,
-      ...(donationRef ? { donation_reference: `BSZ-2026-${donationRef.id}` } : {}),
+      ...(donationRef ? { donation_reference: donationRef, report_scope: 'CAMPAIGN_POOL' } : {}),
       network: {
         chainId,
         networkName: resolveNetworkName(chainId),
@@ -346,11 +281,7 @@ export const verifyReportProof = async (req: Request, res: Response) => {
       },
       database,
       data: database,
-      match:
-        !revoked &&
-        exists &&
-        !!dbInfo &&
-        targetHash === String(dbInfo.audit_hash ?? '').replace(/^0x/i, '').toLowerCase(),
+      match: !checks.revoked && exists && integrity !== null && matchesRecord(integrity),
       status,
       verdict,
       timeline,

@@ -24,9 +24,10 @@ import userRoutes from './routes/userRoutes.js';
 import mustahikRoutes from './routes/mustahikRoutes.js';
 import adminRoutes from './routes/adminRoutes.js';
 import { createPaymentSession } from './controllers/paymentController.js';
+import { cookie, PENDING_COOKIE, RECOVERY_COOKIE } from './utils/authSession.js';
 import { authenticate, authorize, readSessionCookie } from './middleware/auth.js';
 import { rateLimit, AUTH_LIMIT } from './middleware/rateLimit.js';
-import { uploadDirectory } from './middleware/upload.js';
+import { downloadProof } from './utils/proofStorage.js';
 
 const backendEnvPath = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../.env');
 dotenv.config({ path: backendEnvPath });
@@ -95,7 +96,7 @@ app.use(cors({
 // matches an allowed frontend origin (skipping HMAC-signed provider webhooks).
 app.use((req, res, next) => {
   const mutating = req.method === 'POST' || req.method === 'PATCH' || req.method === 'PUT' || req.method === 'DELETE';
-  if (!mutating || !readSessionCookie(req)) return next();
+  if (!mutating || !(readSessionCookie(req) || cookie(req, PENDING_COOKIE) || cookie(req, RECOVERY_COOKIE))) return next();
   if (req.path === '/api/payments/webhook' || req.path === '/api/payments/doku/notify') return next();
 
   const rawOrigin = req.get('origin');
@@ -134,7 +135,7 @@ app.get('/health', (req, res) => {
   res.json({ status: 'ok' });
 });
 
-let dbInstance: any;
+let dbInstance: ReturnType<typeof initDb> | undefined;
 
 /** Close the cached database between HTTP integration tests using temp files. */
 export const resetDbForTests = async () => {
@@ -142,17 +143,19 @@ export const resetDbForTests = async () => {
     throw new Error('Database reset is only available in the test environment');
   }
   if (dbInstance) {
-    await dbInstance.close();
+    await (await dbInstance).close();
     dbInstance = undefined;
   }
 };
 
 app.use(async (req, res, next) => {
   try {
-    if (!dbInstance) {
-      dbInstance = await initDb();
-    }
-    (req as any).db = dbInstance;
+    // Concurrent first requests must share the same migration and connection.
+    dbInstance ??= initDb().catch(error => {
+      dbInstance = undefined;
+      throw error;
+    });
+    req.db = await dbInstance;
     next();
   } catch (error: any) {
     console.error('[DATABASE INITIALIZATION ERROR]', error);
@@ -160,18 +163,8 @@ app.use(async (req, res, next) => {
   }
 });
 
-// Serve uploaded proof files only after DB middleware so `authenticate` checks live token_version/role.
-// Force attachment download + sandbox CSP so PDF/files cannot run scripts on app origin.
-app.use('/uploads', authenticate, authorize(['AMIL', 'AUDITOR', 'ADMIN']), express.static(uploadDirectory, {
-  dotfiles: 'deny',
-  index: false,
-  maxAge: '1h',
-  setHeaders: (res) => {
-    res.setHeader('Content-Disposition', 'attachment');
-    res.setHeader('X-Content-Type-Options', 'nosniff');
-    res.setHeader('Content-Security-Policy', "sandbox; default-src 'none'");
-  },
-}));
+// Resolve the storage location only after verifying the live session and staff role.
+app.get('/uploads/:filename', authenticate, authorize(['AMIL', 'AUDITOR', 'ADMIN']), downloadProof);
 
 // Must stay after express.json() and the DB middleware: auth needs req.body and req.db.
 app.use('/api/auth', rateLimit({ limit: AUTH_LIMIT }), authRoutes);
@@ -231,6 +224,9 @@ export { app };
 if (process.env.NODE_ENV !== 'test') {
   if (!process.env.JWT_SECRET?.trim()) {
     console.warn(`[CONFIG WARNING] JWT_SECRET is not configured. Server will start, but login and protected API routes will return 503. Configure the process environment or ${backendEnvPath}.`);
+  }
+  if (!/^[a-f0-9]{64}$/i.test(process.env.AUTH_ENCRYPTION_KEY ?? '')) {
+    console.warn('[CONFIG WARNING] AUTH_ENCRYPTION_KEY must be configured before login.');
   }
   if (process.env.NODE_ENV === 'production' && !process.env.CORS_ORIGIN?.trim()) {
     console.warn('[CONFIG WARNING] CORS_ORIGIN is not configured in production; cross-origin browser requests will be rejected.');

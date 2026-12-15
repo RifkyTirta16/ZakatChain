@@ -1,9 +1,10 @@
 import { useState } from 'react';
-import { CheckCircle2, KeyRound, LogOut, ShieldCheck, User } from 'lucide-react';
+import { ProfileIdentity } from './ProfileIdentity';
+import { CheckCircle2, KeyRound, LogOut, ShieldCheck } from 'lucide-react';
 import apiClient from '../../utils/api';
-import { Badge, Button, Card, Input, SectionHeader } from '../../components/ui';
+import { Button, Card, Input, SectionHeader } from '../../components/ui';
 import { NetworkBadge, PoweredByEthereum, useNetworkInfo } from '../../components/ethereum';
-import { ROLE_LABELS, toRole, type SessionUser } from '../../components/layout/navConfig';
+import { type SessionUser } from '../../components/layout/navConfig';
 import { shortHash } from '../../utils/format';
 
 interface ProfilePageProps {
@@ -20,7 +21,6 @@ const ROLE_DESCRIPTION: Record<string, string> = {
 
 const ProfilePage = ({ user, onLogout }: ProfilePageProps) => {
   const network = useNetworkInfo();
-  const role = toRole(user?.role);
 
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
@@ -62,22 +62,11 @@ const ProfilePage = ({ user, onLogout }: ProfilePageProps) => {
     <div className="max-w-3xl space-y-6">
       <SectionHeader
         title="Profil & Pengaturan Sesi"
-        subtitle="Informasi akun aktif, hak akses peran, dan konfigurasi jaringan Ethereum."
+        subtitle="Kelola data diri, periksa hak akses, dan atur keamanan akun Anda."
       />
 
       <Card className="space-y-5">
-        <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-slate-100">
-          <div className="flex items-center gap-3">
-            <div className="w-12 h-12 rounded-xl bg-mint text-primary flex items-center justify-center">
-              <User size={22} />
-            </div>
-            <div>
-              <h2 className="text-lg font-bold text-forest-dark">{user?.username || 'Pengguna'}</h2>
-              <p className="text-xs text-slate-500">ID Pengguna: #{user?.id ?? '-'}</p>
-            </div>
-          </div>
-          <Badge tone="primary">{role ? `${ROLE_LABELS[role]} (${role})` : user?.role ?? '-'}</Badge>
-        </div>
+        {user && <ProfileIdentity key={user.id} user={user} />}
 
         <div className="rounded-xl bg-cream border border-slate-200 p-4 text-sm text-slate-700 leading-relaxed">
           <p className="font-semibold text-forest-dark flex items-center gap-1.5 mb-1">
