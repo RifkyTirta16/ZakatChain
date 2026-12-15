@@ -1,5 +1,10 @@
 # Session Log
 
+## 2026-12-15 — Pengujian LAN
+- [TERVERIFIKASI: curl] Vite menerima koneksi LAN tetapi API semula menolak origin LAN dengan 403.
+- [TERVERIFIKASI: git check-ignore, ss] Perbarui CORS_ORIGIN hanya pada konfigurasi lokal di luar Git dan mulai ulang nodemon pengguna. Server simulasi ditutup.
+- [TERVERIFIKASI: curl] API publik 200, login kosong 400, tanpa sesi 401, origin asing 403. Belum menguji kredensial dari perangkat kedua.
+
 ## 2026-12-15 — Selisih porsi 2026
 - [TERVERIFIKASI: backend/blockchain/controllers/mappingController.ts] Perbandingan per tingkat nasional, penyebut tetap saat filter, lokasi ambigu dikecualikan.
 - [TERVERIFIKASI: frontend/src/pages/PovertyMapping.tsx, frontend/src/components/mapping/ProvinceDetailCard.tsx, README.md] Cakupan, selisih, asumsi simulasi dan metode.

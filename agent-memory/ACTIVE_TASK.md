@@ -1,5 +1,7 @@
 # Active Task / Recovery Checkpoint
 
+**2026-12-15 · codex/local-lan-preview** — [TERVERIFIKASI: ss, curl] Pratinjau LAN di port 5173 memakai daftar asal eksplisit lokal. Nodemon terminal pengguna aktif. Login dengan akun dari perangkat lain belum diuji. Sesuaikan konfigurasi jika IP berubah, hapus izin LAN setelah pengujian.
+
 **2026-12-15 · codex/distribution-gap-2026** — [TERVERIFIKASI: backend/blockchain/controllers/mappingController.ts, curl, tsc, build, lint] Perbandingan porsi nasional 2026 WIB tersedia di peta. Dua laporan lokal terpetakan pada kedua tingkat. Berikutnya tinjau representativitas data sebelum menarik kesimpulan.
 
 **2026-12-15 · feat/poverty-map-2026** — [TERVERIFIKASI: sqlite3, curl, backend/blockchain/tests/povertyMapping.test.ts, frontend/tests/regions.test.ts] Data Maret 2026 aktif lokal setelah backup. 38 provinsi, 514 kabupaten/kota, 5 indikator. Verifikasi lanjutan terhadap tabel BPS kabupaten/kota masih diperlukan. Tes frontend penuh terhambat impor lama di frontend/tests/rbacAndStatus.test.ts:5.
