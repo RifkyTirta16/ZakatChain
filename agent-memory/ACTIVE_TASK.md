@@ -1,5 +1,7 @@
 # Active Task / Recovery Checkpoint
 
+**2026-12-15 · Publikasi GitHub** — [TERVERIFIKASI: git push --atomic] Enam branch fitur terkirim ke origin, termasuk codex/distribution-drafts dengan implementasi 6524b62. Main tidak berubah. Tinjauan dua arsip tanpa bukti tetap terpisah.
+
 **2026-12-15 · codex/distribution-drafts** — [TERVERIFIKASI: curl, Chromium 390 px, sqlite3, tsc, build, lint] Migrasi lokal setelah backup konsisten. Draf privat terenkripsi, finalisasi wajib bukti dan isi terkunci sejak final. Empat laporan lama identik dengan cadangan termasuk dua tanpa bukti. Tidak ada pengiriman ke chain. Tinjau arsip lama secara terpisah sebelum mempertimbangkan pencabutan.
 
 **2026-12-15 · codex/fix-proof-upload** — [TERVERIFIKASI: frontend/src/pages/NewDistributionRecord.tsx, backend/blockchain/tests/proofStorage.test.ts, Chromium] Bukti dikirim sebagai multipart dan server menolak lampiran hilang. Tes simulasi lulus. Dua laporan lama tanpa berkas di database lokal belum diidentifikasi. Hindari pengiriman ulang laporan yang sama.

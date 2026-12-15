@@ -1,5 +1,10 @@
 # Session Log
 
+## 2026-12-15 — Sinkronisasi GitHub
+- [TERVERIFIKASI: git log, git diff --check] Enam commit fitur belum ada di origin sebelum sinkronisasi. Konfigurasi aktif, basis data, dan lampiran lokal tidak disertakan.
+- [TERVERIFIKASI: git push --atomic] feat/phase-three-proof-storage, feat/poverty-map-2026, codex/distribution-gap-2026, codex/local-lan-preview, codex/fix-proof-upload dan codex/distribution-drafts terkirim.
+- [TERVERIFIKASI: git status -sb] Branch aktif melacak origin/codex/distribution-drafts. Tidak ada penggabungan ke main.
+
 ## 2026-12-15 — Draf dan finalisasi penyaluran
 - [TERVERIFIKASI: backend/blockchain/models/db.ts, sqlite3] Cadangan dengan WAL, migrasi diuji dua kali pada salinan sebelum penerapan. Integritas dan FK lulus. Tabel lama tidak berubah.
 - [TERVERIFIKASI: backend/blockchain/controllers/distributionDraftController.ts, backend/blockchain/controllers/transactionController.ts] Draf pemilik terenkripsi, versi atomik, bukti wajib dan penguncian data inti. Registrasi ulang tanpa bukti diblokir.
