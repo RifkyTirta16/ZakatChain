@@ -49,6 +49,7 @@ interface CampaignOption {
 
 interface SubmitResult {
   id: number;
+  proof_attached: boolean;
   audit_hash: string;
   tx_hash: string | null;
   blockchain_status: string;
@@ -122,6 +123,7 @@ const NewDistributionRecord = () => {
 
   const clearFile = () => {
     if (previewUrl) URL.revokeObjectURL(previewUrl);
+    setFieldErrors((prev) => ({ ...prev, proof_file: undefined }));
     setFile(null);
     setPreviewUrl(null);
   };
@@ -147,9 +149,10 @@ const NewDistributionRecord = () => {
       setFieldErrors((prev) => ({ ...prev, proof_file: 'Bukti harus berupa JPG, PNG, atau PDF.' }));
       return;
     }
-    if (selected.size > MAX_FILE_MB * 1024 * 1024) {
+    if (selected.size === 0 || selected.size > MAX_FILE_MB * 1024 * 1024) {
       setFile(null);
-      setFieldErrors((prev) => ({ ...prev, proof_file: `Ukuran berkas maksimal ${MAX_FILE_MB} MB.` }));
+      const message = selected.size === 0 ? 'Berkas kosong.' : `Ukuran berkas maksimal ${MAX_FILE_MB} MB.`;
+      setFieldErrors((prev) => ({ ...prev, proof_file: message }));
       return;
     }
     setFile(selected);
@@ -160,6 +163,7 @@ const NewDistributionRecord = () => {
 
   const validate = (): boolean => {
     const errors: FieldErrors = {};
+    if (fieldErrors.proof_file) errors.proof_file = fieldErrors.proof_file;
     const amount = Number(amountDigits);
     if (!amountDigits || Number.isNaN(amount) || amount <= 0) {
       errors.amount = 'Nominal harus lebih besar dari 0.';
@@ -216,10 +220,14 @@ const NewDistributionRecord = () => {
     } else {
       data.append('region', `${province}, ${city}`);
     }
-    if (file) data.append('proof_file', file);
+    if (file) {
+      data.append('proof_expected', '1');
+      data.append('proof_file', file);
+    }
 
     try {
-      const response = await apiClient.post<SubmitResult>('/transactions', data);
+      // Override the client's JSON default so the browser sends the file and multipart boundary.
+      const response = await apiClient.postForm<SubmitResult>('/transactions', data);
       setResult(response.data);
       setAmountDigits('');
       setDonorName('');
@@ -279,6 +287,9 @@ const NewDistributionRecord = () => {
             <CheckCircle2 size={18} className="text-primary" />
             <span>Laporan penyaluran berhasil disimpan (ID #{result.id}).</span>
           </div>
+          <p className="pl-6 text-sm font-semibold">
+            {result.proof_attached ? 'Bukti terlampir.' : 'Laporan tersimpan tanpa bukti.'}
+          </p>
           <div className="text-xs text-slate-700 font-mono space-y-1 pl-6">
             <p>Audit hash: {shortHash(result.audit_hash, 12, 8)}</p>
             <div className="flex items-center gap-2 font-sans pt-1">
@@ -618,7 +629,12 @@ const NewDistributionRecord = () => {
                   type="file"
                   className="hidden"
                   accept=".jpg,.jpeg,.png,.pdf,image/jpeg,image/png,application/pdf"
-                  onChange={(e) => handleFileChange(e.target.files ? e.target.files[0] : null)}
+                  onClick={(e) => e.stopPropagation()}
+                  onChange={(e) => {
+                    const selected = e.target.files?.[0];
+                    if (selected) handleFileChange(selected);
+                    e.target.value = '';
+                  }}
                 />
                 <div className="flex flex-col items-center gap-2 text-slate-600">
                   <Upload className="text-primary" size={26} />
@@ -662,7 +678,12 @@ const NewDistributionRecord = () => {
                 )}
               </div>
             )}
-            {fieldErrors.proof_file && <p className="text-xs text-danger font-medium">{fieldErrors.proof_file}</p>}
+            {fieldErrors.proof_file && (
+              <div role="alert" className="text-xs text-danger font-medium">
+                {fieldErrors.proof_file} Pilih berkas lain atau{' '}
+                <button type="button" className="underline" onClick={clearFile}>lanjutkan tanpa bukti</button>.
+              </div>
+            )}
           </div>
 
           {amountDigits && recipientName && (multiRegion ? allocations.some((a) => a.province && a.city) : Boolean(province && city)) && (

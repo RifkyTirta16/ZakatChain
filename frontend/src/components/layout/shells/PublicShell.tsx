@@ -1,14 +1,8 @@
-import { useState, type ReactNode } from 'react';
-import { Link, NavLink } from 'react-router-dom';
-import {
-  LayoutDashboard,
-  LogIn,
-  LogOut,
-  Menu,
-  X,
-} from 'lucide-react';
+import { useRef, useState, type ReactNode } from 'react';
+import { Link, NavLink, useLocation } from 'react-router-dom';
+import { ArrowUpRight, LayoutDashboard, LogOut, Menu, X } from 'lucide-react';
 import zakatChainLogo from '../../../assets/zakatchain-logo.png';
-import { Badge } from '../../ui';
+import { ON_CHAIN_NOTE } from '../../ui';
 import { PoweredByEthereum } from '../../ethereum';
 import { ROLE_LABELS, toRole, type SessionUser } from '../navConfig';
 
@@ -28,241 +22,137 @@ const PUBLIC_NAV = [
   { label: 'Verifikasi', path: '/verify' },
 ];
 
-/**
- * Public website shell used for /, /campaigns, /calculator, /transparency, /verify,
- * and for logged-in Muzakki browsing public pages.
- */
-const PublicShell = ({ user, onLogout, children }: PublicShellProps) => {
-  const [mobileOpen, setMobileOpen] = useState(false);
+function Brand({ dark = false, onClick }: { dark?: boolean; onClick?: () => void }) {
+  return (
+    <Link to="/" onClick={onClick} className="inline-flex shrink-0 items-center gap-2 font-display text-lg sm:text-xl font-extrabold tracking-tight">
+      <img src={zakatChainLogo} alt="" width={38} height={38} className={dark ? 'rounded-lg bg-white p-1' : ''} />
+      <span className={dark ? 'text-white' : 'text-forest-dark'}>
+        Zakat<span className={dark ? 'text-gold-light' : 'text-primary'}>Chain</span>
+      </span>
+    </Link>
+  );
+}
+
+type AccountProps = Pick<PublicShellProps, 'user' | 'onLogout'>;
+
+function AccountActions({ user, onLogout }: AccountProps) {
   const role = toRole(user?.role);
+  const action = 'min-h-11 items-center justify-center gap-2 rounded-lg bg-primary px-5 text-sm font-semibold text-white transition-colors hover:bg-forest';
+  if (!user) return (
+    <div className="flex items-center gap-3 xl:gap-5">
+      <Link to="/login" className="hidden min-h-11 items-center px-2 text-sm font-semibold text-forest-dark hover:text-primary lg:inline-flex">Masuk</Link>
+      <Link to="/donate" className={action + ' inline-flex w-full lg:w-auto'}>Tunaikan Zakat <ArrowUpRight size={16} aria-hidden /></Link>
+    </div>
+  );
+  return (
+    <div className="flex flex-wrap items-center gap-3">
+      {role && <span className="hidden text-sm text-primary xl:block">{ROLE_LABELS[role]}</span>}
+      <Link to="/dashboard" className={action + ' hidden lg:inline-flex'}><LayoutDashboard size={16} aria-hidden /> Dashboard</Link>
+      <button type="button" onClick={onLogout} className="inline-flex min-h-11 items-center gap-2 px-2 text-sm font-medium hover:text-primary">
+        <LogOut size={16} aria-hidden /> Keluar
+      </button>
+    </div>
+  );
+}
+
+function PublicHeader({ user, onLogout }: AccountProps) {
+  const [open, setOpen] = useState(false);
+  const toggle = useRef<HTMLButtonElement>(null);
+  const { pathname } = useLocation();
+  const close = () => setOpen(false);
 
   return (
-    <div className="min-h-screen flex flex-col bg-cream text-slateText font-sans">
-      {/* Top Bar */}
-      <header className="sticky top-0 z-40 border-b border-slate-200/80 bg-white/90 backdrop-blur-md">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4 lg:gap-6">
-          <Link to="/" className="flex items-center gap-2.5 shrink-0 group">
-            <img
-              src={zakatChainLogo}
-              alt="Logo ZakatChain"
-              className="w-9 h-9 object-contain shrink-0 transition-transform group-hover:scale-[1.04]"
-            />
-            <span className="font-display font-extrabold text-lg tracking-tight text-forest-dark whitespace-nowrap">
-              Zakat<span className="text-primary">Chain</span>
-            </span>
+    <header
+      className="sticky top-0 z-40 border-b border-forest/10 bg-white"
+      onKeyDown={event => {
+        if (event.key !== 'Escape' || !open) return;
+        close();
+        toggle.current?.focus();
+      }}
+      onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) close(); }}
+    >
+      <div className="mx-auto flex h-[72px] max-w-7xl items-center justify-between gap-1 px-3 sm:gap-3 sm:px-6 lg:h-20 lg:px-8">
+        <Brand onClick={close} />
+        <div className="flex items-center gap-1 lg:hidden">
+          <Link to={user ? '/dashboard' : '/login'} onClick={close} className="inline-flex min-h-11 items-center px-1 text-sm font-semibold text-primary">
+            {user ? 'Dashboard' : 'Masuk'}
           </Link>
-
-          {/* Desktop Navigation */}
-          <nav
-            aria-label="Navigasi publik"
-            className="hidden lg:flex items-center gap-1 rounded-xl bg-slate-100/80 p-1 border border-slate-200/70 shrink-0"
-          >
-            {PUBLIC_NAV.map((item) => (
-              <NavLink
-                key={item.path}
-                to={item.path}
-                end={item.path === '/'}
-                className={({ isActive }) =>
-                  `shrink-0 whitespace-nowrap px-3 py-1.5 rounded-[9px] text-[13px] xl:text-sm font-medium transition-all ${
-                    isActive
-                      ? 'bg-white text-primary font-semibold shadow-xs'
-                      : 'text-slateText hover:text-forest-dark hover:bg-white/60'
-                  }`
-                }
-              >
-                {item.label}
+          <button ref={toggle} type="button" aria-controls="public-navigation" aria-expanded={open}
+            aria-label={open ? 'Tutup menu navigasi' : 'Buka menu navigasi'}
+            onClick={() => setOpen(current => !current)}
+            className="inline-flex h-11 w-11 items-center justify-center rounded-lg bg-mint text-forest-dark">
+            {open ? <X size={21} /> : <Menu size={21} />}
+          </button>
+        </div>
+        <div id="public-navigation"
+          className={`${open ? 'block' : 'hidden'} absolute inset-x-0 top-full max-h-[calc(100dvh-72px)] overflow-auto border-y border-forest/10 bg-white p-4 shadow-elevated lg:contents`}>
+          <nav aria-label="Navigasi publik" className="grid gap-1 lg:flex lg:h-full lg:items-stretch lg:gap-4 xl:gap-8">
+            {PUBLIC_NAV.map(({ label, path }) => (
+              <NavLink key={path} to={path} end={path === '/'} onClick={close}
+                className={({ isActive }) => `relative flex min-h-11 items-center rounded-lg px-3 text-sm font-medium transition-colors lg:rounded-none lg:px-0 ${
+                  isActive || (path === '/campaigns' && pathname === '/programs')
+                    ? 'bg-mint font-semibold text-primary lg:bg-transparent lg:after:absolute lg:after:inset-x-0 lg:after:bottom-0 lg:after:h-[3px] lg:after:bg-primary'
+                    : 'hover:bg-cream hover:text-primary lg:hover:bg-transparent'
+                }`}>
+                {label}
               </NavLink>
             ))}
           </nav>
-
-          {/* Right Actions */}
-          <div className="hidden lg:flex items-center gap-2.5 shrink-0">
-            {user ? (
-              <>
-                <span className="hidden xl:inline-flex shrink-0">
-                  <Badge tone={role ? 'primary' : 'neutral'}>{role ? ROLE_LABELS[role] : user.role}</Badge>
-                </span>
-                <Link
-                  to="/dashboard"
-                  className="inline-flex items-center gap-1.5 min-h-[38px] rounded-[10px] bg-gradient-to-b from-primary-light to-primary px-3.5 py-1.5 text-xs xl:text-sm font-semibold text-white hover:to-forest shadow-teal-glow transition-all whitespace-nowrap shrink-0"
-                >
-                  <LayoutDashboard size={15} />
-                  <span>Dashboard</span>
-                </Link>
-                <button
-                  type="button"
-                  onClick={onLogout}
-                  aria-label="Keluar"
-                  className="inline-flex items-center gap-1.5 min-h-[38px] rounded-[10px] border border-slate-200 bg-white px-3 py-1.5 text-xs xl:text-sm font-semibold text-slateText hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0"
-                >
-                  <LogOut size={14} />
-                  <span>Keluar</span>
-                </button>
-              </>
-            ) : (
-              <>
-                <Link
-                  to="/login"
-                  className="inline-flex items-center gap-1.5 min-h-[38px] rounded-[10px] border border-slate-200 bg-white px-3.5 py-1.5 text-xs xl:text-sm font-semibold text-forest-dark hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0"
-                >
-                  <LogIn size={15} />
-                  <span>Masuk</span>
-                </Link>
-                <Link
-                  to="/donate"
-                  className="inline-flex items-center min-h-[38px] rounded-[10px] bg-gradient-to-b from-primary-light to-primary px-4 py-1.5 text-xs xl:text-sm font-semibold text-white hover:to-forest shadow-teal-glow transition-all whitespace-nowrap shrink-0"
-                >
-                  Tunaikan Zakat
-                </Link>
-              </>
-            )}
+          <div className="mt-4 border-t border-slate-100 pt-4 lg:mt-0 lg:border-0 lg:pt-0">
+            <AccountActions user={user} onLogout={() => { close(); onLogout(); }} />
           </div>
-
-          {/* Mobile / Tablet Hamburger */}
-          <button
-            type="button"
-            aria-label={mobileOpen ? 'Tutup menu navigasi' : 'Buka menu navigasi'}
-            aria-expanded={mobileOpen}
-            onClick={() => setMobileOpen((prev) => !prev)}
-            className="lg:hidden inline-flex items-center justify-center w-11 h-11 rounded-[10px] border border-slate-200 text-forest-dark hover:bg-slate-100 shrink-0"
-          >
-            {mobileOpen ? <X size={20} /> : <Menu size={20} />}
-          </button>
         </div>
+      </div>
+    </header>
+  );
+}
 
-        {/* Mobile / Tablet Drawer */}
-        {mobileOpen && (
-          <div className="lg:hidden border-t border-slate-200 bg-white px-4 py-4 space-y-3">
-            <nav className="grid gap-1">
-              {PUBLIC_NAV.map((item) => (
-                <NavLink
-                  key={item.path}
-                  to={item.path}
-                  end={item.path === '/'}
-                  onClick={() => setMobileOpen(false)}
-                  className={({ isActive }) =>
-                    `px-3.5 py-2.5 rounded-[10px] text-sm font-medium ${
-                      isActive ? 'bg-mint text-primary font-semibold' : 'text-slateText hover:bg-slate-50'
-                    }`
-                  }
-                >
-                  {item.label}
-                </NavLink>
-              ))}
-            </nav>
-            <div className="pt-2 border-t border-slate-100 flex flex-col gap-2">
-              {user ? (
-                <>
-                  <Link
-                    to="/dashboard"
-                    onClick={() => setMobileOpen(false)}
-                    className="inline-flex items-center justify-center gap-2 min-h-[44px] rounded-[10px] bg-primary text-white text-sm font-semibold"
-                  >
-                    <LayoutDashboard size={16} /> Buka Dashboard ({user.username})
-                  </Link>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMobileOpen(false);
-                      onLogout();
-                    }}
-                    className="inline-flex items-center justify-center gap-2 min-h-[44px] rounded-[10px] border border-slate-300 text-sm font-semibold text-slateText"
-                  >
-                    <LogOut size={16} /> Keluar
-                  </button>
-                </>
-              ) : (
-                <>
-                  <Link
-                    to="/donate"
-                    onClick={() => setMobileOpen(false)}
-                    className="inline-flex items-center justify-center min-h-[44px] rounded-[10px] bg-primary text-white text-sm font-semibold"
-                  >
-                    Tunaikan Zakat
-                  </Link>
-                  <Link
-                    to="/login"
-                    onClick={() => setMobileOpen(false)}
-                    className="inline-flex items-center justify-center gap-2 min-h-[44px] rounded-[10px] border border-slate-300 text-sm font-semibold text-forest-dark"
-                  >
-                    <LogIn size={16} /> Masuk / Daftar
-                  </Link>
-                </>
-              )}
-            </div>
-          </div>
-        )}
-      </header>
-
-      {/* Main Content */}
-      <main className="flex-1">{children}</main>
-
-      {/* Footer with Ethereum Ecosystem Attribution */}
-      <footer className="relative bg-forest-dark bg-crypto-grid text-white/85 border-t border-white/10 mt-16">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 space-y-10">
-          <div className="grid gap-8 md:grid-cols-12">
-            <div className="md:col-span-5 space-y-4">
-              <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-[10px] bg-white/95 p-1 flex items-center justify-center shrink-0 shadow-xs">
-                  <img
-                    src={zakatChainLogo}
-                    alt="Logo ZakatChain"
-                    className="w-full h-full object-contain"
-                  />
-                </div>
-                <span className="font-display font-extrabold text-xl text-white">
-                  Zakat<span className="text-gold">Chain</span>
-                </span>
-              </div>
-              <p className="font-arabic text-lg text-gold-light" dir="rtl" lang="ar">
-                خُذْ مِنْ أَمْوَالِهِمْ صَدَقَةً تُطَهِّرُهُمْ وَتُزَكِّيهِم بِهَا
-              </p>
-              <p className="text-sm text-white/75 leading-relaxed max-w-md">
-                Amanah dalam penghimpunan, transparan dalam setiap penyaluran. Platform zakat berbasis
-                Rupiah (IDR) dengan pencatatan audit terbuka.
-              </p>
-              <div className="flex flex-wrap items-center gap-2.5 pt-1">
-                <PoweredByEthereum variant="dark" />
-              </div>
-            </div>
-
-            <div className="md:col-span-2 space-y-3">
-              <h3 className="text-xs font-bold uppercase tracking-wider text-gold">Layanan</h3>
-              <ul className="space-y-2 text-sm text-white/75">
-                <li><Link to="/campaigns" className="hover:text-white">Program Zakat</Link></li>
-                <li><Link to="/calculator" className="hover:text-white">Kalkulator Zakat</Link></li>
-                <li><Link to="/donate" className="hover:text-white">Tunaikan Zakat</Link></li>
-              </ul>
-            </div>
-
-            <div className="md:col-span-3 space-y-3">
-              <h3 className="text-xs font-bold uppercase tracking-wider text-gold">Transparansi</h3>
-              <ul className="space-y-2 text-sm text-white/75">
-                <li><Link to="/transparency" className="hover:text-white">Portal Transparansi Publik</Link></li>
-                <li><Link to="/verify" className="hover:text-white">Verifikasi Laporan</Link></li>
-              </ul>
-            </div>
-
-            <div className="md:col-span-2 space-y-3">
-              <h3 className="text-xs font-bold uppercase tracking-wider text-gold">Akun</h3>
-              <ul className="space-y-2 text-sm text-white/75">
-                <li><Link to="/login" className="hover:text-white">Masuk</Link></li>
-                <li><Link to="/register" className="hover:text-white">Daftar Muzakki</Link></li>
-                {user && <li><Link to="/dashboard" className="hover:text-white">Dashboard Saya</Link></li>}
-              </ul>
-            </div>
-          </div>
-
-          <div className="pt-6 border-t border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-white/60">
-            <p>© {CURRENT_YEAR} ZakatChain. Pembayaran zakat diproses dalam Rupiah (IDR), bukan ETH.</p>
-            <p>
-              Catatan Integritas: Pencatatan on-chain membuktikan keberadaan hash audit, bukan kebenaran penerimaan di lapangan.
+function PublicFooter({ user }: Pick<PublicShellProps, 'user'>) {
+  const groups = [
+    { title: 'Layanan', links: [['Program Zakat', '/campaigns'], ['Hitung Zakat', '/calculator'], ['Tunaikan Zakat', '/donate']] },
+    { title: 'Laporan', links: [['Transparansi', '/transparency'], ['Verifikasi bukti', '/verify']] },
+    { title: 'Akun', links: user ? [['Dashboard', '/dashboard'], ['Profil', '/profile']] : [['Masuk', '/login'], ['Daftar Muzakki', '/register']] },
+  ] as const;
+  return (
+    <footer className="mt-12 bg-forest-dark text-white/80">
+      <div className="mx-auto max-w-7xl px-5 py-10 sm:px-6 lg:px-8 lg:py-14">
+        <div className="grid gap-10 lg:grid-cols-2">
+          <div className="max-w-md space-y-4">
+            <Brand dark />
+            <p className="font-arabic text-xl leading-loose text-gold-light" dir="rtl" lang="ar">
+              خُذْ مِنْ أَمْوَالِهِمْ صَدَقَةً تُطَهِّرُهُمْ وَتُزَكِّيهِم بِهَا
             </p>
+            <p className="text-sm leading-relaxed">Pembayaran zakat dalam Rupiah dan laporan penyaluran yang dapat diakses publik.</p>
+            <PoweredByEthereum variant="dark" />
+          </div>
+          <div className="grid grid-cols-2 gap-7 min-[420px]:grid-cols-3">
+            {groups.map(group => (
+              <div key={group.title}>
+                <h2 className="mb-3 text-sm font-bold text-gold-light">{group.title}</h2>
+                <ul className="space-y-1 text-sm">
+                  {group.links.map(([label, path]) => (
+                    <li key={path}><Link to={path} className="inline-flex py-2 hover:text-white hover:underline">{label}</Link></li>
+                  ))}
+                </ul>
+              </div>
+            ))}
           </div>
         </div>
-      </footer>
+        <div className="mt-9 flex flex-col justify-between gap-3 border-t border-white/15 pt-6 text-xs leading-5 text-white/70 md:flex-row">
+          <p>© {CURRENT_YEAR} ZakatChain</p>
+          <p className="max-w-xl">{ON_CHAIN_NOTE}</p>
+        </div>
+      </div>
+    </footer>
+  );
+}
+
+export default function PublicShell({ user, onLogout, children }: PublicShellProps) {
+  return (
+    <div className="flex min-h-screen flex-col bg-cream font-sans text-slateText">
+      <PublicHeader user={user} onLogout={onLogout} />
+      <main className="flex-1">{children}</main>
+      <PublicFooter user={user} />
     </div>
   );
-};
-
-export default PublicShell;
+}

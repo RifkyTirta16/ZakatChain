@@ -21,11 +21,11 @@ const trimmedString = (max = MAX_TEXT) =>
  * Amounts arrive as multipart form strings ("500000") and as JSON numbers.
  * Rejecting non-finite and negative values here prevents NaN reaching SQLite.
  */
-const amountValue = z.preprocess(
-  (val) => (typeof val === 'string' && val.trim() !== '' ? Number(val) : val),
+export const RupiahSchema = z.preprocess(
+  value => typeof value === 'string' && /^\d+(?:\.0+)?$/.test(value.trim()) ? Number(value) : value,
   z
     .number({ message: 'Nominal harus berupa angka' })
-    .finite('Nominal harus berupa angka yang valid')
+    .int('Nominal harus berupa rupiah bulat')
     .positive('Nominal harus lebih besar dari 0')
     .max(1_000_000_000_000, 'Nominal melebihi batas yang diizinkan')
 );
@@ -51,7 +51,7 @@ const allocationItemSchema = z.object({
   region: trimmedString(MAX_TEXT).refine((value) => value.length >= 2, {
     message: 'Wilayah alokasi harus diisi',
   }),
-  amount: amountValue,
+  amount: RupiahSchema,
   notes: z
     .string()
     .transform((value) => value.trim())
@@ -60,7 +60,7 @@ const allocationItemSchema = z.object({
 });
 
 export const TransactionSchema = z.object({
-  amount: amountValue,
+  amount: RupiahSchema,
   donor_name: z
     .string()
     .transform((value) => value.trim())
@@ -94,6 +94,9 @@ export const TransactionSchema = z.object({
   // Accepted for compatibility, but the server always derives proof_url from the
   // uploaded file; a client-supplied value is never persisted.
   proof_url: z.string().max(500).optional(),
+  // Multer puts real files in req.file. A body field indicates a lost or malformed upload.
+  proof_file: z.never({ message: 'Berkas bukti tidak diterima. Pilih ulang berkas dan coba lagi.' }).optional(),
+  proof_expected: z.literal('1').optional(),
 });
 
 export type TransactionInput = z.infer<typeof TransactionSchema>;
@@ -171,12 +174,32 @@ export const CampaignUpdateSchema = z
     message: 'Minimal satu field harus diperbarui',
   });
 
+const sessionReference = z.string().trim().min(1).max(120);
+export const WebhookSchema = z.object({
+  donation_id: z.union([z.number(), z.string().regex(/^\d+$/).transform(Number)]).pipe(z.number().int().positive()).optional(),
+  session_id: sessionReference.optional(),
+  payment_session_id: sessionReference.optional(),
+  provider_tx_id: z.string().trim().min(1).max(200),
+  status: z.enum(['SUCCESS', 'FAILED']),
+  amount: RupiahSchema.optional(),
+}).refine(data => data.donation_id || data.session_id || data.payment_session_id)
+  .refine(data => !data.session_id || !data.payment_session_id || data.session_id === data.payment_session_id)
+  .refine(data => data.status !== 'SUCCESS' || data.amount !== undefined);
+
+export const DokuNotificationSchema = z.object({
+  order: z.object({ invoice_number: sessionReference, amount: RupiahSchema.optional() }),
+  transaction: z.object({
+    status: z.string().toUpperCase().pipe(z.enum(['SUCCESS', 'PAID', 'FAILED', 'EXPIRED', 'PENDING'])),
+    original_request_id: z.string().trim().min(1).max(180).optional(),
+  }),
+});
+
 export const PaymentIntentSchema = z.object({
   campaign_id: z.preprocess(
     (val) => (typeof val === 'string' && val.trim() !== '' ? Number(val) : val),
     z.number({ message: 'ID kampanye tidak valid' }).int().positive().optional()
   ).optional(),
-  amount: amountValue,
+  amount: RupiahSchema,
   donor_name: z
     .string()
     .transform((value) => value.trim())
@@ -211,7 +234,7 @@ export const PovertyImportSchema = z.object({
           source_url: z.string().max(500).optional(),
           poverty: z
             .object({
-              poor_population_thousand: nullableMetric,
+              poor_population_thousand: z.number().finite().nonnegative().nullable().optional(),
               poverty_rate_percent: z.number().finite().min(0).max(100).optional(),
               poverty_depth_index_p1: nullableMetric,
               poverty_severity_index_p2: nullableMetric,
@@ -297,7 +320,9 @@ export const PovertyImportSchema = z.object({
         })
     )
     .min(1, 'Minimal satu baris data diperlukan')
-    .max(5000, 'Maksimal 5000 baris per impor'),
+    .max(5000, 'Maksimal 5000 baris per impor')
+    .refine(rows => new Set(rows.map(row => row.region_code)).size === rows.length,
+      'Kode wilayah tidak boleh berulang'),
 });
 
 export type NormalizedPovertyRow = z.infer<typeof PovertyImportSchema>['data'][number];
@@ -341,6 +366,46 @@ export const RegisterSchema = z.object({
 export const LoginSchema = z.object({
   username: z.string({ message: 'Username wajib diisi' }).min(1, 'Username wajib diisi').max(64),
   password: z.string({ message: 'Password wajib diisi' }).min(1, 'Password wajib diisi').max(128),
+});
+
+const authEmail = z.string().trim().max(254).pipe(z.email({ message: 'Alamat email tidak valid' }));
+export const EmailLoginSchema = z.strictObject({ email: authEmail, password: LoginSchema.shape.password });
+const fullName = z.string({ message: 'Nama lengkap wajib diisi.' })
+  .trim().max(100, 'Nama lengkap maksimal 100 karakter.')
+  .transform(value => value.normalize('NFC').replace(/ +/g, ' '))
+  .refine(value => /^\p{L}[\p{L}\p{M} .,'’ʼ-]*$/u.test(value), 'Masukkan nama lengkap tanpa angka atau simbol khusus.');
+
+const contactPhone = z.string({ message: 'Nomor HP wajib diisi.' })
+  .trim().max(32, 'Nomor HP terlalu panjang.')
+  .transform(value => value.replace(/[ ()-]/g, ''))
+  .transform(value => value.replace(/^(?:0|62)(?=8)/, '+62'))
+  .refine(value => value.startsWith('+62')
+    ? /^\+628[1-9]\d{7,10}$/.test(value)
+    : /^\+[1-9]\d{7,14}$/.test(value),
+  'Masukkan nomor HP yang valid dengan awalan 08 atau kode negara seperti +62.');
+
+export const ProfileContactSchema = z.strictObject({ full_name: fullName, phone: contactPhone });
+export type ProfileContact = z.infer<typeof ProfileContactSchema>;
+
+export const EmailRegisterSchema = z.strictObject({
+  email: authEmail,
+  password: RegisterSchema.shape.password,
+  ...ProfileContactSchema.shape,
+});
+
+// Supabase users can edit their metadata. Read only valid display fields, independently of authorization.
+export const ContactMetadataSchema = z.object({
+  full_name: fullName.nullable().catch(null),
+  contact_phone: contactPhone.nullable().catch(null),
+}).catch({ full_name: null, contact_phone: null });
+
+export const RecoveryRequestSchema = z.strictObject({ email: authEmail });
+export const RecoveryResetSchema = z.strictObject({
+  code: z.string().regex(/^[a-zA-Z0-9._~-]{12,512}$/),
+  password: strongPassword('Kata sandi'),
+});
+export const MfaCodeSchema = z.strictObject({
+  code: z.string().trim().regex(/^(?:[0-9]{6}|[a-fA-F0-9]{32})$/),
 });
 
 export const ChangePasswordSchema = z

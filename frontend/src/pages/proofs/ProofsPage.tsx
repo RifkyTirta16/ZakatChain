@@ -85,19 +85,30 @@ export const ProofsPage = () => {
     setPreviewBlobUrl(null);
     setPreviewMime('');
     setPreviewError('');
+
+    // Reject arbitrary or off-origin proof paths before issuing credentialed requests.
+    if (!/^\/uploads\/[A-Za-z0-9._-]+$/.test(tx.proof_url)) {
+      setPreviewError('Jalur berkas bukti tidak valid.');
+      return;
+    }
+
     setPreviewLoading(true);
 
     try {
       const base = apiClient.defaults.baseURL || '';
       const rootOrigin = base.replace(/\/api\/?$/, '');
-      const isRelative = tx.proof_url.startsWith('/');
       const response = await apiClient.get<Blob>(tx.proof_url, {
-        ...(isRelative ? { baseURL: rootOrigin } : {}),
+        baseURL: rootOrigin,
         responseType: 'blob',
       });
-      const url = URL.createObjectURL(response.data);
+      const mime = response.data.type || '';
+      const isPdf = mime.includes('pdf') || tx.proof_url.toLowerCase().endsWith('.pdf');
+      const safeBlob = isPdf
+        ? new Blob([response.data], { type: 'application/pdf' })
+        : response.data;
+      const url = URL.createObjectURL(safeBlob);
       setPreviewBlobUrl(url);
-      setPreviewMime(response.data.type || '');
+      setPreviewMime(isPdf ? 'application/pdf' : mime);
     } catch {
       setPreviewError('Berkas bukti tidak ditemukan atau gagal dimuat.');
     } finally {
@@ -192,6 +203,7 @@ export const ProofsPage = () => {
                 <iframe
                   title={`Bukti PDF Laporan #${previewTx.id}`}
                   src={previewBlobUrl}
+                  sandbox=""
                   className="w-full h-96 rounded-xl border border-slate-200 bg-white"
                 />
                 <a

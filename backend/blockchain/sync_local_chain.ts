@@ -5,6 +5,7 @@ import dotenv from 'dotenv';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ethers } from 'ethers';
+import { checkRecord, matchesRecord, PUBLIC_REVOKE_REASON, type AuditRecord } from './utils/recordIntegrity.js';
 import { initDb } from './models/db.js';
 import { CONTRACT_ABI, getContractAddress, type ZakatContract } from './utils/web3.js';
 
@@ -69,13 +70,8 @@ async function main() {
 
     const db = await initDb();
     try {
-      const rows: Array<{
-        id: number;
-        audit_hash: string | null;
-        blockchain_status: string | null;
-        revoke_reason: string | null;
-      }> = await db.all(
-        `SELECT id, audit_hash, blockchain_status, revoke_reason
+      const rows = await db.all<Array<AuditRecord & { blockchain_status: string }>>(
+        `SELECT *
          FROM transactions
          WHERE audit_hash IS NOT NULL
            AND blockchain_status IN ('CONFIRMED', 'REVOKED')
@@ -86,7 +82,10 @@ async function main() {
       let revokedRestored = 0;
 
       for (const row of rows) {
-        if (!row.audit_hash) continue;
+        if (!row.audit_hash || !matchesRecord(await checkRecord(db, row))) {
+          console.warn('[SYNC LOCAL CHAIN] Integritas laporan tidak terkonfirmasi, ID', row.id);
+          continue;
+        }
         const formattedHash = ethers.id(row.audit_hash);
         const [exists, , isRevoked]: [boolean, bigint, boolean] = await contract.verifyReport(formattedHash);
 
@@ -107,7 +106,7 @@ async function main() {
           const nonce = await provider.getTransactionCount(signerAddress, 'pending');
           const revokeTx = await contract.revokeReport(
             formattedHash,
-            row.revoke_reason || 'Dicabut sesuai arsip lokal',
+            PUBLIC_REVOKE_REASON,
             { nonce }
           );
           const revokeReceipt = await revokeTx.wait();

@@ -1,45 +1,6 @@
 import { CITY_COORDS_BY_CODE, CITY_COORDS_BY_KEY } from './cityCoords';
 
-export const INDONESIA_REGIONS = {
-  Aceh: ['Banda Aceh', 'Lhokseumawe', 'Langsa', 'Meulaboh'],
-  'Sumatera Utara': ['Medan', 'Binjai', 'Pematangsiantar', 'Deli Serdang'],
-  'Sumatera Barat': ['Padang', 'Bukittinggi', 'Payakumbuh'],
-  Riau: ['Pekanbaru', 'Dumai', 'Kampar'],
-  Jambi: ['Jambi', 'Sungai Penuh', 'Muaro Jambi'],
-  'Sumatera Selatan': ['Palembang', 'Lubuklinggau', 'Prabumulih'],
-  Bengkulu: ['Bengkulu', 'Rejang Lebong'],
-  Lampung: ['Bandar Lampung', 'Metro', 'Lampung Tengah'],
-  'Bangka Belitung': ['Pangkalpinang', 'Bangka', 'Belitung'],
-  'Kepulauan Riau': ['Tanjungpinang', 'Batam', 'Bintan'],
-  'DKI Jakarta': ['Jakarta Pusat', 'Jakarta Utara', 'Jakarta Timur', 'Jakarta Selatan', 'Jakarta Barat'],
-  'Jawa Barat': ['Bandung', 'Bekasi', 'Depok', 'Bogor', 'Cirebon'],
-  'Jawa Tengah': ['Semarang', 'Solo', 'Magelang', 'Purwokerto'],
-  'DI Yogyakarta': ['Yogyakarta', 'Sleman', 'Bantul'],
-  'Jawa Timur': ['Surabaya', 'Malang', 'Kediri', 'Madiun'],
-  Banten: ['Serang', 'Tangerang', 'Tangerang Selatan', 'Cilegon'],
-  Bali: ['Denpasar', 'Singaraja', 'Klungkung'],
-  'Nusa Tenggara Barat': ['Mataram', 'Praya', 'Bima'],
-  'Nusa Tenggara Timur': ['Kupang', 'Ende', 'Maumere'],
-  'Kalimantan Barat': ['Pontianak', 'Singkawang', 'Ketapang'],
-  'Kalimantan Tengah': ['Palangka Raya', 'Sampit', 'Pangkalan Bun'],
-  'Kalimantan Selatan': ['Banjarmasin', 'Banjarbaru', 'Martapura'],
-  'Kalimantan Timur': ['Samarinda', 'Balikpapan', 'Bontang'],
-  'Kalimantan Utara': ['Tanjung Selor', 'Tarakan'],
-  'Sulawesi Utara': ['Manado', 'Bitung', 'Tomohon'],
-  'Sulawesi Tengah': ['Palu', 'Luwuk', 'Poso'],
-  'Sulawesi Selatan': ['Makassar', 'Parepare', 'Palopo'],
-  'Sulawesi Tenggara': ['Kendari', 'Baubau', 'Kolaka'],
-  Gorontalo: ['Gorontalo', 'Limboto'],
-  'Sulawesi Barat': ['Mamuju', 'Majene', 'Polewali'],
-  Maluku: ['Ambon', 'Tual', 'Masohi'],
-  'Maluku Utara': ['Sofifi', 'Ternate', 'Tidore'],
-  'Papua Barat': ['Manokwari', 'Fakfak'],
-  'Papua Barat Daya': ['Sorong', 'Raja Ampat'],
-  Papua: ['Jayapura', 'Biak'],
-  'Papua Selatan': ['Merauke', 'Asmat'],
-  'Papua Tengah': ['Nabire', 'Mimika'],
-  'Papua Pegunungan': ['Jayawijaya (Wamena)', 'Yahukimo'],
-} as const;
+export { INDONESIA_REGIONS } from './cityCoords';
 
 export const PROVINCE_COORDS_BY_CODE: Record<string, [number, number]> = {
   '11': [4.6951, 96.7494],
@@ -155,6 +116,7 @@ export const getRegionCoords = (
     const key = `${provinceName.trim().toLowerCase()}::${regionName.trim().toLowerCase()}`;
     if (CITY_COORDS_BY_KEY[key]) return CITY_COORDS_BY_KEY[key];
   }
+  if (level === 'Kota/Kabupaten') return null;
   return getProvinceCoords(regionCode, regionName ?? provinceName) ?? getProvinceCoords(undefined, provinceName);
 };
 

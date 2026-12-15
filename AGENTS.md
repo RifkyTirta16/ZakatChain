@@ -39,6 +39,8 @@ Root:
 - README.md                            panduan setup tim, env, blockchain lokal, & seeder
 
 Backend (Express 5 + TS via tsx, port 5000, prefix /api, ESM "type: module"):
+- backend/confirmSignup.html           templat konfirmasi email Supabase
+- backend/resetPassword.html           templat pemulihan kata sandi Supabase
 - backend/blockchain/index.ts          entry server
 - backend/blockchain/routes/*.ts       endpoint
 - backend/blockchain/controllers/*.ts  logika (admin, anomaly, audit, auth, campaign, dashboard,
@@ -48,14 +50,30 @@ Backend (Express 5 + TS via tsx, port 5000, prefix /api, ESM "type: module"):
                                        rateLimit.ts, upload.ts (multer)
 - backend/blockchain/models/db.ts      init SQLite + migrasi aditif (FK on, WAL on)
 - backend/blockchain/utils/            crypto.ts, validation.ts (Zod), web3.ts, auditLogger.ts, doku.ts, csv.ts
+- backend/blockchain/utils/supabaseAuth.ts  autentikasi email Supabase dan pemetaan UUID ke akun lokal
+- backend/blockchain/controllers/profileController.ts  baca dan ubah kontak pemilik sesi
+- backend/blockchain/controllers/mfaController.ts  pemasangan, verifikasi, pemulihan autentikator
+- backend/blockchain/controllers/recoveryController.ts  pemulihan kata sandi email dengan PKCE
+- backend/blockchain/utils/authSession.ts  tiket MFA, sesi SQLite dan token Supabase terenkripsi
+- backend/blockchain/utils/totp.ts  TOTP, URI autentikator dan pembuatan faktor
+- backend/blockchain/tests/phaseTwo.test.ts  regresi MFA lokal dan email
+- backend/blockchain/tests/profile.test.ts  regresi profil lokal dan Supabase
+- backend/blockchain/tests/supabaseAuth.test.ts  tes integrasi auth terisolasi
+- backend/blockchain/utils/paymentSettlement.ts  validasi pasangan pembayaran/donasi dan perubahan saldo atomik
+- backend/blockchain/utils/proofStorage.ts  unggah, baca dan unduh bukti lokal atau Supabase Storage privat
+- backend/blockchain/tests/proofStorage.test.ts  tes Storage simulasi, akses staf dan kompatibilitas arsip
+- backend/blockchain/utils/recordIntegrity.ts  hitung ulang hash, verifikasi berkas dan kompatibilitas arsip
+- backend/blockchain/tests/phaseOne.test.ts  regresi konkurensi SQLite, audit dan verifikasi laporan
+- backend/blockchain/tests/paymentIntegrity.test.ts  regresi nominal, idempotensi dan konsistensi pembayaran
 - backend/blockchain/seed.ts           seed 5 transaksi, TIDAK membuat user
 - backend/blockchain/seed_admin.ts     CLI provisioning akun ADMIN awal (aman untuk produksi)
 - backend/blockchain/seed_demo.ts      CLI data demo fiktif non-PII + PNG bukti (non-production)
-- backend/blockchain/seed_poverty.ts   impor data kemiskinan 38 provinsi + 114 kota/kabupaten ke SQLite
+- backend/blockchain/tests/povertyMapping.test.ts  regresi impor, agregasi dan pencocokan kota/kabupaten
+- backend/blockchain/seed_poverty.ts   impor data kemiskinan 38 provinsi + 514 kabupaten/kota ke SQLite
 - backend/blockchain/sync_local_chain.ts memulihkan hash terkonfirmasi/dicabut ke node Hardhat lokal
 - backend/blockchain/data/             dataset referensi statis (poverty_provinces_38.json, poverty_cities.json)
 - backend/database.sqlite              DB aktif (+ -shm/-wal: jangan dihapus manual)
-- backend/uploads/                     file bukti (terproteksi AMIL/AUDITOR/ADMIN via /uploads)
+- backend/uploads/                     bukti lokal dan arsip lama (terproteksi AMIL/AUDITOR/ADMIN via /uploads)
 - backend/.env                         RAHASIA. Dilarang dibaca/dicetak nilainya.
   Lihat nama variabel saja: sed 's/=.*/=/' backend/.env
 
@@ -64,7 +82,7 @@ Frontend (React 19 + Vite 8 + Tailwind 3 + React Router 7 + TanStack Query + vie
 - frontend/src/pages/        public/ (LandingPage, ZakatCalculatorPage, PublicTransparencyPage, SandboxPayPage),
                              home/ (DonorHome, AmilHome, AuditorHome, AdminHome),
                              amil/ (MustahikPage), muzakki/ (MyDonationsPage), admin/ (NetworkMonitorPage, RolesPermissionsPage),
-                             shared/ (ProfilePage), Dashboard, Campaigns, CampaignDetail, DonationPayment,
+                             shared/ (ProfilePage, ProfileIdentity), Dashboard, Campaigns, CampaignDetail, DonationPayment,
                              NewDistributionRecord, OnChainExplorer, EvidenceGraph, PovertyMapping,
                              PublicVerify, anomalies/, audit/, export/, proofs/, reconciliation/
 - frontend/src/components/   Analytics, admin/ (TransactionDetailDrawer, PaymentWebhookMonitor),
@@ -72,19 +90,24 @@ Frontend (React 19 + Vite 8 + Tailwind 3 + React Router 7 + TanStack Query + vie
                              auth/, dashboard/, ethereum/, layout/, mapping/,
                              ui/ (inkl. SlideOverDrawer, PaginationBar, ErrorBoundary, badgeStatus)
 - frontend/src/utils/        api.ts (axios), format.ts, regions.ts, cityCoords.ts, zakat.ts
+- frontend/src/components/auth/MfaChallenge.tsx  pemasangan dan verifikasi dua langkah
+- frontend/src/components/auth/PasswordRecovery.tsx  permintaan tautan dan reset sandi
 - frontend/src/assets/       zakatchain-logo.png (mark logo geometris ETH)
 - frontend/tailwind.config.js  token desain (lihat docs/design/DESIGN_SYSTEM.md & DESIGN.md)
 
-Blockchain: kanonik di `blockchain/` (ZakatVerify.sol, Hardhat 2.29, Solidity 0.8.24). Workspace lama (`contracts/` dan `backend/contracts/`) telah dikonsolidasikan dan dihapus.
+Blockchain: kanonik di `blockchain/` (`contracts/ZakatVerify.sol`, `test/ZakatVerify.test.cjs` 27 unit tests, `scripts/deploy.cjs`, serta `hardhat.config.cjs` dengan optimizer & verifikasi Etherscan V2 Sepolia + Sourcify). Workspace lama (`contracts/` dan `backend/contracts/`) telah dikonsolidasikan dan dihapus.
 
 ## 4. Hak akses (diturunkan dari routes, verifikasi ulang bila route berubah)
-Role: USER, ADMIN, AMIL, AUDITOR. Login memakai USERNAME. Register selalu membuat USER.
+Role: USER, ADMIN, AMIL, AUDITOR. Login memakai email Supabase atau username akun lokal lama. Akun baru selalu mendapat USER pada login email terverifikasi pertama. Role dan token_version bersumber dari SQLite.
+Pendaftaran email melalui aplikasi mewajibkan nama lengkap dan nomor HP. Perubahan profil email memakai metadata Supabase full_name dan contact_phone. Kontak akun username disimpan terenkripsi di local_profiles. Jangan salin nama atau nomor HP ke log audit. Nomor HP belum terverifikasi. Jangan gunakan data ini untuk otorisasi atau laporan publik.
 - Publik: GET /campaigns, GET /campaigns/:id, GET /explorer/verify/*, GET /explorer/verify/lookup/:query,
-          POST /auth/login, POST /auth/register, POST /auth/logout,
+          POST /auth/login, POST /auth/register, POST /auth/logout, POST /auth/forgot-password,
           GET /public/transparency (agregat + non-PII), GET /public/distributions (paginated JSON + ?format=csv non-PII),
           GET /public/network, POST /payments/webhook, POST /payments/doku/notify (HMACSHA256),
           GET /payments/sandbox/session/:sessionId & POST /payments/sandbox/scan-confirm/:sessionId (non-production, token HMAC)
-- Login saja: GET /auth/me, PATCH /auth/password (ubah sandi akun sendiri), GET /donations/me/overview,
+- Pra-sesi: POST /auth/mfa/verify (tiket 5 menit untuk ADMIN dan AUDITOR lokal maupun email),
+  POST /auth/reset-password (kode Supabase dan cookie PKCE dari peramban yang meminta).
+- Login saja: GET /auth/me, GET dan PATCH /auth/profile (data diri pemilik sesi), PATCH /auth/password (ubah sandi akun sendiri), GET /donations/me/overview,
   dashboard/stats (non-PII & tanpa anomaly internal untuk USER), mapping (stats, recommendations, region/:r),
   payments (generate/session/create/status/verify dengan cek pemilik), POST /payments/sandbox/confirm/:sessionId (non-production)
 - AMIL+AUDITOR+ADMIN: GET /transactions, GET /transactions/:id, GET /donations, GET /uploads/*, GET /mustahik, GET /mustahik/:id
@@ -99,7 +122,7 @@ Role: USER, ADMIN, AMIL, AUDITOR. Login memakai USERNAME. Register selalu membua
 Endpoint baru WAJIB punya authenticate + authorize yang sesuai. Default: paling ketat.
 
 ## 5. Database (SQLite)
-Tabel: users, transactions, transaction_allocations, mustahik, campaigns, donations,
+Tabel: users, local_profiles, auth_sessions, mfa_factors, transactions, transaction_allocations, mustahik, campaigns, donations,
 payments, payment_events, anomalies, audit_logs, reconciliation_logs, poverty_stats.
 - Skema asli: sqlite3 backend/database.sqlite ".schema"
 - Migrasi harus ADITIF (ADD COLUMN / CREATE IF NOT EXISTS). Dilarang DROP, TRUNCATE,
@@ -116,6 +139,7 @@ payments, payment_events, anomalies, audit_logs, reconciliation_logs, poverty_st
 - Webhook pembayaran harus memverifikasi signature/secret sebelum mengubah status.
 - Setiap aksi yang mengubah data penting (verifikasi bukti, rekonsiliasi, resolve anomali)
   ditulis ke audit_logs lewat utils/auditLogger.ts.
+- Simpan bukti Supabase hanya di bucket privat melalui backend. Jangan ubah proof_url lama atau mengekspos kunci Storage. Lihat DEC-013.
 - Upload: batasi tipe & ukuran, nama acak. Jangan tambah endpoint yang membuka
   data penerima ke publik.
 - Jangan log data sensitif ke console. Error ke klien: pesan generik, detail hanya di log.
@@ -123,9 +147,9 @@ payments, payment_events, anomalies, audit_logs, reconciliation_logs, poverty_st
 
 ## 7. Masalah yang sudah diketahui (jangan diperbaiki diam-diam, laporkan dulu)
 - Workspace kontrak sudah terkonsolidasi ke `blockchain/` (workspace lama `contracts/` & `backend/contracts/` sudah dihapus per `DEC-007`).
-- File test & orphan telah dibersihkan atas permintaan pengguna (verifikasi melalui `tsc`, `oxlint`, `vite build`, `hardhat compile`, dan uji manual/live server).
+- Unit test smart contract kini tersedia di `blockchain/test/ZakatVerify.test.cjs` (`27` kasus uji lulus dan dijalankan otomatis di GitHub Actions CI); tes integrasi backend/frontend tetap mengandalkan `tsc`, `oxlint`, `vite build`, dan uji live/script eksternal sesuai kebijakan pembersihan repo.
 - paymentRoutes masih menjaga alias endpoint pembuat sesi (`generate`/`session`/`create`) dan legacy `/api/payment/generate` untuk kompatibilitas.
-- Data kemiskinan `poverty_stats` kini mencakup 38 Provinsi BPS dan 114 Kota/Kabupaten kalibrasi referensi (dapat ditimpa dengan impor JSON BPS resmi tingkat kota lewat `POST /api/mapping/import`).
+- Data kemiskinan `poverty_stats` kini mencakup 38 provinsi dan 514 kabupaten/kota Maret 2026 dengan verifikasi BPS sebagian (dapat ditimpa dengan impor JSON BPS resmi tingkat kota lewat `POST /api/mapping/import`).
 Sumber lengkap: agent-memory/KNOWN_ISSUES.md. Temuan baru dicatat di sana.
 
 ## 8. Protokol memori (di akhir setiap tugas)

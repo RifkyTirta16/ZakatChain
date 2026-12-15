@@ -50,13 +50,36 @@ subtask(TASK_NODE_SERVER_READY, async (args, hre, runSuper) => {
   }
 });
 
+const rawPrivateKey = (process.env.PRIVATE_KEY || "").trim();
+const deployerAccounts = /^(0x)?[0-9a-fA-F]{64}$/.test(rawPrivateKey) ? [rawPrivateKey] : [];
+
 module.exports = {
-  solidity: "0.8.24",
+  solidity: {
+    version: "0.8.24",
+    settings: {
+      optimizer: {
+        enabled: true,
+        runs: 200,
+      },
+    },
+  },
   networks: {
     hardhat: {},
     sepolia: {
-      url: process.env.SEPOLIA_RPC_URL || "",
-      accounts: process.env.PRIVATE_KEY ? [process.env.PRIVATE_KEY] : [],
+      chainId: 11155111,
+      url: (process.env.SEPOLIA_RPC_URL || "").trim(),
+      accounts: deployerAccounts,
     },
+  },
+  // Single string apiKey activates Etherscan API V2 in @nomicfoundation/hardhat-verify@2.1.3
+  // (per-network object keys trigger deprecated V1 API warnings).
+  etherscan: {
+    apiKey: (process.env.ETHERSCAN_API_KEY || "").trim(),
+  },
+  sourcify: {
+    enabled: true,
+  },
+  gasReporter: {
+    enabled: process.env.REPORT_GAS === "true",
   },
 };

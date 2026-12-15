@@ -131,6 +131,10 @@ const PovertyMapping = () => {
     });
   }, [filteredStats, selectedCode]);
 
+  const coverage = allStats.find(row => row.comparison2026)?.comparison2026;
+  const sources = new Set(allStats.map(row => row.source_name));
+  const source = sources.size === 1 ? allStats[0]?.source_name : null;
+
   const topThreeRegions = useMemo(
     () => [...allStats].sort((a, b) => parseFloat(b.priority_score) - parseFloat(a.priority_score)).slice(0, 3),
     [allStats]
@@ -256,7 +260,13 @@ const PovertyMapping = () => {
         </div>
       </header>
 
-      {isDemoData && (
+      {source && (
+        <p className="rounded-xl bg-mint px-4 py-3 text-sm text-forest-dark">
+          {source}. Titik menandai lokasi administratif wilayah.
+        </p>
+      )}
+      {sources.size > 1 && <p>Sumber data beragam. Lihat rincian tiap wilayah.</p>}
+      {isDemoData && !source && sources.size === 1 && (
         <div className="flex items-start gap-3 p-4 rounded-2xl border border-gold/40 bg-gold/10 text-forest-dark text-xs leading-relaxed">
           <Database size={16} className="text-forest-dark shrink-0 mt-0.5" />
           <p>
@@ -264,6 +274,27 @@ const PovertyMapping = () => {
             <span className="font-mono">poverty_stats</span> di basis data masih kosong sehingga angka tingkat kemiskinan dan populasi miskin berasal dari nilai bawaan server.
           </p>
         </div>
+      )}
+
+      {coverage && (
+        <Card className="space-y-2 p-4 text-sm text-forest-dark">
+          <h2 className="font-bold">Porsi penyaluran dan penduduk miskin · 2026 WIB</h2>
+          <p>
+            {formatNumber(coverage.reports)} laporan dengan bukti disetujui dan tidak dicabut
+            mencatat {formatIDR(coverage.total)} yang dapat dipetakan secara nasional pada tingkat {unitLabel}.
+          </p>
+          {coverage.excluded > 0 && (
+            <p>Lokasi belum dapat dipastikan untuk {formatIDR(coverage.excluded)} sehingga dikeluarkan dari perhitungan.</p>
+          )}
+          {coverage.total === 0 ? (
+            <p>Belum ada penyaluran yang dapat dibandingkan pada tingkat ini.</p>
+          ) : (
+            <p>
+              Selisih negatif berarti porsi dana tercatat lebih kecil dari porsi penduduk miskin.
+              Filter hanya mengubah daftar. Angka ini tidak menentukan hak zakat atau kebutuhan aktual.
+            </p>
+          )}
+        </Card>
       )}
 
       {/* Ringkasan Wilayah Aktif */}
@@ -309,7 +340,7 @@ const PovertyMapping = () => {
                 viewLevel === 'Provinsi' ? 'bg-primary text-white shadow-sm' : 'text-forest-dark hover:bg-mint/50'
               }`}
             >
-              Provinsi (38)
+              Provinsi ({PROVINCE_NAMES.length})
             </button>
             <button
               type="button"
@@ -332,7 +363,7 @@ const PovertyMapping = () => {
                 setSelectedCode(null);
               }}
             >
-              <option value="">Semua Provinsi (114 Kota/Kab.)</option>
+              <option value="">Semua Provinsi ({Object.values(INDONESIA_REGIONS).flat().length} Kota/Kab.)</option>
               {PROVINCE_NAMES.map((prov) => (
                 <option key={prov} value={prov}>
                   {prov}
@@ -345,7 +376,7 @@ const PovertyMapping = () => {
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={14} />
             <input
               type="text"
-              placeholder={viewLevel === 'Provinsi' ? 'Cari provinsi atau kode BPS…' : 'Cari kota/kabupaten atau kode…'}
+              placeholder={viewLevel === 'Provinsi' ? 'Cari provinsi atau kode wilayah…' : 'Cari kota/kabupaten atau kode…'}
               className="w-full bg-cream/60 border border-slate-200 pl-9 pr-3 py-2 rounded-xl text-xs sm:text-sm text-forest-dark outline-none focus:ring-2 focus:ring-primary/20"
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
@@ -567,7 +598,7 @@ const PovertyMapping = () => {
           <Card className="rounded-3xl p-5 bg-white border border-slate-200/80 shadow-card space-y-3">
             <div className="flex items-center justify-between gap-2">
               <h3 className="text-xs uppercase tracking-wider text-forest-dark font-extrabold flex items-center gap-1.5">
-                <TrendingUp size={15} className="text-primary" /> Daftar Prioritas Distribusi
+                <TrendingUp size={15} className="text-primary" /> Prioritas simulasi dan selisih 2026
               </h3>
               <span className="text-[11px] font-mono font-semibold text-slate-500">
                 {filteredStats.length} wilayah
@@ -592,8 +623,13 @@ const PovertyMapping = () => {
                     <div className="flex flex-col min-w-0 pr-2">
                       <span className="font-bold text-forest-dark truncate">{reg.region}</span>
                       <span className="text-[10px] text-slate-500">
-                        {reg.poverty_rate}% miskin · {reg.total_reports} laporan ({formatIDR(reg.total_distributed)})
+                        {reg.poverty_rate}% miskin · {reg.total_reports} laporan lintas tahun ({formatIDR(reg.total_distributed)})
                       </span>
+                      {reg.comparison2026?.difference != null && (
+                        <span className="mt-1 font-semibold text-forest-dark">
+                          Selisih 2026 {formatNumber(reg.comparison2026.difference)} poin persentase
+                        </span>
+                      )}
                     </div>
                     <Badge tone={statusBadge(reg.status).tone}>
                       {statusBadge(reg.status).label} · {reg.priority_score}

@@ -1,7 +1,7 @@
 import { Request, Response } from 'express';
 import { ReconciliationSchema, formatIssues, parsePagination } from '../utils/validation.js';
 import { runInTransaction } from '../models/db.js';
-import { logActivity } from '../utils/auditLogger.js';
+import { requireAuditLog } from '../utils/auditLogger.js';
 
 const buildPeriodFilter = (period: string | undefined): { clause: string; params: string[] } => {
   const clean = period?.trim() || '';
@@ -51,7 +51,7 @@ export const performReconciliation = async (req: Request, res: Response) => {
         [totalDonations, totalDistributions, balance, status, `Reconciliation for period: ${period || 'General'}`]
       );
 
-      return {
+      const entry = {
         reconId: insertResult?.lastID ? Number(insertResult.lastID) : null,
         totalDonations,
         totalDistributions,
@@ -59,16 +59,10 @@ export const performReconciliation = async (req: Request, res: Response) => {
         status,
         period: period || 'Semua Periode',
       };
+      await requireAuditLog(req, 'RUN_RECONCILIATION', 'RECONCILIATION', entry.reconId, null,
+        `${status} (balance: ${balance}, period: ${entry.period})`);
+      return entry;
     });
-
-    await logActivity(
-      req,
-      'RUN_RECONCILIATION',
-      'RECONCILIATION',
-      summary.reconId,
-      null,
-      `${summary.status} (balance: ${summary.balance}, period: ${summary.period})`
-    );
 
     const { reconId: _reconId, ...publicSummary } = summary;
     res.json({
@@ -138,10 +132,13 @@ export const getThreeWayReconciliation = async (req: Request, res: Response) => 
                 d.id AS donation_id, d.status AS donation_status, p.created_at
          FROM payments p
          LEFT JOIN donations d ON d.payment_reference = p.payment_session_id
-         WHERE (d.id IS NULL OR UPPER(p.status) != UPPER(d.status))
-           AND UPPER(p.status) NOT IN ('EXPIRED')
+         WHERE (d.id IS NULL OR p.amount != d.amount
+                OR CASE WHEN UPPER(p.status) IN ('SUCCESS','PAID') THEN 'CONFIRMED' ELSE UPPER(p.status) END IS NOT UPPER(d.status)
+                OR (SELECT COUNT(*) FROM donations peer WHERE peer.payment_reference = p.payment_session_id) > 1)
+           ${paymentTimeFilter}
          ORDER BY p.created_at DESC
-         LIMIT 50`
+         LIMIT 50`,
+        periodFilter.params
       ),
       (db as any).get(
         `SELECT
