@@ -1,5 +1,7 @@
 # Active Task / Recovery Checkpoint
 
+**2026-12-16 · codex/publish-handover** — [TERVERIFIKASI: git diff --cached --stat, TESTING.md T1–T6] Handover tim di atas main d5b7509, terpisah dari cleanup. Publikasi branch, issue dan Project diizinkan. Mulai dari AU1 dan CH1. Identitas A/B perlu diverifikasi sebelum assignment. Lihat [HANDOVER.md](../HANDOVER.md).
+
 **2026-12-15 · Publikasi GitHub** — [TERVERIFIKASI: git push --atomic] Enam branch fitur terkirim ke origin, termasuk codex/distribution-drafts dengan implementasi 6524b62. Main tidak berubah. Tinjauan dua arsip tanpa bukti tetap terpisah.
 
 **2026-12-15 · codex/distribution-drafts** — [TERVERIFIKASI: curl, Chromium 390 px, sqlite3, tsc, build, lint] Migrasi lokal setelah backup konsisten. Draf privat terenkripsi, finalisasi wajib bukti dan isi terkunci sejak final. Empat laporan lama identik dengan cadangan termasuk dua tanpa bukti. Tidak ada pengiriman ke chain. Tinjau arsip lama secara terpisah sebelum mempertimbangkan pencabutan.

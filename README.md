@@ -1,208 +1,117 @@
 # ZakatChain
 
-Platform **Web2 + Web3** untuk transparansi distribusi zakat: pencatatan bukti distribusi, deteksi anomali, audit trail, rekonsiliasi saldo, pemetaan kemiskinan Indonesia (38 provinsi + 514 kabupaten/kota), serta verifikasi hash publik on-chain berbasis Ethereum.
+Aplikasi untuk mencatat donasi dan penyaluran zakat, menyimpan bukti privat, meninjau laporan, serta membandingkan distribusi antarwilayah. Blockchain membuktikan pencatatan hash. Pemeriksaan kejadian di lapangan tetap menjadi tanggung jawab manusia.
 
-> **Prinsip Inti:** Pencatatan on-chain pada smart contract `ZakatVerify` hanya membuktikan bahwa **hash audit laporan tercatat pada blockchain**, bukan membuktikan kebenaran distribusi fisik di dunia nyata.
+**Mulai di [HANDOVER.md](HANDOVER.md)** untuk pembagian tugas dua anggota aktif. [Status fitur](PROJECT_STATE.md) · [Arsitektur dan API](ARCHITECTURE.md) · [Tes](TESTING.md) · [Masalah](KNOWN_ISSUES.md) · [Backlog](TASKS.md) · [Kontribusi](CONTRIBUTING.md) · [Panduan agen](AGENTS.md).
 
----
+[TERVERIFIKASI: git rev-parse HEAD, 16 Desember 2026] Audit memakai kode `b459f1e` di branch lokal `chore/cleanup-unused-files`. Panduan ini disesuaikan untuk `codex/publish-handover` dari basis `main` di `d5b7509`. Hasil audit awal perlu dikonfirmasi lagi pada checkout tim. **Rekomendasi rilis [ASUMSI] — tunda produksi.** Demo lokal dapat dilakukan tanpa kredensial layanan eksternal.
 
-## Struktur Workspace
+## Jalankan demo dari salinan bersih
 
-- `blockchain/` — Smart contract `ZakatVerify.sol` (`Hardhat 2.29`, `Solidity 0.8.24`, `Ownable2Step`, peran `registrar` terpisah, 1-slot packed struct), unit test suite (`27` kasus uji), script deploy lokal/Sepolia, dan verifikasi Etherscan V2 / Sourcify.
-- `backend/` — API server (`Express 5`, `TypeScript` via `tsx`, `SQLite` WAL mode, `ethers v6`, `Zod`, `multer`, cookie session `HttpOnly`).
-- `frontend/` — Antarmuka web (`React 19`, `Vite 8`, `Tailwind CSS 3`, `React Router 7`, `TanStack Query`, `viem`, `Leaflet`, `Recharts`).
-- `docs/` — Dokumentasi desain, audit keamanan, dan catatan sistem.
+[TERVERIFIKASI: tiga package-lock.json, npm ci, node -v, npm -v] Lingkungan uji Linux, Git, Node 24.19.0 dan npm 11.19.0. SQLite CLI berguna untuk inspeksi. Setiap direktori memiliki lockfile sendiri. Tidak ada instalasi npm di root.
 
----
+| Direktori | Komponen utama dalam lockfile | Fungsi |
+|---|---|---|
+| `frontend/` | React 19.3, Vite 8.3, Tailwind 3.4, React Router 7.18, TanStack Query 5, Axios, Leaflet, viem | Portal publik dan ruang kerja per peran |
+| `backend/` | Express 5.2, TypeScript 6, tsx, SQLite, Zod 4, Multer, bcrypt, ethers 6 | Sesi, API, penyimpanan bukti dan pencatatan hash |
+| `blockchain/` | Hardhat 2.29, Solidity 0.8.24, Mocha, Chai | Kontrak dan uji in-memory |
 
-## Prasyarat
+### 1. Siapkan lingkungan
 
-- **Node.js** >= 20 dan **npm**
-- **SQLite 3** (`sqlite3`, opsional untuk inspeksi atau backup manual)
-- **Git**
-
----
-
-## Panduan Setup Tim (Lokal)
-
-### 1. Clone Repo & Install Dependensi
+Jalankan dari root salinan baru. Untuk anggota yang belum punya akses ke branch ini, ikuti [cara menerima snapshot](HANDOVER.md). Jangan jalankan seeder pada data operasional.
 
 ```bash
-git clone https://github.com/RifkyTirta16/ZakatChain.git
-cd ZakatChain
-
-cd blockchain && npm install && cd ..
-cd backend && npm install && cd ..
-cd frontend && npm install && cd ..
+git status -sb
+node -v
+npm -v
+(cd backend && npm ci)
+(cd frontend && npm ci)
+(cd blockchain && npm ci)
 ```
 
-### 2. Siapkan File Environment (`.env`)
-
-Salin masing-masing template `.env.example` menjadi `.env` (file `.env` sengaja diabaikan Git agar secret tidak bocor):
+Buat konfigurasi sekali saja. Perintah ini menolak menimpa `backend/.env` yang sudah ada, membuat dua rahasia acak terpisah dan tidak mencetak nilainya. Jika sudah ada konfigurasi, gunakan yang sudah disiapkan untuk lingkungan tersebut. Mengganti kunci enkripsi memutus akses ke data terenkripsi lama.
 
 ```bash
-cp backend/.env.example backend/.env
-cp frontend/.env.example frontend/.env
+umask 077
+cd backend
+node --input-type=module <<'NODE'
+import { readFileSync, writeFileSync } from 'node:fs'
+import { randomBytes } from 'node:crypto'
+const data = readFileSync('.env.example','utf8').replace(/^(JWT_SECRET|AUTH_ENCRYPTION_KEY)=$/gm, line => line + randomBytes(32).toString('hex'))
+writeFileSync('.env', data, {flag:'wx',mode:0o600})
+NODE
+cd ..
+cp -n frontend/.env.example frontend/.env
+cp -n blockchain/.env.example blockchain/.env
 ```
 
-Isi variabel wajib di `backend/.env`:
-- `JWT_SECRET` — string acak minimal 32 karakter (buat cepat dengan `node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"`).
-- `AUTH_ENCRYPTION_KEY` — 32 byte acak kriptografis dalam 64 karakter hex, terpisah dari `JWT_SECRET`. Buat dan simpan di pengelola rahasia. Pertahankan kunci yang sama saat restart dan pemulihan cadangan. Kehilangan kunci membuat faktor MFA tidak dapat dibuka. Rotasi memerlukan enkripsi ulang.
-- `AUTH_REDIRECT_ORIGIN` — origin frontend untuk pemulihan email, misalnya `http://localhost:5173`. Gunakan HTTPS di produksi.
-- `PAYMENT_WEBHOOK_SECRET` — secret acak bebas untuk dev lokal / sandbox webhook.
-- `BLOCKCHAIN_PRIVATE_KEY` — saat menjalankan node Hardhat lokal (`npm run node:local`), gunakan private key akun `#0` yang dicetak di terminal Hardhat **hanya untuk pengembangan lokal**.
-- `DOKU_CLIENT_ID`, `DOKU_SECRET_KEY`, `DOKU_API_KEY` *(opsional)* — bila ingin menguji Checkout QRIS DOKU Sandbox; tanpa ini, mode QRIS Sandbox lokal tetap berjalan.
+| Contoh | Pengaturan |
+|---|---|
+| [backend/.env.example](backend/.env.example) | Server, sesi, asal peramban, Storage, email, pembayaran, RPC. Registrasi publik dimatikan untuk demo. Gunakan akun CLI. |
+| [frontend/.env.example](frontend/.env.example) | Semua `VITE_*` terbuka bagi browser. Saat pengembangan, `/api` dan `/uploads` diteruskan Vite ke port 5000. |
+| [blockchain/.env.example](blockchain/.env.example) | Kosongkan kredensial jaringan untuk pengujian. Konfigurasi Sepolia bukan bagian dari demo. |
 
-Di `frontend/.env`, nilai default sudah cocok untuk pengembangan lokal (`VITE_API_URL=http://localhost:5000/api`, `VITE_RPC_URL=http://127.0.0.1:8545`, `VITE_CHAIN_ID=31337`).
+[TERVERIFIKASI: backend/blockchain/index.ts:33, backend/blockchain/middleware/upload.ts:9, backend/blockchain/seed_demo.ts:152, backend/blockchain/sync_local_chain.ts:22] Untuk CLI dan upload, ekspor `NODE_ENV`, `DATABASE_PATH` dan `UPLOAD_DIR` lewat proses sebelum Node dimulai. Sejumlah pemeriksaan berjalan sebelum dotenv. Gunakan path absolut yang sama di setiap terminal. Untuk langkah berikut cukup gunakan path standar pada clone baru dan pastikan tidak ada variabel warisan yang menunjuk layanan nyata.
 
-### 3. Jalankan Blockchain Lokal & Deploy Kontrak
+### 2. Isi data fiktif
 
-Buka **Terminal 1**:
-```bash
-cd blockchain
-npm run node:local
-```
+Buka **Bash** dari root clone baru. Masukkan sandi unik ketika diminta. Pilih username Admin yang berbeda dari ketiga username demo. Sandi lokal perlu 10–128 karakter, memuat huruf besar, huruf kecil dan angka. Hindari sandi umum. Gunakan akun sendiri untuk tiap anggota di lingkungan bersama. Akun demo berbagi satu sandi lokal untuk latihan di mesin terpisah.
 
-Buka **Terminal 2** (deploy `ZakatVerify.sol` ke node lokal):
-```bash
-cd blockchain
-npm run compile
-npm run deploy:local
-```
-Pastikan `ZAKAT_CONTRACT_ADDRESS` di `backend/.env` dan `VITE_ZAKAT_CONTRACT_ADDRESS` di `frontend/.env` sesuai dengan alamat kontrak hasil deploy (default Hardhat akun #0 deploy pertama: `0x5FbDB2315678afecb367f032d93F642f64180aa3`).
-
-### 4. Inisialisasi Database, Data Demo & Akun Admin
-
-Masih di **Terminal 2**:
 ```bash
 cd backend
-
-# 1. Buat akun ADMIN awal (isi username & sandi kuat: min 10 karakter, huruf besar+kecil+angka)
-ADMIN_USERNAME=admin ADMIN_PASSWORD='GantiSandiKuat123' npm run create:admin
-
-# 2. Opsi A: Hanya impor 38 provinsi + 514 kabupaten/kota Maret 2026
-npm run seed:poverty
-
-# 2. Opsi B: Impor data kemiskinan + program zakat, mustahik, donasi, & laporan demo fiktif
-# Tambah '-- --with-users' & DEMO_PASSWORD jika ingin langsung membuat akun demo_muzakki / demo_amil / demo_auditor
-DEMO_PASSWORD='GantiSandiDemo123' npm run seed:demo -- --with-users
+export NODE_ENV=development
+export BLOCKCHAIN_RPC_URL=http://127.0.0.1:1
+export BLOCKCHAIN_PRIVATE_KEY=''
+read -r -p 'Username Admin lokal (3–64 huruf, angka, titik, garis bawah atau tanda hubung): ' ADMIN_USERNAME
+read -r -s -p 'Sandi Admin lokal: ' ADMIN_PASSWORD
+echo
+export ADMIN_USERNAME ADMIN_PASSWORD
+npm run create:admin
+unset ADMIN_USERNAME ADMIN_PASSWORD
+read -r -s -p 'Sandi akun demo: ' DEMO_PASSWORD
+echo
+export DEMO_PASSWORD
+npm run seed:demo -- --with-users
+unset DEMO_PASSWORD
 ```
 
-> **Catatan Jika Node Hardhat Lokal Direstart:** State node Hardhat lokal bersifat sementara di memori. Setelah menjalankan ulang `npm run node:local` + `npm run deploy:local`, pulihkan hash laporan `CONFIRMED`/`REVOKED` dari SQLite dengan perintah:
-> ```bash
-> cd backend && npm run sync:local-chain
-> ```
+[TERVERIFIKASI: backend/blockchain/seed_admin.ts, backend/blockchain/seed_demo.ts:56–88, uji SQLite sementara] Admin memakai username yang dipilih. Seeder menambah `demo_muzakki`, `demo_amil` dan `demo_auditor` jika belum ada. Pada DB kosong hasilnya empat akun termasuk Admin, tiga kampanye, tiga mustahik, tiga donasi, tiga laporan simulasi serta 552 baris kemiskinan. Satu laporan simulasi sengaja tanpa bukti untuk menguji anomali. API finalisasi baru mewajibkan bukti. Seeder tidak mengganti sandi akun yang sudah ada dan melewati data domain bila sudah ada kampanye atau transaksi. `npm run seed:poverty` memperbarui data wilayah tersendiri. Lakukan backup terlebih dahulu.
 
-*(Jika tim Anda menerima snapshot arsip privat berisi `database.sqlite` + `uploads/`, letakkan kedua berkas tersebut ke folder `backend/` lalu jalankan `npm run sync:local-chain` setelah Hardhat lokal menyala.)*
+### 3. Jalankan dua terminal
 
-### 5. Jalankan Backend & Frontend
-
-- **Terminal 2 (Backend — port `5000`):**
-  ```bash
-  cd backend
-  npm run dev
-  ```
-- **Terminal 3 (Frontend — port `5173`):**
-  ```bash
-  cd frontend
-  npm run dev
-  ```
-
-Buka **`http://localhost:5173`** di browser.
-
----
-
-## Pengujian Otomatis Smart Contract (`blockchain/`)
+Terminal API dari root. Express mendengarkan tanpa pembatasan host, jadi gunakan lingkungan terisolasi dan batasi koneksi masuk melalui firewall. Port RPC 1 dipilih untuk menonaktifkan koneksi ke node lokal selama demo. Jangan isi signer.
 
 ```bash
-cd blockchain
-
-# Jalankan 27 unit test Hardhat (deploy, register, delegated registrar, sticky revoke, Ownable2Step, ABI)
-npm test
-
-# Jalankan unit test disertai laporan estimasi gas per method
-npm run test:gas
+cd backend
+NODE_ENV=development BLOCKCHAIN_PRIVATE_KEY='' BLOCKCHAIN_RPC_URL=http://127.0.0.1:1 npm run dev
 ```
 
----
-
-## Deployment & Verifikasi Sepolia Testnet (Etherscan V2)
-
-1. Siapkan `blockchain/.env` dari template `blockchain/.env.example`:
-   ```bash
-   cp blockchain/.env.example blockchain/.env
-   ```
-   Isi variabel berikut dengan **wallet testnet khusus (jangan gunakan wallet berisi dana utama)**:
-   - `SEPOLIA_RPC_URL` — endpoint JSON-RPC Sepolia (mis. `https://ethereum-sepolia-rpc.publicnode.com`).
-   - `PRIVATE_KEY` — 64 karakter hex private key deployer testnet.
-   - `ETHERSCAN_API_KEY` — API key terpadu Etherscan V2 (`https://etherscan.io/apidashboard`).
-
-2. Deploy kontrak `ZakatVerify` ke Sepolia (script menunggu 5 konfirmasi blok sebelum verifikasi):
-   ```bash
-   cd blockchain
-   npm run compile
-   npm run deploy:sepolia
-   ```
-
-3. Verifikasi source code di Etherscan V2 & Sourcify:
-   ```bash
-   cd blockchain
-   npm run verify:sepolia -- <CONTRACT_ADDRESS>
-   ```
-
-4. Catat alamat kontrak terdeploy pada `backend/.env` (`ZAKAT_CONTRACT_ADDRESS`), `frontend/.env` (`VITE_ZAKAT_CONTRACT_ADDRESS` & `VITE_CHAIN_ID=11155111`), serta tabel registri di bawah.
-
-### Kontrak Terverifikasi (Deployment Registry)
-
-| Kontrak | Jaringan | Chain ID | Alamat Kontrak | Etherscan Verified Source | Governance |
-|---|---|---|---|---|---|
-| `ZakatVerify` | Hardhat Local | `31337` | `0x5FbDB2315678afecb367f032d93F642f64180aa3` *(deterministik dev)* | Node lokal (tanpa explorer) | EOA Dev Hardhat `#0` |
-| `ZakatVerify` | Ethereum Sepolia | `11155111` | `Belum di-deploy (isi pasca deploy:sepolia)` | `https://sepolia.etherscan.io/address/<CONTRACT_ADDRESS>#code` | Disarankan **Safe Multisig** |
-
----
-
-## Pemeriksaan Kualitas Kode & Build
+Terminal antarmuka dari root. Gunakan loopback karena konfigurasi bawaan Vite juga dapat mendengarkan di LAN.
 
 ```bash
-# Smart contract compile & unit test suite
-cd blockchain && npm run compile && npm test
-
-# Backend typecheck
-cd backend && npx tsc --noEmit
-
-# Frontend typecheck, linter, dan production build
-cd frontend && npx tsc -b && npm run lint && npm run build
+cd frontend
+npm run dev -- --host 127.0.0.1 --strictPort
 ```
 
----
+Buka [beranda](http://127.0.0.1:5173), lalu [login](http://127.0.0.1:5173/login) dengan username. Admin dan Auditor perlu memasangkan autentikator. Simpan kode pemulihan secara pribadi. Coba **Catat Distribusi** sebagai Amil, simpan draf tanpa berkas, muat ulang dan lanjutkan dengan berkas fiktif. Tanpa node, hash berstatus menunggu. Jangan membuat laporan kedua. Gunakan `Ctrl+C` di kedua terminal saat selesai.
 
-## Threat Model & Security Assumptions
+```bash
+curl -fsS http://127.0.0.1:5000/health
+curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:5173/api/campaigns
+curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:5173/api/transactions/drafts
+```
 
-### 1. Batas Pembuktian On-Chain (Core Security Invariant)
-- Smart contract `ZakatVerify` hanya menyimpan `mapping(bytes32 => Report)` berisi `{ exists, revoked, timestamp }` dan event `ReportRegistered` / `ReportRevoked`.
-- **Apa yang dibuktikan:** hash laporan tertentu (`bytes32`) benar tercatat pada waktu blok `timestamp` dan belum dicabut oleh pemilik kontrak.
-- **Apa yang TIDAK dibuktikan:** blockchain tidak dapat memverifikasi bahwa beras/uang benar diterima mustahik secara fisik di lapangan. Kebenaran operasional tetap bergantung pada bukti dokumen `/uploads` (tervalidasi SHA-256 `file_hash`), peninjauan Auditor, deteksi anomali, dan rekonsiliasi tiga arah.
+Harapkan `{"status":"ok"}`, `200` dan `401` tanpa sesi. Health hanya menunjukkan proses merespons. Lanjutkan ke [TESTING.md](TESTING.md) untuk menguji perilaku aplikasi.
 
-### 2. Trust Model Smart Contract (`Ownable2Step` + Delegated `Registrar` + Multisig Safe)
-- **Tata Kelola Berlapis (`ZakatVerify.sol`):** Kontrak memisahkan wewenang harian pencatatan hash (`registrar` yang diatur lewat `setRegistrar(address)`) dari wewenang pemerintahan & pencabutan (`owner` yang mendukung **2-step ownership transfer** via `transferOwnership` -> `acceptOwnership` / `cancelOwnershipTransfer`).
-- **Arsitektur Hot-Signer Minimal:** Kunci `BLOCKCHAIN_PRIVATE_KEY` di server backend cukup ditetapkan sebagai `registrar` agar pencatatan `registerReport` berjalan *walletless* tanpa memegang kendali `revokeReport`, `setRegistrar`, ataupun `transferOwnership`.
-- **Rekomendasi Produksi Penuh:** Pindahkan `owner()` pasca-deploy menuju **Safe (Gnosis Safe) Multisig (2-of-3 / 3-of-5)** milik pengurus + auditor independen; bila hot-signer `registrar` terindikasi bocor, Multisig dapat langsung mencabut aksesnya lewat `setRegistrar(address(0))` tanpa perlu *redeploy* kontrak.
+## Integrasi opsional dan batas operasi
 
-### 3. Derivasi Hash & Verifikasi Independen di Explorer
-- Backend menghitung sidik jari kanonik SHA-256 (`audit_hash`, 64 karakter hex) atas data penyaluran + `record_id` + 128-bit CSPRNG `audit_salt`, lalu mengubah string hex tersebut menjadi kunci `bytes32` via `ethers.id(audit_hash)` (`keccak256(toUtf8Bytes(audit_hash))`) sebelum memanggil `registerReport(bytes32, uint256)`.
-- Untuk memverifikasi laporan langsung di **Read Contract** Etherscan tanpa mempercayai backend, gunakan nilai **`On-Chain Key (bytes32)`** yang ditampilkan pada rincian kriptografi di portal `/verify` (bukan teks SHA-256 mentah) ketika memanggil `verifyReport(bytes32)`.
+[TERVERIFIKASI: blockchain/hardhat.config.cjs:12–50, backend/blockchain/sync_local_chain.ts] `npm run node:local` memicu **deploy dan replay otomatis**. Ini dapat menulis metadata ke SQLite. Jangan jalankan pada DB aktif. Setelah izin eksplisit dan dengan DB uji terpisah, gunakan `cd blockchain` lalu `npm run node:local -- --hostname 127.0.0.1`, periksa chain ID 31337, bytecode, alamat hasil hook dan status replay. Samakan alamat kontrak di API dan frontend. Hindari deploy kedua. Gunakan hanya akun pengembangan lokal di lingkungan terisolasi. Pengujian kontrak in-memory tidak memerlukan perintah ini. Tidak ada deploy eksternal yang diverifikasi pada audit ini.
 
-### 4. Batas Privasi & Zero On-Chain PII
-- Identitas penerima (`recipient_name`, data `mustahik`), informasi donatur pribadi, `audit_salt`, dan berkas bukti (`/uploads/*`) **tidak pernah ditulis ke smart contract** maupun dikembalikan oleh endpoint publik (`/api/public/*`, `/api/explorer/verify/*`).
-
-### 5. Kontrol Keamanan Lintas Stack (Audit & Hardening 2026-12-03)
-- **Integrasi RPC & Sepolia:** Endpoint verifikasi publik dan pemindai anomali menerapkan `withTimeout()` RPC agar node offline tidak menggantung permintaan HTTP; konfirmasi `registerReport` mendukung tunggu transaksi hingga `45s` (`CHAIN_TX_WAIT_TIMEOUT_MS`) disertai pemeriksaan receipt/mempool agar retry tidak menumpuk transaksi duplikat.
-- **Integritas Bukti & Pembayaran:** Verifikasi publik menolak memberi label *"Tercatat & Utuh"* jika bukti internal berstatus `REJECTED` atau masih `PENDING`; webhook gateway & notifikasi DOKU wajib menyertakan `amount` dan lolos validasi window timestamp replay sebelum penyelesaian saldo.
-- **Keamanan Frontend:** Pratinjau PDF di staff workspace dibatasi khusus jalur `/uploads/*` dan dirender dalam `<iframe sandbox="">`, serta tampilan URL RPC browser menyamarkan token/API key. Histori audit dan resolusinya didokumentasikan pada [`agent-memory/KNOWN_ISSUES.md`](agent-memory/KNOWN_ISSUES.md).
-
----
+[TERVERIFIKASI: backend/blockchain/controllers/paymentController.ts:167–171,406–504, backend/blockchain/utils/doku.ts:25–37] DOKU memakai ID klien dan secret server. URL contoh menunjuk sandbox. Webhook generik memerlukan rahasia mandiri. Pisahkan data uji dan produksi. Tanpa konfigurasi DOKU di produksi, pembuatan sesi mengembalikan 503. Periksa [kriteria rilis](HANDOVER.md) sebelum menyiapkan integrasi nyata.
 
 ## Penyimpanan privat bukti penyaluran
+
+[TERVERIFIKASI: backend/blockchain/utils/proofStorage.ts, backend/blockchain/tests/proofStorage.test.ts] Alur jarak jauh diuji dengan simulasi. Konfigurasi layanan aktif belum diperiksa.
 
 Secara bawaan, unggahan baru masuk ke `backend/uploads/`. Aplikasi mendukung Supabase Storage untuk unggahan baru tanpa memindahkan arsip atau mengubah skema SQLite. Semua pratinjau tetap melalui `GET /uploads/:filename` di Express. Hanya AMIL, AUDITOR dan ADMIN yang dapat mengakses bukti yang terhubung ke laporan. Aplikasi memeriksa SHA-256 sebelum mengirim berkas.
 
@@ -222,10 +131,12 @@ Secara bawaan, unggahan baru masuk ke `backend/uploads/`. Aplikasi mendukung Sup
 
 ## Masuk dengan Supabase Auth
 
+[TERVERIFIKASI: backend/blockchain/utils/supabaseAuth.ts, backend/blockchain/controllers/recoveryController.ts] Gunakan satu origin sepanjang pengujian. Jika membuka 127.0.0.1, selaraskan URL di bawah dan di konfigurasi.
+
 1. Di `backend/.env`, isi `SUPABASE_URL` dan `SUPABASE_PUBLISHABLE_KEY` dari proyek Supabase serta pertahankan `JWT_SECRET` lokal. Jangan gunakan service role. Jalankan ulang backend setelah perubahan konfigurasi.
 2. Aktifkan Email dan Confirm Email di Supabase Auth. Arahkan **Site URL** ke halaman login aplikasi, misalnya `http://localhost:5173/login` untuk Vite lokal. Untuk pendaftaran di luar anggota tim, ikuti [panduan SMTP Supabase](https://supabase.com/docs/guides/auth/auth-smtp). Pastikan `ALLOW_PUBLIC_REGISTRATION` tidak bernilai `false` jika pendaftaran publik diizinkan.
-3. Cadangkan `backend/database.sqlite` saat server berhenti sebelum migrasi pertama. Inisialisasi SQLite menambahkan `users.supabase_id` dengan indeks unik. Akun lama tetap memakai username, ID dan role semula. Mendaftar dengan email menghasilkan akun terpisah, tanpa mewarisi hak akses atau riwayat akun lama.
-4. Di `/register`, masukkan email dan kata sandi, ikuti tautan konfirmasi, lalu masuk di `/login`. UUID akun terverifikasi mendapat alias lokal dan role `USER` pada login pertama. Jika pendaftaran ditutup, akun email yang belum dipetakan juga tidak dapat masuk.
+3. Cadangkan `backend/database.sqlite` mengikuti [T6](TESTING.md) sebelum migrasi pertama. Inisialisasi SQLite menambahkan `users.supabase_id` dengan indeks unik. Akun lama tetap memakai username, ID dan role semula. Mendaftar dengan email menghasilkan akun terpisah, tanpa mewarisi hak akses atau riwayat akun lama.
+4. Di `/register`, masukkan nama lengkap, nomor HP, email dan kata sandi, ikuti tautan konfirmasi, lalu masuk di `/login`. UUID akun terverifikasi mendapat alias lokal dan role `USER` pada login pertama. Jika pendaftaran ditutup, akun email yang belum dipetakan juga tidak dapat masuk.
 5. Setelah pembaruan Phase 2, semua pengguna masuk ulang sekali. Sesi aplikasi berlaku maksimal 24 jam. Server menyimpan token Supabase terenkripsi di SQLite, memperbaruinya saat diperlukan dan memeriksa UUID untuk akses privat. Gangguan Supabase dapat menunda akses akun email. Akun username tetap lokal.
 
 ### Tampilan kata sandi dan email akun
@@ -253,9 +164,11 @@ Pertahankan `{{ .ConfirmationURL }}` sebagai tujuan tombol. Periksa pratinjau, s
 
 ## Hak Akses & Keamanan Ringkas
 
-- **Role**: `USER` (Muzakki/publik terdaftar), `AMIL`, `AUDITOR`, dan `ADMIN`. Login menggunakan email atau username lokal dengan sesi berbasis cookie **`HttpOnly` (`zakat_session`)**.
-- **Perlindungan Keamanan**: Hash kata sandi lokal `bcrypt`, pencabutan sesi via `token_version` saat ganti sandi/perubahan role, account lockout lokal setelah 5 percobaan gagal login (15 menit), proteksi CSRF Origin/Referer, validasi input `Zod`, magic-byte upload & sandbox header pada `/uploads/*`, serta validasi timestamp dan nominal pada webhook DOKU.
-- **Deploy Produksi**: Wajib menggunakan HTTPS reverse proxy, `NODE_ENV=production`, `TRUST_PROXY`, `CORS_ORIGIN` & `PUBLIC_FRONTEND_URL` eksplisit, rotasi `JWT_SECRET` & `PAYMENT_WEBHOOK_SECRET`, dompet signer baru non-Hardhat, dan backup berkala `backend/database.sqlite` + `backend/uploads/`.
+[TERVERIFIKASI: backend/blockchain/middleware/auth.ts, backend/blockchain/index.ts] Konfigurasi produksi berikut adalah target operasional. Belum ada validasi lingkungan produksi.
+
+- **Peran** — `USER` (Muzakki/publik terdaftar), `AMIL`, `AUDITOR`, dan `ADMIN`. Login menggunakan email atau username lokal dengan sesi berbasis cookie **`HttpOnly` (`zakat_session`)**.
+- **Perlindungan** — Hash kata sandi lokal `bcrypt`, pencabutan sesi via `token_version` saat ganti sandi/perubahan role, account lockout lokal setelah 5 percobaan gagal login (15 menit), proteksi CSRF Origin/Referer, validasi input `Zod`, magic-byte upload & sandbox header pada `/uploads/*`, serta validasi timestamp dan nominal pada webhook DOKU.
+- **Operasi produksi** — Wajib menggunakan HTTPS reverse proxy, `NODE_ENV=production`, `TRUST_PROXY`, `CORS_ORIGIN` & `PUBLIC_FRONTEND_URL` eksplisit, rotasi `JWT_SECRET` & `PAYMENT_WEBHOOK_SECRET`, dompet signer baru non-Hardhat, dan backup berkala `backend/database.sqlite` + `backend/uploads/`.
 
 ## Pemetaan kemiskinan Maret 2026
 
@@ -310,3 +223,13 @@ SOFTWARE.
 [TERVERIFIKASI: backend/blockchain/controllers/transactionController.ts, backend/blockchain/models/db.ts] Periksa semua data sebelum menekan **Finalisasi laporan**. API `POST /api/transactions` mewajibkan berkas JPG, PNG, atau PDF maksimal 5 MB melalui multipart `proof_file`. Pengiriman dari formulir menyertakan `draft_id` dan `draft_version`. Draf tidak masuk angka distribusi, antrean audit bukti atau blockchain. Jika penyimpanan bukti gagal, draf tetap tersedia. Jika sambungan terputus, periksa riwayat dan draf sebelum mengirim ulang.
 
 [TERVERIFIKASI: backend/blockchain/utils/recordIntegrity.ts, backend/blockchain/sync_local_chain.ts] Setelah finalisasi, data inti, alokasi dan referensi berkas terkunci juga ketika blockchain belum mengonfirmasi. Jika node gagal, gunakan rekonsiliasi atas laporan yang sama. Laporan lama tanpa bukti tidak didaftarkan ulang. Auditor masih bisa menilai bukti. Admin dapat mencabut laporan yang sudah tercatat dengan alasan. Hash tetap menjadi riwayat pencatatan dan tidak menjamin kebenaran distribusi di lapangan.
+## Referensi jaringan untuk operator
+
+[TERVERIFIKASI: backend/blockchain/utils/web3.ts:3–14, blockchain/hardhat.config.cjs, blockchain/scripts/deploy.cjs, blockchain/package.json] Gunakan [T3](TESTING.md) untuk tes sementara atau `npm run test:gas` dari `blockchain/` untuk estimasi gas. Baca [batas kepercayaan](ARCHITECTURE.md) dan [aturan kontrak](blockchain/AGENTS.md) sebelum pekerjaan jaringan.
+
+| Jaringan | Chain ID | Acuan |
+|---|---|---|
+| Hardhat | 31337 | Alamat cadangan dev `0x5FbDB2315678afecb367f032d93F642f64180aa3`. Validasi lagi terhadap keluaran hook dan bytecode setiap memulai node. |
+| Sepolia | 11155111 | Belum ada alamat deployment terverifikasi pada registri repo saat audit. |
+
+Khusus setelah persetujuan terpisah untuk Sepolia, siapkan akun testnet khusus dan variabel pada `blockchain/.env.example` melalui penyimpanan rahasia. Dari `blockchain/`, skrip `npm run deploy:sepolia` menunggu lima konfirmasi sebelum tahap `npm run verify:sepolia -- <alamat>`. Catat SHA sumber, versi compiler, alamat publik, transaksi, hasil verifikasi Etherscan/Sourcify dan pemegang peran. Selaraskan `ZAKAT_CONTRACT_ADDRESS`, `VITE_ZAKAT_CONTRACT_ADDRESS`, `VITE_CHAIN_ID` dan RPC masing-masing. Build ulang frontend. Semua URL frontend harus aman dibaca publik. Langkah ini tidak dijalankan selama handover.
