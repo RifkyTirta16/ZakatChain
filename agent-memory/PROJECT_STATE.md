@@ -1,5 +1,11 @@
 # Project State
 
+## 16 Desember 2026 · checkpoint serah terima
+
+[TERVERIFIKASI: git rev-parse HEAD sebelum dokumentasi, TESTING.md T1–T6] Kode b459f1e pada basis lokal. Gunakan [matriks status aktif](../PROJECT_STATE.md). Kontrak 27/27, API 107/133, tes frontend terhenti di TS2307. DB demo memuat 38 provinsi dan 514 kabupaten/kota. Produksi belum direkomendasikan.
+
+## Arsip 3 Desember · angka lama tidak berlaku untuk snapshot ini
+
 **As of:** 2026-12-03 · **Branch:** `feat/web3-portfolio-audit-tests` (bercabang dari `main` `a3b8983` @ `https://github.com/RifkyTirta16/ZakatChain.git`) · **Size:** `~5,6 MB` tanpa `node_modules`/`.git`.
 
 - **Blockchain (`blockchain/`):** Workspace kanonik Hardhat `2.29` + Solidity `0.8.24` (`ZakatVerify.sol` v2: `Ownable2Step`, peran `registrar` terdelegasi, 1-slot packed `uint64` struct + optimizer `runs: 200`); `npx hardhat compile --force` bersih tanpa warning; **unit test suite `blockchain/test/ZakatVerify.test.cjs` (`27/27 passing`)** dengan efisiensi gas (`689,460` deploy, `48,892` avg `registerReport`); konfigurasi deploy Sepolia (`scripts/deploy.cjs` dengan 5 konfirmasi) dan verifikasi **Etherscan V2 + Sourcify** (`hardhat.config.cjs`, `.env.example`), serta GitHub Actions CI menjalankan `npm test`; paket bersih `zakatchain-blockchain` (`npm ci --dry-run` lulus). Folder lama `contracts/` & `backend/contracts/` telah dihapus per `DEC-007`.

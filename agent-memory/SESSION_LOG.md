@@ -1,5 +1,16 @@
 # Session Log
 
+## 2026-12-16 — Persiapan publikasi handover
+- [TERVERIFIKASI: git fetch origin main] Branch codex/publish-handover memakai basis d5b7509 dan mempertahankan kode di main.
+- [TERVERIFIKASI: git diff --cached --stat] Perubahan terbatas pada dokumentasi dan tiga contoh konfigurasi.
+- [TERVERIFIKASI: GitHub MCP search_issues, search_prs] Sebelum publikasi tidak ada issue yang ditemukan. PR #1 dan #13 menjadi rujukan tugas dependensi.
+
+## 2026-12-16 — Serah terima tim (codex/team-handover)
+- [TERVERIFIKASI: git diff, git ls-files] Dokumentasi di root, panduan agen, memori dan tiga contoh konfigurasi untuk frontend, backend dan blockchain.
+- [TERVERIFIKASI: TESTING.md T0–T4] Instalasi bersih, backend 107 lulus dan 26 gagal, TS2307 di suite UI, build/lint/tipe lulus, kontrak 27/27. Audit npm menemukan risiko di tiga paket.
+- [TERVERIFIKASI: TESTING.md T5–T6] Smoke HTTP dan Chromium, overflow halaman transparansi pada HP, SQLite demo dipulihkan dan FK bersih.
+- [TERVERIFIKASI: GitHub MCP, TASKS.md] Dua PR terbuka. Dua puluh kartu lokal dengan A dan B masing-masing 37 poin. Publikasi memerlukan izin.
+
 ## 2026-12-15 — Sinkronisasi GitHub
 - [TERVERIFIKASI: git log, git diff --check] Enam commit fitur belum ada di origin sebelum sinkronisasi. Konfigurasi aktif, basis data, dan lampiran lokal tidak disertakan.
 - [TERVERIFIKASI: git push --atomic] feat/phase-three-proof-storage, feat/poverty-map-2026, codex/distribution-gap-2026, codex/local-lan-preview, codex/fix-proof-upload dan codex/distribution-drafts terkirim.
