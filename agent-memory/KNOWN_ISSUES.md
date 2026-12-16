@@ -1,5 +1,11 @@
 # Known Issues / Verification Limits
 
+## 16 Desember 2026 · temuan aktif
+
+[TERVERIFIKASI: TESTING.md T1–T6] Lihat [daftar aktif](../KNOWN_ISSUES.md) untuk kegagalan suite, dependensi, overflow transparansi, guard CLI, replay dan pemulihan. Kontrak saat ini lulus 27 tes dalam memori. Kegagalan Hardhat lama dan hasil audit dependensi lama di bawah bersifat historis.
+
+## Arsip berdasarkan tanggal dan branch
+
 - 2026-12-13 [TERVERIFIKASI: backend/blockchain/tests/supabaseAuth.test.ts, backend/blockchain/tests/phaseTwo.test.ts] Reset dan refresh diuji dengan simulasi. SMTP dan Redirect URLs proyek aktif belum diuji. MFA diterapkan di API ZakatChain. Kehilangan autentikator sekaligus kode pemulihan belum dapat ditangani mandiri. [ASUMSI] Satu proses backend untuk koordinasi refresh.
 
 - 2026-12-12 [TERVERIFIKASI: backend/blockchain/tests/phaseOne.test.ts, backend/blockchain/tests/paymentIntegrity.test.ts] Phase 1 menangani benturan transaksi, mutasi tanpa audit, ketidaksesuaian pembayaran dan verifikasi hash tersimpan tanpa penghitungan ulang. Batas cakupan — hash lama tidak mengikat rincian alokasi. Pengujian memakai SQLite terisolasi, provider simulasi dan RPC simulasi. Tidak ada transaksi eksternal.

@@ -1,58 +1,88 @@
-# ZakatChain — Architecture Reference
+# Arsitektur dan kontrak integrasi ZakatChain
 
-**Updated:** 2026-12-13 · Synchronized with [agent-memory/ARCHITECTURE.md](agent-memory/ARCHITECTURE.md).
+[TERVERIFIKASI: frontend/src/main.tsx, frontend/src/MainApp.tsx, backend/blockchain/index.ts:31–190, blockchain/contracts/ZakatVerify.sol] Peta audit `b459f1e`. [Catatan implementasi](agent-memory/ARCHITECTURE.md) dan [keputusan teknis](agent-memory/DECISIONS.md) melengkapi dokumen ini.
 
-## Monorepo Layout
-
+```mermaid
+flowchart LR
+  U[Peramban] --> V[React dan Vite]
+  V -->|API dan cookie| E[Express]
+  V -->|Baca RPC via viem| R[Ethereum RPC]
+  E -->|Sesi dan peran| D[(SQLite)]
+  E -->|Email dan PKCE| A[Supabase Auth]
+  E -->|Berkas| S[Disk privat atau Supabase Storage]
+  E -->|Checkout| P[DOKU]
+  P -->|Notifikasi bertanda tangan| E
+  E -->|ethers dan signer server| R
+  R --> C[ZakatVerify]
 ```
-ZakatChain/
-├── .github/workflows/  GitHub Actions CI (blockchain, backend, frontend)
-├── backend/            Express 5 API (TypeScript, ESM, tsx runtime, SQLite, ethers v6)
-├── blockchain/         Canonical Hardhat 2.29 workspace (ZakatVerify.sol, Solidity 0.8.24)
-├── docs/               Audit history & UI design specifications
-└── frontend/           React 19 + Vite 8 + Tailwind 3 + React Router 7 + TanStack Query + viem
-```
 
-> **Note:** Legacy `contracts/` and empty `backend/contracts/` were removed per `DEC-007`; `blockchain/` is the sole canonical smart contract workspace.
+## Siapa yang memegang data
 
-## Backend (`backend/blockchain/`)
+[TERVERIFIKASI: backend/blockchain/models/db.ts, pemeriksaan schema setelah seed] SQLite memiliki 16 tabel aplikasi dan satu view `sealed_distribution_ids`. Perubahan skema saat ini dijalankan dalam `initDb` saat pertama kali API memerlukan DB atau saat CLI membukanya. `GET /health` tidak memanggil migrasi.
 
-- **Entry:** `index.ts` — Express 5 (`port 5000`), `trust proxy` (`loopback` default), strict security headers (`nosniff`, `DENY`, `no-referrer`, `Permissions-Policy`), explicit CORS allowlist in production (fail-closed `Origin` CSRF guard for cookie mutations) with loopback flexibility in non-production, scoped auth/global rate limiters, and lazy SQLite initialization.
-- **Database:** SQLite (`models/db.ts`, WAL mode, `PRAGMA foreign_keys = ON`, `busy_timeout = 5000`). Additive schema migrations (incl. `transactions.audit_salt`) and performance indexes across `users`, `transactions`, `transaction_allocations`, `mustahik`, `campaigns`, `donations`, `payments`, `payment_events`, `anomalies`, `audit_logs`, `reconciliation_logs`, and `poverty_stats` (38 provinces + 114 cities/regencies).
-- **Transaksi dan audit (DEC-009)** — Pada koneksi SQLite bersama, `backend/blockchain/models/db.ts` mengantrekan transaksi dan kueri terpisah. Perubahan bukti, anomali, rekonsiliasi, distribusi, status blockchain lokal dan pembayaran mewajibkan audit dalam transaksi yang sama. RPC berlangsung di luar transaksi SQL. Untuk pembayaran, `backend/blockchain/utils/paymentSettlement.ts` menyatukan pencocokan ID, nominal rupiah bulat, status dan pengendalian duplikasi.
-- **Integritas laporan (DEC-010)** — `backend/blockchain/utils/recordIntegrity.ts` menghitung ulang hash dan memeriksa SHA-256 berkas bukti. Laporan baru memakai `audit_salt` berawalan `v2:` beserta 128 bit acak. Format ini juga mencakup ID program, ID mustahik, waktu pencatatan dan alokasi berurutan. Hash lama tetap mengikuti format saat dibuat. Status BSZ menggunakan tahun WIB. Laporan yang ditampilkan untuk BSZ terkonfirmasi hanya mewakili program. Alasan pencabutan bebas disimpan lokal, kontrak menerima alasan umum.
-- **Sesi dan MFA (DEC-011)** — Cookie HttpOnly bertanda tangan mengacu ke `auth_sessions` (maksimal 24 jam). Express memeriksa status sesi, role dan versi. Token Supabase serta rahasia TOTP di `mfa_factors` memakai AES-256-GCM dengan konteks per baris. Penyegaran token serentak digabung per sesi dalam satu proses Node. ADMIN dan AUDITOR lokal maupun Supabase harus menyelesaikan tiket MFA terpisah (5 menit, 5 percobaan). Reset email memerlukan PKCE dan cookie peramban, membatalkan sesi tanpa menghapus faktor.
-- **Supabase Auth (DEC-008)** — Express menangani login email dan verifikasi `/auth/v1/user`. `users.supabase_id` unik memetakan UUID terverifikasi ke ID lokal. SQLite menentukan role dan `token_version`. React menunggu `/api/auth/me` sebelum merender halaman privat, termasuk saat profil tersimpan di browser.
-- **Auth & RBAC:** `HttpOnly; SameSite=Lax` JWT cookie sessions (24h maximum for both login methods) with `token_version` revocation (including `POST /api/auth/logout?all=true` & `seed_admin.ts --update`), `bcrypt` (cost 10), lockout tracking + `PATCH /api/users/:id/unlock`, `middleware/auth.ts` (`optionalAuthenticate`, `authenticate`, `authorize`, `authorizeSelfOr`). Roles: `USER | AMIL | AUDITOR | ADMIN`.
-- **Audit Hashing & Web3 Reliability (`DEC-003`):** `generateRecordAuditHash` computes a unique salted SHA-256 hash over transaction fields + row ID + 128-bit CSPRNG `audit_salt`, transformed via `ethers.id(hex)` to `bytes32` for `ZakatVerify.registerReport`. Backend writes serialize through `enqueueChainWrite` using explicit `pending` nonces, Sepolia-safe confirmation timeout (`45s`, configurable via `CHAIN_TX_WAIT_TIMEOUT_MS`), mempool/receipt pre-checks before retries, RPC `withTimeout()` on public explorer & anomaly loops, and `GET /api/admin/blockchain/telemetry` exposing signer balance, `owner()` + `registrar()` authorization telemetry, latency, and queue depth.
-- **Payments, Operational & Public APIs:** Supports campaign and campaign-less donations (`UnifiedPaymentFlow`) via DOKU Checkout Sandbox QRIS + local fallback simulator, bounded polling cooldown + `EXPIRED` sync + mandatory `amount` & timestamp replay validation (`paymentController.ts` / `utils/doku.ts`), and HMAC-SHA256 webhooks. Exposes `/api/admin/overview`, `/api/reconciliation/three-way` (SQL `period` filter), `/api/payments` + `/api/payments/:sessionId/events`, `/api/transactions/:id` cross-module detail, `/api/transactions/reconcile-batch`, `/api/donations/me/overview`, `/api/public/distributions` (REVOKED-excluded JSON + CSV via `utils/csv.ts`), `/api/explorer/verify/lookup/:query` (proof-aware verdict: `VERIFIED | PROOF_REJECTED | REVOKED | CHAIN_UNAVAILABLE | NOT_FOUND_ON_CHAIN`), and `?meta=1` paginated envelopes.
-- **Uploads & Privacy:** Proof uploads validated by magic bytes and stored with random names under `backend/uploads/`. `/uploads/*` is protected by `authenticate` + `authorize(['AMIL', 'AUDITOR', 'ADMIN'])` with attachment + sandbox CSP headers, and frontend PDF previews enforce `/uploads/*` path validation + `<iframe sandbox="">`.
+| Kelompok | Tabel | Hubungan penting |
+|---|---|---|
+| Identitas | `users`, `auth_sessions`, `mfa_factors`, `local_profiles` | UUID Supabase dipetakan ke ID lokal. Peran dan versi sesi diperiksa di SQLite. Profil lokal terenkripsi. |
+| Program | `campaigns`, `donations`, `payments`, `payment_events` | Donor dan program terkait donasi. Referensi pembayaran memasangkan sesi. ID event dipakai untuk idempotensi. |
+| Penyaluran | `mustahik`, `distribution_drafts`, `transactions`, `transaction_allocations` | Draf terikat pemilik dan versi. Referensi program dan mustahik dapat kosong. Satu laporan dapat mencakup beberapa wilayah. |
+| Pengawasan | `audit_logs`, `anomalies`, `reconciliation_logs` | Perubahan penting, temuan dan snapshot saldo. Jangan menyalin PII ke bukti uji. |
+| Statistik | `poverty_stats` | Kode wilayah, tingkat dan periode. Perubahan dataset memperbarui acuan aktif. |
 
-## On-Chain (`blockchain/`)
+Gambar dan PDF disimpan terpisah. SQLite menyimpan referensi dan hash berkas. Hash saja tidak memulihkan berkas, profil, detail transaksi, atau kunci. Pulihkan SQLite, arsip disk, Storage dan kunci yang tepat secara berpasangan.
 
-- **Contract:** `ZakatVerify.sol` (locked `pragma solidity 0.8.24;`) — 1-slot packed `Report` struct (`bool exists; bool revoked; uint64 timestamp;`), `Ownable2Step` (`transferOwnership` -> `acceptOwnership` / `cancelOwnershipTransfer`), delegated `registrar` hot-signer role (`setRegistrar`), authorization-first `registerReport(bytes32, uint256)` (`reportId != 0`), sticky non-empty `revokeReport(bytes32, string calldata)`, and `owner()` / `pendingOwner()` / `registrar()` / `verifyReport(bytes32)` views.
-- **Automated Tests & Gas Profiling:** `blockchain/test/ZakatVerify.test.cjs` runs `27` Hardhat + Chai unit tests with Solidity optimizer enabled (`runs: 200`), achieving `689,460` deploy gas and `48,892` avg `registerReport` gas (`npm test` / `npm run test:gas`).
-- **Deployment & Verification:** `scripts/deploy.cjs` supports local Hardhat (`31337`) and Sepolia Testnet (`11155111`, waiting 5 confirmations before Etherscan V2 verification); `hardhat.config.cjs` configures Etherscan V2 single API key verification and Sourcify (`@nomicfoundation/hardhat-verify`).
-- **Local Startup Recovery:** `hardhat.config.cjs` hooks `TASK_NODE_SERVER_READY` to deploy `ZakatVerify` and invoke `backend/blockchain/sync_local_chain.ts` (verifying `contract.owner() === signerAddress` before replaying `CONFIRMED`/`REVOKED` hashes onto restarted local Hardhat nodes).
+## Empat alur yang harus dipertahankan
 
-## Threat Model & Security Assumptions
+1. **Identitas.** [TERVERIFIKASI: backend/blockchain/controllers/authController.ts:59–165, backend/blockchain/utils/authSession.ts:94–145, backend/blockchain/middleware/auth.ts] Login lokal memeriksa bcrypt. Email menggunakan Supabase Auth. Keduanya melewati faktor kedua untuk ADMIN/AUDITOR. Tiket MFA berlaku lima menit. Cookie sesi HttpOnly, SameSite Lax, Secure di produksi. JWT membawa referensi sesi, server mencocokkan pengguna, peran, versi dan masa berlaku sampai 24 jam. `frontend/src/MainApp.tsx` memuat ulang `/auth/me`. Identitas di localStorage hanya untuk UI. Pemulihan email memakai PKCE di peramban peminta.
+2. **Donasi.** [TERVERIFIKASI: backend/blockchain/controllers/paymentController.ts:167–273,406–510, backend/blockchain/utils/paymentSettlement.ts:54–140] Frontend membuat sesi setelah login. Backend memilih gateway atau sandbox sesuai konfigurasi. Webhook generik dan DOKU punya pemeriksaan tanda tangan berbeda. Server memadankan sesi, nominal dan status sebelum mengubah donasi, pembayaran, event, angka program dan jejak audit. Rekonsiliasi saldo berbeda dari pengiriman ulang hash. Keterkaitan donor dengan distribusi per program tidak membuktikan uang individu sampai ke penerima tertentu.
+3. **Penyaluran.** [TERVERIFIKASI: backend/blockchain/controllers/distributionDraftController.ts, backend/blockchain/controllers/transactionController.ts:233–382, backend/blockchain/utils/recordIntegrity.ts] Draf terpisah, terenkripsi, tidak berisi berkas. Finalisasi memvalidasi data, jumlah alokasi dan satu file maksimum 5 MB. Backend menyimpan objek sebelum transaksi SQLite, menutup versi draf secara atomik bersama penyimpanan laporan, alokasi, hash dan audit. Saat rollback, backend mencoba membersihkan objek. RPC terjadi setelah commit. Tiga status penting adalah `PENDING_BLOCKCHAIN`, `CONFIRMED` dan `REVOKED`. Status bukti `PENDING/APPROVED/REJECTED` berdiri sendiri. Persetujuan auditor tidak otomatis berarti hash sudah tercatat. Penolakan bukti tidak otomatis mencabut hash.
+4. **Verifikasi dan peta.** [TERVERIFIKASI: backend/blockchain/controllers/explorerController.ts, backend/blockchain/controllers/publicController.ts:43–90, backend/blockchain/controllers/mappingController.ts:158–220,273–330] Explorer mencocokkan identitas laporan, hasil hitung ulang dan status kontrak. Portal publik memakai agregat dan proyeksi data. Total penyaluran terverifikasi memerlukan CONFIRMED dan APPROVED. Perbandingan 2026 WIB memakai penyaluran disetujui yang tidak dicabut dan bisa dipetakan. Persentase relatif terhadap total platform di tingkat geografis yang sama. Skor prioritas lama lintas tahun masih simulasi. Angka dari kedua tampilan bisa berbeda.
 
-- **Trust Boundary of On-Chain Registry:** `ZakatVerify` proves **hash existence & revocation status only** — never real-world delivery truth. Operational assurance relies on `/uploads` magic-byte/SHA-256 verification, Auditor review (`APPROVED`/`REJECTED`), anomaly scans, and 3-way reconciliation. Public verification explicitly surfaces `PROOF_REJECTED` when an auditor rejects a proof prior to on-chain revocation.
-- **Delegated Hot-Signer vs Cold Multisig Safe:** `ZakatVerify` separates `registrar` (intended for the backend server `BLOCKCHAIN_PRIVATE_KEY` to execute `registerReport` only) from `owner` (intended for a **Safe Multisig 2-of-3 / 3-of-5** governing `revokeReport`, `setRegistrar`, and `Ownable2Step` ownership changes). Compromising the backend key allows new registrations until `owner` calls `setRegistrar(address(0))`, without granting revocation or ownership takeover rights.
-- **Hash Derivation & Independent Verification:** `generateRecordAuditHash` computes a 64-hex SHA-256 `audit_hash` over canonicalized record fields + `record_id` + CSPRNG `audit_salt`, then double-hashes via `ethers.id(audit_hash)` (`keccak256(utf8(audit_hash))`) into `bytes32`. Public `/verify` exposes both `audit_hash` and `On-Chain Key (bytes32)` plus direct Etherscan `#readContract` links.
-- **Zero Public PII Boundary:** Beneficiary identities (`recipient_name`, `mustahik` contacts, `audit_salt`, `/uploads/*` proof artifacts) are excluded from smart contracts and public routes (`/api/public/*`, `/api/explorer/verify/*`).
-- **RPC & Client Key Hygiene:** `VITE_RPC_URL` is bundled into browser JS and documented to use public endpoints only (never private Alchemy/Infura API keys); `NetworkMonitorPage` masks any embedded RPC path/query tokens before rendering.
+## Batas blockchain
 
-## Frontend (`frontend/src/`)
+[TERVERIFIKASI: backend/blockchain/utils/crypto.ts, backend/blockchain/utils/recordIntegrity.ts:32–102, backend/blockchain/controllers/transactionController.ts, blockchain/contracts/ZakatVerify.sol:29–113] SHA-256 berkas dan hash audit laporan memiliki fungsi berbeda. Format v2 mengikat ID, isian, salt, waktu, kampanye, mustahik serta alokasi berurutan. Backend menggunakan `ethers.id` atas string hash audit untuk kunci kontrak. Jangan mengubah serialisasi, urutan alokasi atau cara encoding tanpa fixture kompatibilitas arsip.
 
-- **Entry & Routing:** `main.tsx` mounts `QueryClientProvider` (`src/queryClient.ts`, 60s staleTime) around `MainApp.tsx` inside `<ErrorBoundary>` with lazy-loaded pages & role shells, `RequireRole` (`authHydrating` guard + `canAccessPath` redirect validation), and Vite chunking without eager `vendor-web3` or `recharts` preloads on `/`.
-- **Dual-Altitude UX (`DESIGN.md`):**
-  - *Muzakki & Public:* Concise Indonesian UX centered on `LandingPage`, `ZakatCalculatorPage`, `UnifiedPaymentFlow`, `PaymentSuccessCard`, `DonorHome`, `MyDonationsPage` (`DonationReceiptDrawer` for BSZ & proportional trace), `PublicTransparencyPage` (`87,5%` / `12,5%` amil policy, integrity scorecard, paginated non-PII CSV export), and progressive `PublicVerify` (*Verdict First, Hash Second*).
-  - *Admin & Staff:* Consolidated Command Center (`AdminHome` 4-tab view, `PaymentWebhookMonitor`, `TransactionDetailDrawer` across transactions/proofs/anomalies/audit), `ReconciliationPage` (clickable 3-way view), `RolesPermissionsPage` (lockout & unlock), `NetworkMonitorPage`, `MustahikPage` (8-Asnaf summary), `PovertyMapping` (38 provinces + 114 cities, `PovertyImportModal`), and paginated operational ledgers.
-- **Environment Config:** Dev requests route via Vite `/api` and `/uploads` proxies; production builds use `VITE_API_URL`. Chain config uses `VITE_CHAIN_ID`, `VITE_RPC_URL`, and `VITE_ZAKAT_CONTRACT_ADDRESS` via `viem` (`src/web3.ts`).
+Owner atau registrar boleh mendaftarkan hash. Owner mengendalikan registrar, pemindahan kepemilikan dua langkah dan pencabutan. Peran Admin di UI tidak otomatis memberi hak owner pada signer. Alasan rinci tetap di backend, kontrak menerima alasan administratif umum. Pencabutan mempertahankan waktu, tanda keberadaan dan flag revoked. Kontrak tidak membaca file atau melakukan KYC. Syarat bukti ditegakkan aplikasi. Lindungi kunci signer secara terpisah dari akun staf.
 
-## Verification Gates
+## Katalog HTTP
 
-- `cd blockchain && npx hardhat compile && npm test` (`27` unit tests passing)
-- `cd backend && npx tsc --noEmit`
-- `cd frontend && npx tsc -b && npm run lint && npm run build` (`"strict": true`, `oxlint` `0 warnings / 0 errors`, Vite chunked build)
+[TERVERIFIKASI: backend/blockchain/index.ts:134–190, backend/blockchain/routes/*.ts] Semua jalur berikut memakai awalan `/api` kecuali dua yang ditandai. Browser memakai cookie. Middleware juga menerima Bearer dengan sesi yang sah (lihat `backend/blockchain/middleware/auth.ts:20–26`). Parameter `:id` mengacu ke sumber daya terkait. `S` berarti sesi sah, `M` AMIL, `A` ADMIN, `R` AUDITOR. Setiap kelompok merujuk ke modul `backend/blockchain/routes/<nama>Routes.ts`. JSON umum, multipart untuk finalisasi, CSV hanya pada ekspor terkait.
+
+| Modul | Metode dan jalur | Akses dan aturan |
+|---|---|---|
+| index | GET `/health`, GET `/uploads/:filename` tanpa awalan | Publik untuk health. M/R/A untuk bukti dengan referensi dan hash sah |
+| auth | POST `/auth/{register,login,logout,forgot-password,reset-password,mfa/verify}` | Login dan pendaftaran sesuai konfigurasi. Logout sesi opsional. Reset perlu kode dan cookie PKCE. MFA perlu tiket. |
+| auth | GET `/auth/me`, GET/PATCH `/auth/profile`, PATCH `/auth/password` | S, akun sendiri |
+| campaign | GET `/campaigns` dan `/campaigns/:id`, POST `/campaigns`, PATCH `/campaigns/:id` | Baca publik, tulis A/M |
+| public | GET `/public/{transparency,network,distributions}` | Publik, distributions juga mendukung format CSV |
+| explorer | GET `/explorer/verify/{:id,hash/:hash,lookup/:query}` | Publik, respons terbatas |
+| dashboard | GET `/dashboard/stats` | S, data sesuai peran |
+| donation | GET `/donations`, `/donations/me/overview`, `/donations/donor/:donor_id`, `/donations/:id/trace` | Daftar M/R/A, overview S, riwayat dan trace pemilik atau A/R |
+| payment | POST `/payments/{generate,session,create}`, POST `/payment/generate` | S, termasuk alias lama |
+| payment | GET `/payments/{status/:sessionId,verify/:paymentId}`, GET `/payments`, GET `/payments/:sessionId/events` | S dengan cek akses sesi, daftar dan event A/R |
+| payment | POST `/payments/{webhook,doku/notify}` | Callback provider, verifikasi tanda tangan dan nominal |
+| payment | POST `/payments/sandbox/confirm/:sessionId`, GET `/payments/sandbox/session/:sessionId`, POST `/payments/sandbox/scan-confirm/:sessionId` | Khusus nonproduksi. Konfirmasi pertama perlu sesi. QR memakai token. |
+| transaction | GET `/transactions` dan `/transactions/:id`, POST `/transactions`, GET/POST `/transactions/drafts` | Baca M/R/A, finalisasi M/A, draf hanya pembuat M/A |
+| transaction | PATCH `/transactions/:id/{reconcile,revoke}`, POST `/transactions/reconcile-batch` | A, tindakan sensitif |
+| proof | PATCH `/proofs/verify/:id` | A/R, alasan wajib saat menolak |
+| mustahik | GET `/mustahik` dan `/mustahik/:id`, POST `/mustahik`, PATCH `/mustahik/:id` | Baca M/R/A, tulis M/A |
+| mapping | GET `/mapping/{stats,recommendations,region/:region}`, POST `/mapping/import` | Baca S, impor M/A |
+| anomaly | GET `/anomalies`, POST `/anomalies/scan`, PATCH `/anomalies/:id/resolve` | A/R |
+| reconciliation | POST `/reconciliation/run`, GET `/reconciliation/{history,three-way}` | Jalankan A, baca A/R |
+| admin, audit, export | GET `/admin/{overview,blockchain/telemetry}`, GET `/audit`, GET `/export/csv` | A/R |
+| user | GET `/users`, PATCH `/users/:id/{role,unlock}` | A |
+
+Gunakan [prosedur tes](TESTING.md) untuk membedakan pemeriksaan rute statis dari bukti uji HTTP. Saat mengubah rute, periksa fungsi controller, middleware dan pemanggil di frontend bersama-sama.
+## Batas kepercayaan dan pengendalian risiko
+
+[TERVERIFIKASI: backend/blockchain/index.ts:40–167, backend/blockchain/models/db.ts, backend/blockchain/utils/web3.ts, frontend/src/utils/api.ts, frontend/src/web3.ts, blockchain/contracts/ZakatVerify.sol] Anggap input browser, berkas, callback dan jawaban RPC sebagai masukan yang harus diperiksa. [ASUMSI] Pengendalian berikut memerlukan pengujian ulang di lingkungan tujuan.
+
+| Batas | Mekanisme yang perlu dipertahankan | Risiko sisa |
+|---|---|---|
+| Browser → API | Validasi Zod per rute, pemeriksaan sesi dan role server, cookie HttpOnly, origin eksplisit, pemeriksaan Origin/Referer pada mutasi, pembatasan permintaan dan header keamanan. | CORS tidak menggantikan otorisasi. Token provider dan rahasia tidak boleh masuk `VITE_*`. Jangan mengandalkan flag role dalam UI. |
+| API → SQLite | FK, WAL, `busy_timeout`, antrean transaksi dan audit. Jangan menunggu RPC di dalam transaksi. | Beberapa proses tidak berbagi antrean. Admin mesin tetap dapat mengubah penyimpanan lokal. Perlu pembandingan dengan snapshot dan hash tepercaya. |
+| API → bukti | Pemeriksaan ukuran, tipe dan isi, nama acak, akses staf, bucket privat dan pencocokan digest. | Pencocokan berkas tidak menguji isi faktual sebuah foto. Audit manusia dan arsip diperlukan. |
+| Provider → API | Jalur callback khusus, pemeriksaan tanda tangan, waktu, nominal dan idempotensi. | Callback ganda, terlambat dan status berbeda perlu direkonsiliasi. Lihat BE1. |
+| API → RPC | Antrean penulisan, pengecekan transaksi dan receipt, batas waktu, status pending. | Timeout tidak berarti transaksi dibatalkan. RPC dapat tertinggal. Periksa jaringan dan receipt sebelum mengulang. |
+| Signer → kontrak | `registerReport` memancarkan hash, ID dan waktu. `verifyReport` mengembalikan exists, timestamp dan revoked. `ReportRevoked` memuat alasan yang publik. | Registrar dapat mengirim hash tanpa inspeksi berkas. Owner dapat mencabut. Jangan memasukkan alasan sensitif. Penempatan owner pada multisig masih usulan, belum terbukti aktif. |
+
+Untuk pengecekan independen, pastikan alamat dan jaringan benar, lalu gunakan **On-Chain Key (bytes32)** dari rincian `/verify` pada `verifyReport`. Kunci ini hasil `keccak256` atas teks heksadesimal hash audit. Cocokkan juga ID event registrasi. Periksa flag revoked walaupun exists bernilai true. Data fisik penerima, file, salt dan kata sandi tetap di luar kontrak.
