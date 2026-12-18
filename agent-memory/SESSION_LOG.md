@@ -1,5 +1,11 @@
 # Session Log
 
+## 2026-12-18 — PR #37, pemulihan CI dan konflik
+- [TERVERIFIKASI: GitHub Actions 50296659222, 50294598461, 50296324938] npm ci menolak Ignition 3 pada Hardhat 2.30.0. blockchain/package.json dan blockchain/package-lock.json memakai Toolbox 5, Ignition Ethers 0.15.17 dan Lodash 4.18.1 khusus ignition-core 0.15.15.
+- [TERVERIFIKASI: npm ci, npm ls --all, npm test, npm run test:gas] Kontrak 27/27 dan gas 27/27. Solidity 0.8.24, ABI dan bytecode sama. Pembaruan semver dan Vite 8.4.4 dari #40 dipertahankan. Frontend 17/17, lint, tipe dan build lulus.
+- [TERVERIFIKASI: npx tsc --noEmit, node --import tsx --test, npm test] AU1, BE1 dan QA1 dari #42 serta #43 memakai fixture bukti bersama pada backend/blockchain/tests/endpoints.test.ts untuk QA1. Tujuh berkas tes terarah 84/84, backend penuh 131/141, sepuluh kegagalan tersisa di backend/blockchain/tests/apiIntegration.test.ts.
+- [TERVERIFIKASI: npm audit --json] Tidak ada Critical pada tiga paket. High tersisa di backend (3) dan blockchain (12). CI tidak menjalankan suite backend dan frontend penuh.
+
 ## 2026-12-18 — QA1 #21 (basis 4566a39)
 - [TERVERIFIKASI: backend/blockchain/tests/endpoints.test.ts, node --import tsx --test] endpoints dan phaseOne 26/29 → 32/32. Hash dan path rekaan memicu pemeriksaan integritas lebih awal. Fixture kini memakai bukti sintetis dan hash aplikasi. Bukti berubah/hilang 409 tanpa audit sukses. RPC simulasi membedakan CHAIN_UNAVAILABLE dan NOT_FOUND_ON_CHAIN.
 - [TERVERIFIKASI: SQLite uji] Dengan donasi terkonfirmasi Rp2.000.000, laporan disetujui dan terkonfirmasi Rp1.000.000 serta pending Rp300.000, saldo Rp1.000.000 dan total operasional Rp1.300.000. Ditolak Rp200.000 dan dicabut Rp500.000 dikecualikan. Perubahan bukti setelah pencabutan memicu satu AUDIT_INTEGRITY.

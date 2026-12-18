@@ -1,5 +1,7 @@
 # Active Task / Recovery Checkpoint
 
+**2026-12-18 · PR #37 · integrasi dan perbaikan CI** — [TERVERIFIKASI: git merge-base, git diff dce57f5] Kandidat 274b897 mempertahankan main dce57f5 dan commit #35, #36, #38, #40, #41, #42. Instalasi dan tes kontrak lokal lulus. Tunggu CI gabungan dan review pemilik sebelum merge atau menutup #1. Sepuluh tes BE2 masih gagal.
+
 **2026-12-18 · QA1 #21 · codex/qa1-endpoints** — [TERVERIFIKASI: npx tsc --noEmit, node --import tsx --test] Basis 4566a39. Tes endpoints dan phaseOne lulus 32/32 di salinan terisolasi. Hanya tes dan memori. Menunggu review silang dan izin PR. AU1, BE1 dan BE2 belum tercakup pada basis ini.
 
 **2026-12-18 · BE1 #16 · fix/be1-payment-webhook-tests** — [TERVERIFIKASI: origin/main ae43c78, npx tsc --noEmit, node --import tsx --test paymentWebhook+paymentIntegrity 18/18, npm test 113/133] Memulihkan 6 kasus gagal di `backend/blockchain/tests/paymentWebhook.test.ts` sesuai kontrak keamanan terbaru (nominal wajib pada `SUCCESS`, kepemilikan sesi & kedaluwarsa atomik `getPaymentStatus`, pasangan `payments`/`donations`, dan jendela replay timestamp 15 menit + nominal DOKU) tanpa mengubah logika keuangan di `paymentController.ts`, `paymentSettlement.ts`, `doku.ts`, maupun `validation.ts`. Suite terarah `paymentWebhook` + `paymentIntegrity` lulus 18/18; total backend naik dari 107/133 ke 113/133 (20 gagal tersisa di AU1, BE2, QA1). Commit lokal pada `fix/be1-payment-webhook-tests` menunggu review silang dan izin push.
