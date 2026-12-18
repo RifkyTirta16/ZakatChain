@@ -26,8 +26,12 @@ export type ProofStatus =
   | 'CLOSED'
   | 'VERIFIED'
   | 'PROOF_REJECTED'
+  | 'PROOF_PENDING'
+  | 'INTEGRITY_MISMATCH'
+  | 'INTEGRITY_UNAVAILABLE'
   | 'CHAIN_UNAVAILABLE'
   | 'NOT_FOUND_ON_CHAIN'
+  | 'HASH_ONLY'
   | 'INACTIVE'
   | 'WARNING'
   | 'STABLE';
@@ -66,8 +70,12 @@ const PROOF_BADGES: Record<ProofStatus, ProofBadge> = {
   CLOSED: { tone: 'neutral', label: 'Ditutup' },
   VERIFIED: { tone: 'success', label: 'Terverifikasi' },
   PROOF_REJECTED: { tone: 'danger', label: 'Bukti Ditolak' },
+  PROOF_PENDING: { tone: 'warning', label: 'Menunggu Review Bukti' },
+  INTEGRITY_MISMATCH: { tone: 'danger', label: 'Integritas Tidak Sesuai' },
+  INTEGRITY_UNAVAILABLE: { tone: 'warning', label: 'Pemeriksaan Belum Lengkap' },
   CHAIN_UNAVAILABLE: { tone: 'warning', label: 'Sinkronisasi Node' },
   NOT_FOUND_ON_CHAIN: { tone: 'neutral', label: 'Belum On-Chain' },
+  HASH_ONLY: { tone: 'primary', label: 'Hash Tercatat' },
   INACTIVE: { tone: 'neutral', label: 'Nonaktif' },
   WARNING: { tone: 'gold', label: 'Perhatian' },
   STABLE: { tone: 'success', label: 'Tercukupi' },
