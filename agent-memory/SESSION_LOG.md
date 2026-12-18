@@ -4,13 +4,57 @@
 - [TERVERIFIKASI: git rev-parse origin/main] Bekerja pada worktree terisolasi dari basis `4566a39` tanpa menyentuh checkout utama maupun worktree Codex.
 - [TERVERIFIKASI: Chromium headless sebelum/sesudah] Akar overflow horizontal pada `frontend/src/pages/public/PublicTransparencyPage.tsx` (`scrollWidth=442 px` pada viewport 360/390/412 px dengan data aktif) berasal dari grid 12-kolom (`Kebijakan Dana`, `Distribusi Dana per Kategori`, `Ringkasan Program`) yang tidak memiliki `min-w-0` sehingga judul program `truncate` dan `ResponsiveContainer` mendorong lebar track grid.
 - [TERVERIFIKASI: frontend/src/pages/public/PublicTransparencyPage.tsx] Menambahkan `grid-cols-1`, `min-w-0`, `flex-wrap` header/persentase, `minWidth={0}` pada `ResponsiveContainer`, dan `tickFormatter` label XAxis (tanpa `overflow-hidden` pada kartu grafik sehingga tooltip tidak terpotong).
-- [TERVERIFIKASI: npx tsc -b, npm run lint, vite build, npm test, Chromium] T2 penuh lulus (`tsc -b` 0 error, `oxlint` 0/0 pada 92 file, `vite build` 1.69s, `npm test` 17/17). Pengukuran Chromium 360/390/412/1366 px (mode data penuh & kosong) semuanya `overflow=false` (`353/383/405/1359 px`) dengan 4 batang grafik tampil utuh. Commit lokal tanpa push ke GitHub.
+- [TERVERIFIKASI: npx tsc -b, npm run lint, vite build, npm test, Chromium] T2 penuh lulus (`tsc -b` 0 error, `oxlint` 0/0 pada 92 file, `vite build` 1.69s, `npm test` 17/17). Pengukuran Chromium 360/390/412/1366 px (mode data penuh & kosong) semuanya `overflow=false` (`353/383/405/1359 px`) dengan 4 batang grafik tampil utuh.
+
+## 2026-12-18 — PR #37, pemulihan CI dan konflik
+- [TERVERIFIKASI: GitHub Actions 50296659222, 50294598461, 50296324938] npm ci menolak Ignition 3 pada Hardhat 2.30.0. blockchain/package.json dan blockchain/package-lock.json memakai Toolbox 5, Ignition Ethers 0.15.17 dan Lodash 4.18.1 khusus ignition-core 0.15.15.
+- [TERVERIFIKASI: npm ci, npm ls --all, npm test, npm run test:gas] Kontrak 27/27 dan gas 27/27. Solidity 0.8.24, ABI dan bytecode sama. Pembaruan semver dan Vite 8.4.4 dari #40 dipertahankan. Frontend 17/17, lint, tipe dan build lulus.
+- [TERVERIFIKASI: npx tsc --noEmit, node --import tsx --test, npm test] AU1, BE1 dan QA1 dari #42 serta #43 memakai fixture bukti bersama pada backend/blockchain/tests/endpoints.test.ts untuk QA1. Tujuh berkas tes terarah 84/84, backend penuh 131/141, sepuluh kegagalan tersisa di backend/blockchain/tests/apiIntegration.test.ts.
+- [TERVERIFIKASI: npm audit --json] Tidak ada Critical pada tiga paket. High tersisa di backend (3) dan blockchain (12). CI tidak menjalankan suite backend dan frontend penuh.
+
+## 2026-12-18 — QA1 #21 (basis 4566a39)
+- [TERVERIFIKASI: backend/blockchain/tests/endpoints.test.ts, node --import tsx --test] endpoints dan phaseOne 26/29 → 32/32. Hash dan path rekaan memicu pemeriksaan integritas lebih awal. Fixture kini memakai bukti sintetis dan hash aplikasi. Bukti berubah/hilang 409 tanpa audit sukses. RPC simulasi membedakan CHAIN_UNAVAILABLE dan NOT_FOUND_ON_CHAIN.
+- [TERVERIFIKASI: SQLite uji] Dengan donasi terkonfirmasi Rp2.000.000, laporan disetujui dan terkonfirmasi Rp1.000.000 serta pending Rp300.000, saldo Rp1.000.000 dan total operasional Rp1.300.000. Ditolak Rp200.000 dan dicabut Rp500.000 dikecualikan. Perubahan bukti setelah pencabutan memicu satu AUDIT_INTEGRITY.
+- [TERVERIFIKASI: audit_logs pada SQLite uji] Dua UPDATE_PROOF_STATUS, tiga SCAN_ANOMALIES (0, 1, 0), satu RECONCILE_TRANSACTION dan satu RUN_RECONCILIATION pada skenario terpisah. Tanpa transaksi jaringan.
+- [TERVERIFIKASI: npx tsc --noEmit, npm test] TypeScript lulus. Backend 113/136 lulus, 0 dilewati. Kegagalan di apiIntegration (10), auth (7) dan paymentWebhook (6) sesuai kelompok lama TESTING.md T1.
+
+## 2026-12-18 — BE1 #16 · Buktikan penyelesaian pembayaran tepat sekali (`fix/be1-payment-webhook-tests`)
+- [TERVERIFIKASI: git rev-parse origin/main] Bekerja pada worktree terisolasi dari basis `ae43c78` tanpa menyentuh checkout utama maupun worktree Codex.
+- [TERVERIFIKASI: backend/blockchain/tests/paymentWebhook.test.ts] Keenam kegagalan berasal dari fixture lama sebelum hardening keamanan pembayaran (tanpa `amount` wajib pada `SUCCESS`, tanpa `req.user` & baris `donations` pada `getPaymentStatus`, tanpa pasangan `donations` pada sesi kedaluwarsa, dan timestamp DOKU usang `2026-11-21T03:00:00Z`). Tidak ditemukan regresi pada `paymentController.ts`, `paymentSettlement.ts`, maupun `doku.ts`.
+- [TERVERIFIKASI: npx tsc --noEmit, node --import tsx --test, npm test] `tsc --noEmit` 0 error; `paymentWebhook.test.ts` (10/10) + `paymentIntegrity.test.ts` (8/8) = **18/18 lulus**; full `npm test` naik dari 107/133 ke **113/133** (0 gagal di paymentWebhook, 0 regresi baru). Membuktikan idempotensi saldo, `payment_events`, `audit_logs`, penolakan nominal berbeda (409), sesi terminal/kedaluwarsa (409), signature/timestamp tidak sah (401), dan kepemilikan sesi (403). Commit lokal tanpa push ke GitHub.
+
+## 2026-12-18 — QA1 #21 · Pisahkan kegagalan review bukti, RPC, dan agregat (`fix/qa1-endpoints-tests`)
+- [TERVERIFIKASI: git rev-parse origin/main] Bekerja pada worktree terisolasi dari basis `4566a39` tanpa menyentuh checkout utama maupun worktree Codex.
+- [TERVERIFIKASI: backend/blockchain/tests/endpoints.test.ts] Ketiga kegagalan berasal dari fixture lama tanpa berkas bukti & `audit_hash` v2 yang autentik (bukan regresi controller). Menambahkan helper `seedAuthenticTransaction` dengan `persistUpload` + `createAuditSalt` + `hashNewRecord` serta pengujian eksplisit penolakan 409 bukti rusak, pembedaan status explorer (`INTEGRITY_MISMATCH`, `INTEGRITY_UNAVAILABLE`, `CHAIN_UNAVAILABLE`, `NOT_FOUND_ON_CHAIN`), dan verifikasi agregat/audit Paket 5 dengan RPC simulasi.
+- [TERVERIFIKASI: npx tsc --noEmit, node --import tsx --test, npm test] `tsc --noEmit` 0 error; `endpoints.test.ts` (19/19) + `phaseOne.test.ts` (10/10) = **29/29 lulus**; full `npm test` naik dari 107/133 ke **110/133** (0 gagal di `endpoints.test.ts`, 0 regresi baru). Commit lokal tanpa push ke GitHub.
 
 ## 2026-12-18 — FE1 #17 · Pulihkan suite navigasi & status UI (`fix/fe1-rbac-status-tests`)
 - [TERVERIFIKASI: git rev-parse origin/main] Bekerja pada worktree terisolasi dari basis `ae43c78` tanpa menyentuh staged files Codex di checkout utama.
 - [TERVERIFIKASI: frontend/tests/rbacAndStatus.test.ts, frontend/src/components/ui/badgeStatus.ts, frontend/src/components/layout/navConfig.ts] Menghapus impor `../src/utils/status` yang usang, menambahkan 4 status verifikasi server (`PROOF_PENDING`, `INTEGRITY_MISMATCH`, `INTEGRITY_UNAVAILABLE`, `HASH_ONLY`) ke `badgeStatus.ts`, dan memperbaiki `canAccessPath()` agar rute publik (`/`, `/transparency`, `/calculator`, `/programs`, `/campaigns/:id`, `/verify`) dievaluasi sebelum `NAV_ITEMS` serta menolak traversal (`..`, `\`) dan rute auth (`/forgot-password`, `/reset-password`).
 - [TERVERIFIKASI: npx tsc -b, npm run lint, npm run build, npm test] T2 penuh lulus: `tsc -b` 0 error, `oxlint` 0 warning / 0 error (92 file), `vite build` sukses (`12.83s`), `npm test` 4 berkas lulus **17/17**.
 - [TERVERIFIKASI: Chromium headless T5] 20/20 skenario deep link dan post-login redirect lulus untuk anonim, `USER`, `AMIL`, `AUDITOR`, dan `ADMIN` (termasuk 403 lintas peran dan redirect `/login`). Commit lokal tanpa push ke GitHub.
+
+## 2026-12-18 — Integrasi AU1, CH1 dan Vite #85
+- [TERVERIFIKASI: git diff ae43c78] Hanya backend/blockchain/tests/auth.test.ts, blockchain/package-lock.json, frontend/package-lock.json dan dua catatan memori berubah.
+- [TERVERIFIKASI: git rev-parse, git diff] Ketiga berkas teknis identik dengan branch sumber. Semua entri memori dipertahankan.
+- [TERVERIFIKASI: GitHub Actions] CI #35 dan #36 lulus secara terpisah. Hasil integrasi dan persetujuan pemilik diperiksa pada PR gabungan.
+
+## 2026-12-18 — Vite GHSA-p4f5-76q4-ffq7 (basis ae43c78)
+- [TERVERIFIKASI: git diff, npm ls] frontend/package-lock.json memperbarui Vite 8.3.4 → 8.3.7, Rolldown 1.2.14 → 1.2.18 beserta 15 varian, PostCSS 8.5.32 dan @oxc-project/types 0.156.0. Tanpa paket baru dan konfigurasi LAN tetap.
+- [TERVERIFIKASI: npm audit --json, npm audit --omit=dev --json] Critical 1 → 0. Tersisa 4 High dan 1 Moderate, termasuk 4 High tanpa dev.
+- [TERVERIFIKASI: npx tsc -b, npm run lint, npm run build, HTTP loopback] Tipe, lint dan build lulus. Ukuran dist 1.756.309 → 1.756.216 byte. Beranda, /transparency, /src/main.tsx dan /@vite/client HTTP 200.
+- [TERVERIFIKASI: TESTING.md T2, npm test, node --test] Suite penuh berhenti dengan TS2307 di frontend/tests/rbacAndStatus.test.ts:5 sesuai baseline FE1. Tes format, wilayah dan zakat terpisah lulus 12/12.
+
+## 2026-12-18 — CH1 #15 (basis ae43c78)
+- [TERVERIFIKASI: npm explain cross-spawn, git diff] Hanya entri cross-spawn 7.0.6 → 7.1.2 pada blockchain/package-lock.json dari jalur Hardhat → Mocha → glob → foreground-child. Pembaruan lain di PR #13 tetap terpisah.
+- [TERVERIFIKASI: npm audit --json, npm audit --omit=dev --json] Critical 1 → 0, High 18 → 18 (17 advisory High unik tersisa). Tanpa dev masih dua paket High dari satu advisory ws GHSA-37g9-w4hg-h9qr.
+- [TERVERIFIKASI: npm ci, npm run compile, npm test, npx hardhat compile --force, npm run test:gas] 27/27 sebelum dan sesudah, gas 27/27. Solidity 0.8.24, ABI dan dua bentuk bytecode identik. Uji hanya di Hardhat dalam memori.
+
+## 2026-12-18 — AU1, pengujian sesi dan MFA (#14)
+- [TERVERIFIKASI: git rev-parse origin/main, node --import tsx --test] Sebelum perubahan di ae43c78, backend/blockchain/tests/auth.test.ts lulus 5/12. Sesudah perubahan 16/16, bersama phaseTwo dan supabaseAuth 33/33 pada SQLite sementara.
+- [TERVERIFIKASI: backend/blockchain/tests/auth.test.ts] Rute Express memeriksa cookie HttpOnly, token Bearer, tiket MFA kedua peran, kedaluwarsa, perubahan role/versi dan logout. Tidak ada perubahan kode aplikasi.
+- [TERVERIFIKASI: npx tsc --noEmit, curl] TypeScript lulus. Login dan sesi valid 200, input salah 400, tanpa sesi atau setelah logout 401, akses daftar donasi sebagai USER 403.
+- [TERVERIFIKASI: npm test] Backend 118/137 lulus. Sisa 19 kegagalan sesuai kelompok sebelumnya di apiIntegration (10), paymentWebhook (6) dan endpoints (3). Lihat BE2, BE1 dan QA1.
 
 ## 2026-12-16 — Persiapan publikasi handover
 - [TERVERIFIKASI: git fetch origin main] Branch codex/publish-handover memakai basis d5b7509 dan mempertahankan kode di main.

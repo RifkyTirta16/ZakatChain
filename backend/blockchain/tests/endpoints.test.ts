@@ -1,9 +1,13 @@
 import assert from 'node:assert/strict';
-import test from 'node:test';
+import test, { type TestContext } from 'node:test';
 import type { Request, Response } from 'express';
 import { join } from 'node:path';
-import { removeUpload, uploadDirectory } from '../middleware/upload.js';
+import { ethers } from 'ethers';
+import { writeFile } from 'node:fs/promises';
+import { CONTRACT_ABI } from '../utils/web3.js';
+import { persistUpload, removeUpload, uploadDirectory } from '../middleware/upload.js';
 import { initDb } from '../models/db.js';
+import { createAuditSalt, hashNewRecord } from '../utils/recordIntegrity.js';
 import { getTransactions, createTransaction, reconcileTransaction } from '../controllers/transactionController.js';
 import { updateProofStatus } from '../controllers/proofController.js';
 import { resolveAnomaly, getAnomalies, scanForAnomalies } from '../controllers/anomalyController.js';
@@ -106,6 +110,55 @@ test('POST /api/transactions rejects invalid input with path-tagged issue detail
 
 const simulatedProof = () => ({ buffer: Buffer.from('%PDF-1.7 simulated proof') }) as Express.Multer.File;
 
+async function seedAuthenticTransaction(
+  db: Db,
+  t: TestContext,
+  values: Record<string, unknown> = {},
+  withProofFile = true
+) {
+  let proofUrl: string | null = null;
+  let fileHash: string | null = null;
+  let uploadPath: string | null = null;
+  if (withProofFile) {
+    const uploaded = persistUpload(simulatedProof());
+    assert.ok(uploaded, 'simulated PDF proof must persist');
+    proofUrl = '/uploads/' + uploaded.filename;
+    fileHash = uploaded.sha256;
+    uploadPath = uploaded.path;
+    t.after(() => removeUpload(uploaded.path));
+  }
+  const row = {
+    amount: 500000,
+    donor_name: 'Hamba Allah',
+    recipient_name: 'Budi Santoso',
+    category: 'Konsumsi',
+    region: 'Jawa Barat, Bandung',
+    blockchain_status: 'PENDING_BLOCKCHAIN',
+    proof_status: 'PENDING',
+    tx_hash: null as string | null,
+    mustahik_id: null as number | null,
+    proof_url: proofUrl,
+    file_hash: fileHash,
+    timestamp: null as string | null,
+    ...values,
+  };
+  const inserted = await db.run(
+    `INSERT INTO transactions (
+       amount, donor_name, recipient_name, category, region,
+       proof_url, file_hash, proof_status, blockchain_status, tx_hash, mustahik_id, audit_salt, timestamp
+     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, COALESCE(?, CURRENT_TIMESTAMP))`,
+    [
+      row.amount, row.donor_name, row.recipient_name, row.category, row.region,
+      row.proof_url, row.file_hash, row.proof_status, row.blockchain_status, row.tx_hash, row.mustahik_id,
+      createAuditSalt(), row.timestamp,
+    ]
+  );
+  const id = Number(inserted.lastID);
+  const hash = await hashNewRecord(db, id);
+  await db.run('UPDATE transactions SET audit_hash = ? WHERE id = ?', [hash, id]);
+  return { id, hash, proofUrl, uploadPath };
+}
+
 test('POST /api/transactions persists a pending record when the chain is unreachable', async () => {
   const db = await initDb(':memory:');
   const previousRpc = process.env.BLOCKCHAIN_RPC_URL;
@@ -178,58 +231,73 @@ test('POST /api/transactions produces a distinct audit hash for identical conten
 
 /* ---------------------------------- proofs --------------------------------- */
 
-test('PATCH /api/proofs/verify/:id validates status, id and requires a rejection reason', async () => {
+// Keep the real contract ABI and isolate all provider I/O, including the dashboard probe.
+function mockReportReads(t: TestContext, lookup: (hash: string) => 'missing' | 'active' | 'revoked') {
+  const provider = ethers.JsonRpcProvider.prototype;
+  const abi = new ethers.Interface(CONTRACT_ABI);
+  const send = t.mock.method(provider, 'send', async () => { throw new Error('Unexpected RPC transport'); });
+  t.after(() => assert.equal(send.mock.callCount(), 0));
+  t.mock.method(provider, 'getNetwork', async () => ethers.Network.from(31337));
+  t.mock.method(provider, 'getBlockNumber', async () => 1);
+  t.mock.method(provider, 'getCode', async () => '0x01');
+  return t.mock.method(provider, 'call', async (tx: ethers.TransactionRequest) => {
+    const [hash] = abi.decodeFunctionData('verifyReport', tx.data ?? '');
+    const state = lookup(hash);
+    const exists = state !== 'missing';
+    return abi.encodeFunctionResult('verifyReport', [exists, exists ? 1000 : 0, state === 'revoked']);
+  });
+}
+
+test('proof review validates input and audits only accepted decisions', async t => {
   const db = await initDb(':memory:');
-  try {
-    const inserted = await seedTransaction(db);
+  t.after(() => db.close());
+  const { id } = await seedAuthenticTransaction(db, t);
+  const review = async (body: object, target = String(id)) => {
+    const { response, result } = mockResponse();
+    await updateProofStatus(req(db, { params: { id: target }, body }), response);
+    return result.statusCode;
+  };
+  const approve = { status: 'APPROVED' };
+  const invalid = await seedTransaction(db);
+  assert.equal(await review(approve, String(invalid.lastID)), 409);
+  assert.equal((await db.get('SELECT proof_status FROM transactions WHERE id = ?', [invalid.lastID])).proof_status, 'PENDING');
+  assert.equal((await db.get('SELECT COUNT(*) AS total FROM audit_logs')).total, 0);
+  assert.equal(await review(approve, 'abc'), 400);
+  assert.equal(await review(approve, '9999'), 404);
+  assert.equal(await review({ status: 'WHATEVER' }), 400);
+  assert.equal(await review(approve), 200);
+  assert.equal(await review({ status: 'REJECTED' }), 400);
+  assert.equal((await db.get('SELECT proof_status FROM transactions WHERE id = ?', [id])).proof_status, 'APPROVED');
+  assert.equal(await review({ status: 'REJECTED', reason: 'Foto buram' }), 200);
+  assert.deepEqual(await db.get('SELECT proof_status, proof_rejection_reason FROM transactions WHERE id = ?', [id]),
+    { proof_status: 'REJECTED', proof_rejection_reason: 'Foto buram' });
+  assert.deepEqual(await db.all('SELECT action, entity_id, old_value, new_value FROM audit_logs ORDER BY id'), [
+    { action: 'UPDATE_PROOF_STATUS', entity_id: id, old_value: '"PENDING"', new_value: '"APPROVED"' },
+    { action: 'UPDATE_PROOF_STATUS', entity_id: id, old_value: '"APPROVED"', new_value: '"REJECTED"' },
+  ]);
+});
 
-    const approved = mockResponse();
-    await updateProofStatus(
-      req(db, { params: { id: String(inserted.lastID) } as any, body: { status: 'APPROVED' } }),
-      approved.response
-    );
-    assert.equal(approved.result.statusCode, 200);
-    assert.equal((await db.get('SELECT proof_status FROM transactions WHERE id = ?', [inserted.lastID])).proof_status, 'APPROVED');
-
-    // Rejection without a reason is refused.
-    const noReason = mockResponse();
-    await updateProofStatus(
-      req(db, { params: { id: String(inserted.lastID) } as any, body: { status: 'REJECTED' } }),
-      noReason.response
-    );
-    assert.equal(noReason.result.statusCode, 400);
-
-    const rejected = mockResponse();
-    await updateProofStatus(
-      req(db, { params: { id: String(inserted.lastID) } as any, body: { status: 'REJECTED', reason: 'Foto buram' } }),
-      rejected.response
-    );
-    assert.equal(rejected.result.statusCode, 200);
-    const stored = await db.get('SELECT proof_status, proof_rejection_reason FROM transactions WHERE id = ?', [inserted.lastID]);
-    assert.equal(stored.proof_status, 'REJECTED');
-    assert.equal(stored.proof_rejection_reason, 'Foto buram');
-
-    const badStatus = mockResponse();
-    await updateProofStatus(
-      req(db, { params: { id: String(inserted.lastID) } as any, body: { status: 'WHATEVER' } }),
-      badStatus.response
-    );
-    assert.equal(badStatus.result.statusCode, 400);
-
-    const badId = mockResponse();
-    await updateProofStatus(req(db, { params: { id: 'abc' } as any, body: { status: 'APPROVED' } }), badId.response);
-    assert.equal(badId.result.statusCode, 400);
-
-    const missing = mockResponse();
-    await updateProofStatus(req(db, { params: { id: '9999' } as any, body: { status: 'APPROVED' } }), missing.response);
-    assert.equal(missing.result.statusCode, 404);
-
-    // The review action must be recorded in audit_logs.
-    const auditCount = await db.get('SELECT COUNT(*) as total FROM audit_logs');
-    assert.ok(auditCount.total >= 2, 'proof status changes must be audited');
-  } finally {
-    await db.close();
+test('changed or unavailable proof cannot be approved and leaves no review audit', async t => {
+  const db = await initDb(':memory:');
+  t.after(() => db.close());
+  const { id, uploadPath } = await seedAuthenticTransaction(db, t);
+  assert.ok(uploadPath);
+  const params = { id: String(id) };
+  const reads = mockReportReads(t, () => 'active');
+  for (const status of ['INTEGRITY_MISMATCH', 'INTEGRITY_UNAVAILABLE']) {
+    if (status === 'INTEGRITY_MISMATCH') await writeFile(uploadPath, '%PDF-1.4 changed');
+    else removeUpload(uploadPath);
+    const review = mockResponse();
+    await updateProofStatus(req(db, { params, body: { status: 'APPROVED' } }), review.response);
+    assert.equal(review.result.statusCode, 409);
+    const lookup = mockResponse();
+    await verifyReportProof(req(db, { params }), lookup.response);
+    assert.equal(lookup.result.statusCode, 200);
+    assert.partialDeepStrictEqual(lookup.result.body, { status, verified: false, match: false, blockchain: { exists: true } });
   }
+  assert.equal(reads.mock.callCount(), 2);
+  assert.equal((await db.get('SELECT proof_status FROM transactions WHERE id = ?', [id])).proof_status, 'PENDING');
+  assert.equal((await db.get('SELECT COUNT(*) AS total FROM audit_logs')).total, 0);
 });
 
 /* --------------------------------- anomalies ------------------------------- */
@@ -388,34 +456,47 @@ test('GET /api/campaigns/:id aggregates confirmed totals in SQL', async () => {
 
 /* ---------------------------------- explorer ------------------------------- */
 
-test('GET /api/explorer/verify/:id validates the id and reports chain outages explicitly', async () => {
+test('public verification distinguishes failed RPC from a successful lookup without a hash', async t => {
   const db = await initDb(':memory:');
-  const previousRpc = process.env.BLOCKCHAIN_RPC_URL;
-  process.env.BLOCKCHAIN_RPC_URL = 'http://127.0.0.1:1';
-  try {
-    const invalid = mockResponse();
-    await verifyReportProof(req(db, { params: { id: 'abc' } as any }), invalid.response);
-    assert.equal(invalid.result.statusCode, 400);
-
-    const missing = mockResponse();
-    await verifyReportProof(req(db, { params: { id: '999' } as any }), missing.response);
-    assert.equal(missing.result.statusCode, 404);
-
-    const inserted = await seedTransaction(db, { audit_hash: 'b'.repeat(64) });
-    const found = mockResponse();
-    await verifyReportProof(req(db, { params: { id: String(inserted.lastID) } as any }), found.response);
-    assert.equal(found.result.statusCode, 200);
-    const body = found.result.body as any;
-    // An unreachable RPC must not be reported as a false NOT_FOUND_ON_CHAIN.
-    assert.equal(body.status, 'CHAIN_UNAVAILABLE');
-    assert.equal(body.verified, false);
-    assert.equal(body.database.id, inserted.lastID);
-    assert.equal(body.data.id, inserted.lastID);
-  } finally {
-    if (previousRpc === undefined) delete process.env.BLOCKCHAIN_RPC_URL;
-    else process.env.BLOCKCHAIN_RPC_URL = previousRpc;
-    await db.close();
+  t.after(() => db.close());
+  const { id, hash } = await seedAuthenticTransaction(db, t, { proof_status: 'APPROVED' });
+  const verify = async (target: string) => {
+    const { result, response } = mockResponse();
+    await verifyReportProof(req(db, { params: { id: target } }), response);
+    return result;
+  };
+  const queried: string[] = [];
+  let offline = true;
+  mockReportReads(t, key => {
+    queried.push(key);
+    if (offline) throw new Error('Simulated RPC outage');
+    return 'missing';
+  });
+  assert.equal((await verify('abc')).statusCode, 400);
+  assert.equal((await verify('999')).statusCode, 404);
+  assert.equal(queried.length, 0);
+  // Integrity failures take precedence even if the provider also fails.
+  const tampered = await seedTransaction(db, { audit_hash: 'b'.repeat(64) });
+  const mismatch = await verify(String(tampered.lastID));
+  assert.equal(mismatch.statusCode, 200);
+  assert.partialDeepStrictEqual(mismatch.body, { status: 'INTEGRITY_MISMATCH', verified: false });
+  const missing = await seedAuthenticTransaction(db, t);
+  assert.ok(missing.uploadPath);
+  removeUpload(missing.uploadPath);
+  const unavailable = await verify(String(missing.id));
+  assert.equal(unavailable.statusCode, 200);
+  assert.partialDeepStrictEqual(unavailable.body, { status: 'INTEGRITY_UNAVAILABLE', verified: false });
+  queried.length = 0;
+  for (const status of ['CHAIN_UNAVAILABLE', 'NOT_FOUND_ON_CHAIN']) {
+    const result = await verify(String(id));
+    assert.equal(result.statusCode, 200);
+    assert.partialDeepStrictEqual(result.body, {
+      status, verified: false, match: false, integrity: 'MATCH',
+      blockchain: { unavailable: offline, exists: false }, database: { id }, data: { id },
+    });
+    offline = false;
   }
+  assert.deepEqual(queried, [ethers.id(hash), ethers.id(hash)]);
 });
 
 test('GET /api/explorer/verify/hash/:hash accepts a 0x-prefixed audit hash', async () => {
@@ -562,8 +643,9 @@ test('GET /api/mapping/region/:region normalizes province names and strips PII f
   }
 });
 
-test('Paket 5: dashboard, mustahik, and anomaly scan exclude REJECTED/REVOKED reports; reconcile rejects REJECTED and logs audit', async () => {
+test('Paket 5: dashboard, mustahik, reconciliation, and anomaly scan exclude REJECTED/REVOKED reports; reconcile rejects REJECTED and logs audit', async (t) => {
   const prevRpc = process.env.BLOCKCHAIN_RPC_URL;
+  const prevKey = process.env.BLOCKCHAIN_PRIVATE_KEY;
   process.env.BLOCKCHAIN_RPC_URL = 'http://127.0.0.1:1';
   const db = await initDb(':memory:');
   try {
@@ -577,18 +659,38 @@ test('Paket 5: dashboard, mustahik, and anomaly scan exclude REJECTED/REVOKED re
     );
 
     // 1 confirmed+approved tx (1.000.000), 1 rejected missing-proof tx (200.000), 1 revoked tx (500.000)
-    await db.run(
-      `INSERT INTO transactions (amount, donor_name, recipient_name, category, region, proof_url, audit_hash, proof_status, blockchain_status, tx_hash, mustahik_id)
-       VALUES (1000000, 'Donor', 'Siti Aminah', 'Pendidikan', 'Jawa Barat, Bandung', '/uploads/ok.png', '${'b'.repeat(63)}1', 'APPROVED', 'CONFIRMED', '0xtxok', 1)`
-    );
-    await db.run(
-      `INSERT INTO transactions (amount, donor_name, recipient_name, category, region, proof_url, audit_hash, proof_status, blockchain_status, mustahik_id)
-       VALUES (200000, 'Donor', 'Siti Aminah', 'Konsumsi', 'Jawa Barat, Bandung', NULL, '${'b'.repeat(63)}2', 'REJECTED', 'PENDING_BLOCKCHAIN', 1)`
-    );
-    await db.run(
-      `INSERT INTO transactions (amount, donor_name, recipient_name, category, region, proof_url, audit_hash, proof_status, blockchain_status, tx_hash, mustahik_id)
-       VALUES (500000, 'Donor', 'Siti Aminah', 'Konsumsi', 'Jawa Barat, Bandung', '/uploads/rev.png', '${'b'.repeat(63)}3', 'REJECTED', 'REVOKED', '0xtxrev', 1)`
-    );
+    const tx1 = await seedAuthenticTransaction(db, t, {
+      amount: 1000000,
+      donor_name: 'Donor',
+      recipient_name: 'Siti Aminah',
+      category: 'Pendidikan',
+      region: 'Jawa Barat, Bandung',
+      proof_status: 'APPROVED',
+      blockchain_status: 'CONFIRMED',
+      tx_hash: '0xtxok',
+      mustahik_id: 1,
+    }, true);
+    const tx2 = await seedAuthenticTransaction(db, t, {
+      amount: 200000,
+      donor_name: 'Donor',
+      recipient_name: 'Siti Aminah',
+      category: 'Konsumsi',
+      region: 'Jawa Barat, Bandung',
+      proof_status: 'REJECTED',
+      blockchain_status: 'PENDING_BLOCKCHAIN',
+      mustahik_id: 1,
+    }, false);
+    await seedAuthenticTransaction(db, t, {
+      amount: 500000,
+      donor_name: 'Donor',
+      recipient_name: 'Siti Aminah',
+      category: 'Konsumsi',
+      region: 'Jawa Barat, Bandung',
+      proof_status: 'REJECTED',
+      blockchain_status: 'REVOKED',
+      tx_hash: '0xtxrev',
+      mustahik_id: 1,
+    }, true);
 
     // Dashboard KPIs & categoryDistribution must exclude REJECTED/REVOKED
     const dashRes = mockResponse();
@@ -611,43 +713,167 @@ test('Paket 5: dashboard, mustahik, and anomaly scan exclude REJECTED/REVOKED re
     assert.equal(mRows[0].distribution_count, 1);
     assert.equal(mRows[0].total_received, 1000000);
 
-    // Anomaly scan must not raise MISSING_PROOF on already-REJECTED tx #2
+    // Anomaly scan must not raise MISSING_PROOF on already-REJECTED tx #2 and finds 0 integrity issues
     const scanRes = mockResponse();
-    await scanForAnomalies(req(db), scanRes.response);
+    await scanForAnomalies(req(db, { user: { id: 1, username: 'auditor_p5', role: 'AUDITOR' } } as any), scanRes.response);
     assert.equal(scanRes.result.statusCode, 200);
     assert.equal((scanRes.result.body as any).anomaliesFound, 0);
 
-    // Reconcile must reject REJECTED tx #2 (409) and log audit on confirmed tx #1
+    // Reconcile must reject REJECTED tx #2 (409) and confirm authentic tx #1 against simulated RPC
     const rejReconcileRes = mockResponse();
     await reconcileTransaction(
-      req(db, { params: { id: '2' } as any, user: { id: 2, username: 'admin_p5', role: 'ADMIN' } } as any),
+      req(db, { params: { id: String(tx2.id) } as any, user: { id: 2, username: 'admin_p5', role: 'ADMIN' } } as any),
       rejReconcileRes.response
     );
     assert.equal(rejReconcileRes.result.statusCode, 409);
 
+    process.env.BLOCKCHAIN_PRIVATE_KEY = ethers.Wallet.createRandom().privateKey;
+    t.mock.method(ethers.JsonRpcProvider.prototype, 'getNetwork', async () => ethers.Network.from(31337));
+    t.mock.method(ethers.JsonRpcProvider.prototype, 'call', async () =>
+      ethers.AbiCoder.defaultAbiCoder().encode(['bool', 'uint256', 'bool'], [true, 1000, false])
+    );
+
     const okReconcileRes = mockResponse();
     await reconcileTransaction(
-      req(db, { params: { id: '1' } as any, user: { id: 2, username: 'admin_p5', role: 'ADMIN' } } as any),
+      req(db, { params: { id: String(tx1.id) } as any, user: { id: 2, username: 'admin_p5', role: 'ADMIN' } } as any),
       okReconcileRes.response
     );
-    assert.equal(okReconcileRes.result.statusCode, 200);
+    assert.equal(okReconcileRes.result.statusCode, 200, JSON.stringify(okReconcileRes.result.body));
 
-    // Run global reconciliation and verify audit_logs captured both actions
+    // Run global reconciliation and verify totals match manual calculation (2.000.000 - 1.000.000 = 1.000.000)
     const runReconRes = mockResponse();
     await performReconciliation(
       req(db, { body: { period: 'Nov 2026' }, user: { id: 2, username: 'admin_p5', role: 'ADMIN' } } as any),
       runReconRes.response
     );
     assert.equal(runReconRes.result.statusCode, 200);
+    const reconSummary = (runReconRes.result.body as any).summary;
+    assert.equal(reconSummary.totalDonations, 2000000);
+    assert.equal(reconSummary.totalDistributions, 1000000);
+    assert.equal(reconSummary.balance, 1000000);
+    assert.equal(reconSummary.status, 'BALANCED');
 
     const logs = await db.all('SELECT action, entity_type FROM audit_logs ORDER BY id ASC');
     assert.deepEqual(
       logs.map((l: any) => l.action),
-      ['RECONCILE_TRANSACTION', 'RUN_RECONCILIATION']
+      ['SCAN_ANOMALIES', 'RECONCILE_TRANSACTION', 'RUN_RECONCILIATION']
     );
   } finally {
     if (prevRpc === undefined) delete process.env.BLOCKCHAIN_RPC_URL;
     else process.env.BLOCKCHAIN_RPC_URL = prevRpc;
+    if (prevKey === undefined) delete process.env.BLOCKCHAIN_PRIVATE_KEY;
+    else process.env.BLOCKCHAIN_PRIVATE_KEY = prevKey;
     await db.close();
   }
+});
+
+async function mixedReports(t: TestContext, db: Db) {
+  const admin = { id: 1, username: 'qa_admin', role: 'ADMIN' } as const;
+  await db.run('INSERT INTO users (username, password, role) VALUES (?, ?, ?)', [admin.username, 'disabled', admin.role]);
+  await db.run(
+    `INSERT INTO mustahik (full_name, category_asnaf, region, verification_status)
+     VALUES ('Penerima Uji', 'Fakir', 'Jawa Barat, Bandung', 'VERIFIED')`
+  );
+  await db.run(
+    `INSERT INTO donations (amount, status, timestamp)
+     VALUES (2000000, 'CONFIRMED', '2026-11-01'), (900000, 'PENDING', '2026-11-02')`
+  );
+  const fields = { mustahik_id: 1, category: 'Pendidikan', timestamp: '2026-11-10 12:00:00' };
+  const active = await seedAuthenticTransaction(db, t, {
+    ...fields, amount: 1_000_000, proof_status: 'APPROVED', blockchain_status: 'CONFIRMED', tx_hash: ethers.id('active'),
+  });
+  const rejected = await seedAuthenticTransaction(db, t, { ...fields, amount: 200_000, proof_status: 'REJECTED' }, false);
+  const revoked = await seedAuthenticTransaction(db, t, {
+    ...fields, amount: 500_000, proof_status: 'REJECTED', blockchain_status: 'REVOKED', tx_hash: ethers.id('revoked'),
+  });
+  await seedAuthenticTransaction(db, t, { ...fields, amount: 300_000 });
+  return { admin, active, rejected, revoked };
+}
+
+test('operational totals include pending reports while financial totals only include approved confirmations', async t => {
+  const db = await initDb(':memory:');
+  t.after(() => db.close());
+  const { admin } = await mixedReports(t, db);
+  mockReportReads(t, () => 'missing');
+  const dashboard = mockResponse();
+  await getDashboardStats(req(db, { user: admin }), dashboard.response);
+  assert.equal(dashboard.result.statusCode, 200);
+  assert.partialDeepStrictEqual(dashboard.result.body, {
+    kpis: {
+      totalDonations: 2_000_000, totalDistributed: 1_000_000, balance: 1_000_000,
+      totalReports: 2, verifiedReports: 1, pendingReports: 1,
+    },
+  });
+  const { categoryDistribution } = dashboard.result.body as { categoryDistribution: unknown };
+  assert.deepEqual(categoryDistribution, [{ category: 'Pendidikan', total: 1_300_000 }]);
+
+  const recipients = mockResponse();
+  await listMustahik(req(db, { user: admin }), recipients.response);
+  assert.equal(recipients.result.statusCode, 200);
+  assert.ok(Array.isArray(recipients.result.body) && recipients.result.body.length === 1);
+  assert.partialDeepStrictEqual(recipients.result.body[0], { distribution_count: 2, total_received: 1_300_000 });
+});
+
+test('scan ignores missing proof on rejected reports but still checks integrity after revocation', async t => {
+  const db = await initDb(':memory:');
+  t.after(() => db.close());
+  const { admin, active, revoked } = await mixedReports(t, db);
+  mockReportReads(t, key => {
+    if (key === ethers.id(revoked.hash)) return 'revoked';
+    return key === ethers.id(active.hash) ? 'active' : 'missing';
+  });
+  const scan = async () => {
+    const { result, response } = mockResponse();
+    await scanForAnomalies(req(db, { user: admin }), response);
+    assert.equal(result.statusCode, 200);
+    return result.body;
+  };
+  assert.partialDeepStrictEqual(await scan(), { anomaliesFound: 0, anomalies: [] });
+  assert.ok(revoked.uploadPath);
+  await writeFile(revoked.uploadPath, '%PDF-1.4 changed');
+  assert.partialDeepStrictEqual(await scan(), { anomaliesFound: 1 });
+  assert.partialDeepStrictEqual(await scan(), { anomaliesFound: 0 });
+  assert.deepEqual(await db.all('SELECT transaction_id, type, priority, status FROM anomalies'), [
+    { transaction_id: revoked.id, type: 'AUDIT_INTEGRITY', priority: 'CRITICAL', status: 'OPEN' },
+  ]);
+  const logs = await db.all('SELECT action, actor_id, new_value FROM audit_logs ORDER BY id');
+  assert.deepEqual(logs, [0, 1, 0].map(count => ({
+    action: 'SCAN_ANOMALIES', actor_id: admin.id, new_value: JSON.stringify('found:' + count),
+  })));
+});
+
+test('reconciliation refuses closed reports before RPC and audits a confirmed receipt and balance', async t => {
+  const db = await initDb(':memory:');
+  t.after(() => db.close());
+  const { admin, active, rejected, revoked } = await mixedReports(t, db);
+  // Reconciliation requires a signer even for a read. Use an ephemeral test wallet and block transport.
+  const original = process.env;
+  process.env = { ...original, BLOCKCHAIN_PRIVATE_KEY: ethers.Wallet.createRandom().privateKey };
+  t.after(() => { process.env = original; });
+  const reads = mockReportReads(t, key => key === ethers.id(active.hash) ? 'active' : 'missing');
+  const reconcile = async (id: number) => {
+    const { result, response } = mockResponse();
+    await reconcileTransaction(req(db, { params: { id: String(id) }, user: admin }), response);
+    return result.statusCode;
+  };
+  assert.equal(await reconcile(rejected.id), 409);
+  assert.equal(await reconcile(revoked.id), 409);
+  assert.equal(reads.mock.callCount(), 0);
+  assert.equal(await reconcile(active.id), 200);
+  assert.equal(reads.mock.callCount(), 1);
+  assert.deepEqual(await db.all('SELECT id FROM transactions WHERE is_reconciled = 1'), [{ id: active.id }]);
+
+  const summary = mockResponse();
+  await performReconciliation(req(db, { body: { period: '2026-11' }, user: admin }), summary.response);
+  assert.equal(summary.result.statusCode, 200);
+  assert.partialDeepStrictEqual(summary.result.body, { summary: {
+    totalDonations: 2_000_000, totalDistributions: 1_000_000, balance: 1_000_000, status: 'BALANCED', period: '2026-11',
+  } });
+  assert.deepEqual(await db.all('SELECT total_donations, total_distributions, balance, status FROM reconciliation_logs'), [
+    { total_donations: 2_000_000, total_distributions: 1_000_000, balance: 1_000_000, status: 'BALANCED' },
+  ]);
+  assert.deepEqual(await db.all('SELECT action, actor_id, entity_type, entity_id FROM audit_logs ORDER BY id'), [
+    { action: 'RECONCILE_TRANSACTION', actor_id: admin.id, entity_type: 'TRANSACTION', entity_id: active.id },
+    { action: 'RUN_RECONCILIATION', actor_id: admin.id, entity_type: 'RECONCILIATION', entity_id: 1 },
+  ]);
 });
