@@ -1,23 +1,54 @@
 import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
 import test from 'node:test';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { mkdtemp, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import { PENDING_COOKIE, SESSION_COOKIE_NAME } from '../utils/authSession.js';
+import { totpAtStep } from '../utils/totp.js';
+import { removeUpload, uploadDirectory } from '../middleware/upload.js';
+
+const TEST_PASS = 'SuperSecret123';
+
+function extractCookie(response: Response, name: string): string | null {
+  const header = response.headers.getSetCookie().find((line) => line.startsWith(`${name}=`));
+  if (!header) return null;
+  const pair = header.split(';')[0] ?? '';
+  return pair.length > name.length + 1 ? pair : null;
+}
 
 /**
  * Boots the real Express application against a temporary SQLite file and drives
- * it over HTTP. This covers the full middleware chain (auth, multer, validation,
- * the 404 handler and the central error handler) that the controller-level unit
- * tests bypass.
+ * it over HTTP. This covers the full middleware chain (auth cookies, MFA, multer,
+ * validation, the 404 handler and the central error handler) that the controller-level
+ * unit tests bypass.
  */
 async function startServer() {
   const directory = await mkdtemp(path.join(os.tmpdir(), 'zakat-api-test-'));
+  const savedEnv: Record<string, string | undefined> = {
+    DATABASE_PATH: process.env.DATABASE_PATH,
+    JWT_SECRET: process.env.JWT_SECRET,
+    AUTH_ENCRYPTION_KEY: process.env.AUTH_ENCRYPTION_KEY,
+    ALLOW_PUBLIC_REGISTRATION: process.env.ALLOW_PUBLIC_REGISTRATION,
+    SUPABASE_URL: process.env.SUPABASE_URL,
+    SUPABASE_PUBLISHABLE_KEY: process.env.SUPABASE_PUBLISHABLE_KEY,
+    NODE_ENV: process.env.NODE_ENV,
+    BLOCKCHAIN_RPC_URL: process.env.BLOCKCHAIN_RPC_URL,
+    BLOCKCHAIN_PRIVATE_KEY: process.env.BLOCKCHAIN_PRIVATE_KEY,
+    PAYMENT_WEBHOOK_SECRET: process.env.PAYMENT_WEBHOOK_SECRET,
+  };
+
   process.env.DATABASE_PATH = path.join(directory, 'test.sqlite');
-  process.env.JWT_SECRET = 'integration-test-secret';
+  process.env.JWT_SECRET = crypto.randomBytes(32).toString('hex');
+  process.env.AUTH_ENCRYPTION_KEY = crypto.randomBytes(32).toString('hex');
+  process.env.ALLOW_PUBLIC_REGISTRATION = 'true';
+  process.env.SUPABASE_URL = '';
+  process.env.SUPABASE_PUBLISHABLE_KEY = '';
   process.env.NODE_ENV = 'test';
   process.env.BLOCKCHAIN_RPC_URL = 'http://127.0.0.1:1';
+  delete process.env.BLOCKCHAIN_PRIVATE_KEY;
 
   const { app, resetDbForTests } = await import('../index.js');
   // Ensure test isolation regardless of developer backend/.env values.
@@ -31,9 +62,26 @@ async function startServer() {
   return {
     base: `http://127.0.0.1:${port}`,
     async close() {
+      try {
+        const { initDb } = await import('../models/db.js');
+        const cleanupDb = await initDb(process.env.DATABASE_PATH as string);
+        const rows = await cleanupDb.all<{ proof_url: string }[]>(
+          "SELECT proof_url FROM transactions WHERE proof_url LIKE '/uploads/%'"
+        );
+        await cleanupDb.close();
+        for (const row of rows) {
+          removeUpload(path.join(uploadDirectory, row.proof_url.slice('/uploads/'.length)));
+        }
+      } catch {
+        // Ignore if DB was not initialized or already closed.
+      }
       await new Promise<void>((resolve) => server.close(() => resolve()));
       await resetDbForTests();
       await rm(directory, { recursive: true, force: true });
+      for (const [key, val] of Object.entries(savedEnv)) {
+        if (val === undefined) delete process.env[key];
+        else process.env[key] = val;
+      }
     },
   };
 }
@@ -42,10 +90,10 @@ const request = async (
   base: string,
   method: string,
   routePath: string,
-  options: { token?: string; json?: unknown; form?: FormData } = {}
+  options: { cookie?: string; json?: unknown; form?: FormData; headers?: Record<string, string> } = {}
 ) => {
-  const headers: Record<string, string> = {};
-  if (options.token) headers.Authorization = `Bearer ${options.token}`;
+  const headers: Record<string, string> = { ...(options.headers ?? {}) };
+  if (options.cookie) headers.Cookie = options.cookie;
   let body: BodyInit | undefined;
   if (options.json !== undefined) {
     headers['Content-Type'] = 'application/json';
@@ -60,13 +108,73 @@ const request = async (
   const text = await response.text();
   let parsed: any = undefined;
   try { parsed = JSON.parse(text); } catch { parsed = text; }
-  return { status: response.status, body: parsed, text };
+  return {
+    status: response.status,
+    body: parsed,
+    text,
+    sessionCookie: extractCookie(response, SESSION_COOKIE_NAME),
+    pendingCookie: extractCookie(response, PENDING_COOKIE),
+    headers: response.headers,
+  };
 };
 
-const loginAs = async (base: string, username: string, password: string) => {
-  await request(base, 'POST', '/api/auth/register', { json: { username, password } });
+const BASE32_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+
+function decodeBase32ToHex(input: string): string {
+  let bits = 0;
+  let value = 0;
+  const out: number[] = [];
+  for (const ch of input.toUpperCase()) {
+    const idx = BASE32_ALPHABET.indexOf(ch);
+    if (idx < 0) continue;
+    value = (value << 5) | idx;
+    bits += 5;
+    if (bits >= 8) {
+      bits -= 8;
+      out.push((value >>> bits) & 0xff);
+    }
+  }
+  return Buffer.from(out).toString('hex');
+}
+
+/**
+ * Signs in via Express cookie sessions and completes TOTP MFA enrollment when
+ * the account holds a privileged role (ADMIN / AUDITOR).
+ */
+const signIn = async (base: string, username: string, password: string): Promise<string> => {
   const login = await request(base, 'POST', '/api/auth/login', { json: { username, password } });
-  return login.body?.token as string;
+  if (login.status === 200) {
+    assert.ok(login.sessionCookie, `expected ${SESSION_COOKIE_NAME} cookie for ${username}`);
+    return login.sessionCookie;
+  }
+  assert.equal(login.status, 202, `unexpected login response for ${username}: ${login.status} ${login.text}`);
+  assert.equal(login.body?.mfaRequired, true);
+  assert.ok(login.pendingCookie, `expected ${PENDING_COOKIE} cookie for ${username}`);
+
+  // Pending MFA ticket must not grant access to private API endpoints
+  const blocked = await request(base, 'GET', '/api/auth/me', { cookie: login.pendingCookie });
+  assert.equal(blocked.status, 401);
+
+  const uri = login.body?.setup?.uri as string | undefined;
+  assert.ok(uri, 'privileged first login must provide authenticator setup URI');
+  const base32Secret = new URL(uri).searchParams.get('secret');
+  assert.ok(base32Secret, 'setup URI must include TOTP secret');
+  const hexSecret = decodeBase32ToHex(base32Secret);
+  const code = totpAtStep(hexSecret, Math.floor(Date.now() / 30_000));
+
+  const verified = await request(base, 'POST', '/api/auth/mfa/verify', {
+    cookie: login.pendingCookie,
+    json: { code },
+  });
+  assert.equal(verified.status, 200, `MFA verification failed for ${username}: ${verified.text}`);
+  assert.ok(verified.sessionCookie, `expected ${SESSION_COOKIE_NAME} after MFA for ${username}`);
+  return verified.sessionCookie;
+};
+
+const registerAndLogin = async (base: string, username: string, password = TEST_PASS): Promise<string> => {
+  const reg = await request(base, 'POST', '/api/auth/register', { json: { username, password } });
+  assert.equal(reg.status, 201, `register failed for ${username}: ${reg.text}`);
+  return signIn(base, username, password);
 };
 
 test('integration: health, 404 and JSON body parsing', async () => {
@@ -104,11 +212,11 @@ test('integration: endpoints require authentication', async () => {
 test('integration: frontend payment routes exist and return the expected shape', async () => {
   const server = await startServer();
   try {
-    const token = await loginAs(server.base, 'donor01', 'supersecret1');
+    const cookie = await registerAndLogin(server.base, 'donor01');
 
     // Campaigns.tsx creates campaigns; CampaignDetail.tsx reads one back.
     const created = await request(server.base, 'POST', '/api/campaigns', {
-      token,
+      cookie,
       json: { title: 'Banjir Jakarta', target_amount: 200000000 },
     });
     // A freshly registered user is a USER, so this is expected to be forbidden.
@@ -122,34 +230,34 @@ test('integration: frontend payment routes exist and return the expected shape',
 
     // DonationPayment.tsx: POST /api/payments/session then GET /api/payments/status/:id
     const session = await request(server.base, 'POST', '/api/payments/session', {
-      token,
+      cookie,
       json: { amount: '250000', donor_name: 'Ani', program_id: 'general' },
     });
     assert.equal(session.status, 201, session.text);
     assert.ok(session.body.session_id);
     assert.ok(session.body.qris_url);
 
-    const status = await request(server.base, 'GET', `/api/payments/status/${session.body.session_id}`, { token });
+    const status = await request(server.base, 'GET', `/api/payments/status/${session.body.session_id}`, { cookie });
     assert.equal(status.status, 200);
     assert.equal(status.body.status, 'PENDING');
     assert.equal(status.body.session_id, session.body.session_id);
 
     // PaymentModal.tsx: POST /api/payments/create then GET /api/payments/verify/:id
     const legacyCreate = await request(server.base, 'POST', '/api/payments/create', {
-      token,
+      cookie,
       json: { amount: 10000, program_id: 'Zakat-General', donor_name: 'Anonymous' },
     });
     assert.equal(legacyCreate.status, 201, legacyCreate.text);
     assert.ok(legacyCreate.body.qrCodeUrl, 'PaymentModal.tsx reads qrCodeUrl');
     assert.ok(legacyCreate.body.paymentId, 'PaymentModal.tsx reads paymentId');
 
-    const legacyVerify = await request(server.base, 'GET', `/api/payments/verify/${legacyCreate.body.paymentId}`, { token });
+    const legacyVerify = await request(server.base, 'GET', `/api/payments/verify/${legacyCreate.body.paymentId}`, { cookie });
     assert.equal(legacyVerify.status, 200);
     assert.equal(legacyVerify.body.status, 'PENDING');
 
     // CampaignDetail.tsx: POST /api/payment/generate (legacy singular prefix)
     const singular = await request(server.base, 'POST', '/api/payment/generate', {
-      token,
+      cookie,
       json: { campaign_id: 1, amount: 50000, donor_id: 999 },
     });
     assert.equal(singular.status, 201, singular.text);
@@ -171,15 +279,15 @@ test('integration: frontend payment routes exist and return the expected shape',
 test('integration: distribution upload flows end to end and rejects bad files', async () => {
   const server = await startServer();
   try {
-    let token = await loginAs(server.base, 'amil01', 'supersecret1');
+    const donorCookie = await registerAndLogin(server.base, 'donorProofGuard');
+    await registerAndLogin(server.base, 'amil01');
 
-    // POST /api/transactions is AMIL/ADMIN only; promote via the same DB the app uses.
+    // POST /api/transactions is AMIL/ADMIN only; promote via the same DB the app uses and re-login.
     const { initDb } = await import('../models/db.js');
     const promoteDb = await initDb(process.env.DATABASE_PATH as string);
     await promoteDb.run("UPDATE users SET role = 'AMIL' WHERE username = 'amil01'");
     await promoteDb.close();
-    const amilLogin = await request(server.base, 'POST', '/api/auth/login', { json: { username: 'amil01', password: 'supersecret1' } });
-    token = amilLogin.body.token;
+    const amilCookie = await signIn(server.base, 'amil01', TEST_PASS);
 
     const form = new FormData();
     form.append('amount', '500000');
@@ -190,12 +298,12 @@ test('integration: distribution upload flows end to end and rejects bad files', 
     const pngBytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13]);
     form.append('proof_file', new Blob([pngBytes], { type: 'image/png' }), 'proof.png');
 
-    const created = await request(server.base, 'POST', '/api/transactions', { token, form });
+    const created = await request(server.base, 'POST', '/api/transactions', { cookie: amilCookie, form });
     assert.equal(created.status, 201, created.text);
     assert.equal(created.body.blockchain_status, 'PENDING_BLOCKCHAIN');
     assert.match(created.body.audit_hash, /^[a-f0-9]{64}$/);
 
-    const listed = await request(server.base, 'GET', '/api/transactions', { token });
+    const listed = await request(server.base, 'GET', '/api/transactions', { cookie: amilCookie });
     assert.equal(listed.status, 200);
     const stored = listed.body.find((row: any) => row.id === created.body.id);
     assert.ok(stored);
@@ -203,13 +311,17 @@ test('integration: distribution upload flows end to end and rejects bad files', 
     assert.equal(stored.anomaly_flag, 0, 'a record with proof is not an anomaly');
     assert.match(stored.proof_url, /^\/uploads\/[a-f0-9]{32}\.png$/);
 
-    // The stored proof must be protected from anonymous/donor access and served to authorized roles.
+    // The stored proof must be protected from anonymous/USER access and served to authorized roles.
     const anonProof = await fetch(`${server.base}${stored.proof_url}`);
     assert.equal(anonProof.status, 401);
-    const proof = await fetch(`${server.base}${stored.proof_url}`, {
-      headers: { Authorization: `Bearer ${token}` },
+    const userProof = await fetch(`${server.base}${stored.proof_url}`, {
+      headers: { Cookie: donorCookie },
     });
-    assert.equal(proof.status, 200);
+    assert.equal(userProof.status, 403);
+    const staffProof = await fetch(`${server.base}${stored.proof_url}`, {
+      headers: { Cookie: amilCookie },
+    });
+    assert.equal(staffProof.status, 200);
 
     // A file whose content is not a real image must be rejected.
     const evilForm = new FormData();
@@ -218,7 +330,7 @@ test('integration: distribution upload flows end to end and rejects bad files', 
     evilForm.append('category', 'Konsumsi');
     evilForm.append('region', 'Jawa Barat');
     evilForm.append('proof_file', new Blob([new TextEncoder().encode('<script>alert(1)</script>')], { type: 'image/png' }), 'evil.png');
-    const rejected = await request(server.base, 'POST', '/api/transactions', { token, form: evilForm });
+    const rejected = await request(server.base, 'POST', '/api/transactions', { cookie: amilCookie, form: evilForm });
     assert.equal(rejected.status, 400, rejected.text);
     assert.match(rejected.body.error, /tidak valid/i);
 
@@ -228,7 +340,7 @@ test('integration: distribution upload flows end to end and rejects bad files', 
     invalidForm.append('recipient_name', 'Bu');
     invalidForm.append('category', 'Nope');
     invalidForm.append('region', 'J');
-    const invalid = await request(server.base, 'POST', '/api/transactions', { token, form: invalidForm });
+    const invalid = await request(server.base, 'POST', '/api/transactions', { cookie: amilCookie, form: invalidForm });
     assert.equal(invalid.status, 400);
     assert.equal(invalid.body.error, 'Validation failed');
     assert.ok(Array.isArray(invalid.body.details));
@@ -256,19 +368,18 @@ test('integration: POST /api/transactions allows AMIL, rejects USER with 403 and
     assert.equal(anonymous.status, 401);
 
     // Registered user (role USER): authenticated but forbidden.
-    const userToken = await loginAs(server.base, 'donorRole', 'supersecret1');
-    const asUser = await request(server.base, 'POST', '/api/transactions', { token: userToken, form: distributionForm() });
+    const userCookie = await registerAndLogin(server.base, 'donorRole');
+    const asUser = await request(server.base, 'POST', '/api/transactions', { cookie: userCookie, form: distributionForm() });
     assert.equal(asUser.status, 403);
 
-    // AMIL: allowed to create distribution records.
+    // AMIL: allowed to create distribution records after re-login.
     const { initDb } = await import('../models/db.js');
     const promoteDb = await initDb(process.env.DATABASE_PATH as string);
     await promoteDb.run("UPDATE users SET role = 'AMIL' WHERE username = 'donorRole'");
     await promoteDb.close();
-    const amilLogin = await request(server.base, 'POST', '/api/auth/login', { json: { username: 'donorRole', password: 'supersecret1' } });
-    const amilToken = amilLogin.body.token;
+    const amilCookie = await signIn(server.base, 'donorRole', TEST_PASS);
 
-    const asAmil = await request(server.base, 'POST', '/api/transactions', { token: amilToken, form: distributionForm() });
+    const asAmil = await request(server.base, 'POST', '/api/transactions', { cookie: amilCookie, form: distributionForm() });
     assert.equal(asAmil.status, 201, asAmil.text);
     assert.equal(asAmil.body.blockchain_status, 'PENDING_BLOCKCHAIN');
   } finally {
@@ -279,61 +390,71 @@ test('integration: POST /api/transactions allows AMIL, rejects USER with 403 and
 test('integration: proof review, audit trail, anomaly scan and explorer are wired', async () => {
   const server = await startServer();
   try {
-    const userToken = await loginAs(server.base, 'donor02', 'supersecret1');
+    await registerAndLogin(server.base, 'admin02');
     const { initDb } = await import('../models/db.js');
     const db = await initDb(process.env.DATABASE_PATH as string);
     // Promote to ADMIN directly; there is no admin-creation endpoint by design.
-    await db.run("UPDATE users SET role = 'ADMIN' WHERE username = 'donor02'");
-    await db.run(
-      `INSERT INTO transactions (amount, recipient_name, category, region, audit_hash, proof_url, blockchain_status)
-       VALUES (500000, 'Budi Santoso', 'Konsumsi', 'Jawa Barat', ?, '/uploads/x.png', 'PENDING_BLOCKCHAIN')`,
-      ['d'.repeat(64)]
-    );
-    await db.run(
+    await db.run("UPDATE users SET role = 'ADMIN' WHERE username = 'admin02'");
+    await db.close();
+
+    const adminCookie = await signIn(server.base, 'admin02', TEST_PASS);
+
+    // Create transaction #1 through the real multipart API so proof file + v2 audit hash are authentic
+    const form = new FormData();
+    form.append('amount', '500000');
+    form.append('recipient_name', 'Budi Santoso');
+    form.append('category', 'Konsumsi');
+    form.append('region', 'Jawa Barat');
+    form.append('proof_file', new Blob(['%PDF-1.7 authentic proof'], { type: 'application/pdf' }), 'proof.pdf');
+    const createdTx = await request(server.base, 'POST', '/api/transactions', { cookie: adminCookie, form });
+    assert.equal(createdTx.status, 201, createdTx.text);
+    const txId = createdTx.body.id as number;
+    const txHash = createdTx.body.audit_hash as string;
+
+    // Seed an additional proofless legacy row to trigger MISSING_PROOF during anomaly scan
+    const seedDb = await initDb(process.env.DATABASE_PATH as string);
+    await seedDb.run(
       `INSERT INTO transactions (amount, recipient_name, category, region, blockchain_status)
        VALUES (250000, 'Siti Aminah', 'Kesehatan', 'Jawa Barat', 'PENDING_BLOCKCHAIN')`
     );
-    await db.close();
+    await seedDb.close();
 
-    const login = await request(server.base, 'POST', '/api/auth/login', { json: { username: 'donor02', password: 'supersecret1' } });
-    const adminToken = login.body.token;
-
-    const approved = await request(server.base, 'PATCH', '/api/proofs/verify/1', {
-      token: adminToken,
+    const approved = await request(server.base, 'PATCH', `/api/proofs/verify/${txId}`, {
+      cookie: adminCookie,
       json: { status: 'APPROVED' },
     });
     assert.equal(approved.status, 200, approved.text);
 
-    const rejectionWithoutReason = await request(server.base, 'PATCH', '/api/proofs/verify/1', {
-      token: adminToken,
+    const rejectionWithoutReason = await request(server.base, 'PATCH', `/api/proofs/verify/${txId}`, {
+      cookie: adminCookie,
       json: { status: 'REJECTED' },
     });
     assert.equal(rejectionWithoutReason.status, 400);
 
-    const audit = await request(server.base, 'GET', '/api/audit', { token: adminToken });
+    const audit = await request(server.base, 'GET', '/api/audit', { cookie: adminCookie });
     assert.equal(audit.status, 200, audit.text);
     assert.ok(Array.isArray(audit.body));
     assert.ok(audit.body.some((entry: any) => entry.action === 'UPDATE_PROOF_STATUS'));
 
-    const scan = await request(server.base, 'POST', '/api/anomalies/scan', { token: adminToken, json: {} });
+    const scan = await request(server.base, 'POST', '/api/anomalies/scan', { cookie: adminCookie, json: {} });
     assert.equal(scan.status, 200, scan.text);
     // Anomaly count must reflect real findings, not a permanently-zero counter.
     assert.equal(typeof scan.body.anomaliesFound, 'number');
     assert.ok(scan.body.anomaliesFound > 0, 'a transaction without proof should be flagged');
 
-    const anomalies = await request(server.base, 'GET', '/api/anomalies', { token: adminToken });
+    const anomalies = await request(server.base, 'GET', '/api/anomalies', { cookie: adminCookie });
     assert.equal(anomalies.status, 200);
     assert.ok(anomalies.body.length > 0);
 
-    const explorer = await request(server.base, 'GET', '/api/explorer/verify/1');
+    const explorer = await request(server.base, 'GET', `/api/explorer/verify/${txId}`);
     assert.equal(explorer.status, 200);
     assert.equal(explorer.body.status, 'CHAIN_UNAVAILABLE', 'the RPC is intentionally unreachable in tests');
-    assert.equal(explorer.body.data.id, 1, 'PublicVerify.tsx reads result.data');
+    assert.equal(explorer.body.data.id, txId, 'PublicVerify.tsx reads result.data');
 
-    const explorerByHash = await request(server.base, 'GET', `/api/explorer/verify/hash/0x${'d'.repeat(64)}`);
+    const explorerByHash = await request(server.base, 'GET', `/api/explorer/verify/hash/0x${txHash}`);
     assert.equal(explorerByHash.status, 200, 'OnChainExplorer sends a 0x-prefixed hash');
 
-    const csv = await fetch(`${server.base}/api/export/csv`, { headers: { Authorization: `Bearer ${adminToken}` } });
+    const csv = await fetch(`${server.base}/api/export/csv`, { headers: { Cookie: adminCookie } });
     assert.equal(csv.status, 200);
     const csvText = await csv.text();
     assert.ok(csvText.startsWith('id,amount,'), 'decoded CSV must include a header');
@@ -345,7 +466,7 @@ test('integration: proof review, audit trail, anomaly scan and explorer are wire
 test('integration: a donor cannot read another donor history', async () => {
   const server = await startServer();
   try {
-    const token = await loginAs(server.base, 'donor03', 'supersecret1');
+    const cookie = await registerAndLogin(server.base, 'donor03');
     const { initDb } = await import('../models/db.js');
     const db = await initDb(process.env.DATABASE_PATH as string);
     await db.run("INSERT INTO campaigns (title, target_amount) VALUES ('X', 1000)");
@@ -354,14 +475,14 @@ test('integration: a donor cannot read another donor history', async () => {
     await db.close();
 
     // Own history is allowed.
-    const own = await request(server.base, 'GET', '/api/donations/donor/1', { token });
+    const own = await request(server.base, 'GET', '/api/donations/donor/1', { cookie });
     assert.equal(own.status, 200);
 
     // Another donor's history must be refused.
-    const other = await request(server.base, 'GET', '/api/donations/donor/2', { token });
+    const other = await request(server.base, 'GET', '/api/donations/donor/2', { cookie });
     assert.equal(other.status, 403);
 
-    const malformed = await request(server.base, 'GET', '/api/donations/donor/abc', { token });
+    const malformed = await request(server.base, 'GET', '/api/donations/donor/abc', { cookie });
     assert.equal(malformed.status, 403, 'unauthorized callers do not receive donor-id validation details');
   } finally {
     await server.close();
@@ -374,26 +495,25 @@ test('integration: webhook signature verification rejects unsigned and tampered 
     process.env.PAYMENT_WEBHOOK_SECRET = 'integration-webhook-secret';
 
     const unsigned = await request(server.base, 'POST', '/api/payments/webhook', {
-      json: { donation_id: 1, status: 'SUCCESS', provider_tx_id: 'p1' },
+      json: { donation_id: 1, status: 'SUCCESS', amount: 100, provider_tx_id: 'p1' },
     });
     assert.equal(unsigned.status, 401);
 
     const tampered = await fetch(`${server.base}/api/payments/webhook`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-payment-signature': 'f'.repeat(64) },
-      body: JSON.stringify({ donation_id: 1, status: 'SUCCESS', provider_tx_id: 'p1' }),
+      body: JSON.stringify({ donation_id: 1, status: 'SUCCESS', amount: 100, provider_tx_id: 'p1' }),
     });
     assert.equal(tampered.status, 401);
 
-    const crypto = await import('node:crypto');
-    const payload = JSON.stringify({ donation_id: 1, status: 'SUCCESS', provider_tx_id: 'p1' });
+    const payload = JSON.stringify({ donation_id: 1, status: 'SUCCESS', amount: 100, provider_tx_id: 'p1' });
     const signature = crypto.createHmac('sha256', 'integration-webhook-secret').update(Buffer.from(payload)).digest('hex');
     const signed = await fetch(`${server.base}/api/payments/webhook`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-payment-signature': signature },
       body: payload,
     });
-    // Signature is valid, but donation 1 does not exist in this fresh database.
+    // Signature and payload shape are valid, but donation 1 does not exist in this fresh database.
     assert.equal(signed.status, 404);
   } finally {
     await server.close();
@@ -403,8 +523,8 @@ test('integration: webhook signature verification rejects unsigned and tampered 
 test('integration: USER cannot list private transactions, donations, or uploads; search uses OR; admin manages roles', async () => {
   const server = await startServer();
   try {
-    const donorToken = await loginAs(server.base, 'donor_sec', 'supersecret1');
-    const adminToken = await loginAs(server.base, 'admin_sec', 'supersecret1');
+    const donorCookie = await registerAndLogin(server.base, 'donor_sec');
+    await registerAndLogin(server.base, 'admin_sec');
     const { initDb } = await import('../models/db.js');
     const db = await initDb(process.env.DATABASE_PATH as string);
     await db.run("UPDATE users SET role = 'ADMIN' WHERE username = 'admin_sec'");
@@ -419,66 +539,70 @@ test('integration: USER cannot list private transactions, donations, or uploads;
     );
     await db.close();
 
-    // Re-login as ADMIN after promotion
-    const adminRelogin = await request(server.base, 'POST', '/api/auth/login', {
-      json: { username: 'admin_sec', password: 'supersecret1' },
-    });
-    const freshAdminToken = adminRelogin.body.token;
+    // Re-login as ADMIN with MFA after promotion
+    const freshAdminCookie = await signIn(server.base, 'admin_sec', TEST_PASS);
 
     // 1. USER blocked from PII endpoints
-    assert.equal((await request(server.base, 'GET', '/api/transactions', { token: donorToken })).status, 403);
-    assert.equal((await request(server.base, 'GET', '/api/donations', { token: donorToken })).status, 403);
-    assert.equal((await request(server.base, 'GET', '/api/users', { token: donorToken })).status, 403);
+    assert.equal((await request(server.base, 'GET', '/api/transactions', { cookie: donorCookie })).status, 403);
+    assert.equal((await request(server.base, 'GET', '/api/donations', { cookie: donorCookie })).status, 403);
+    assert.equal((await request(server.base, 'GET', '/api/users', { cookie: donorCookie })).status, 403);
 
     // 2. Search matches recipient_name OR donor_name OR audit_hash
-    const byRecipient = await request(server.base, 'GET', '/api/transactions?search=MustahikRahasia', { token: freshAdminToken });
+    const byRecipient = await request(server.base, 'GET', '/api/transactions?search=MustahikRahasia', { cookie: freshAdminCookie });
     assert.equal(byRecipient.status, 200);
     assert.equal(byRecipient.body.length, 1);
 
-    const byDonor = await request(server.base, 'GET', '/api/transactions?search=DonaturSatu', { token: freshAdminToken });
+    const byDonor = await request(server.base, 'GET', '/api/transactions?search=DonaturSatu', { cookie: freshAdminCookie });
     assert.equal(byDonor.status, 200);
     assert.equal(byDonor.body.length, 1);
 
     // 3. General zakat session records in donations & sandbox confirm marks CONFIRMED
     const generalPay = await request(server.base, 'POST', '/api/payments/session', {
-      token: donorToken,
+      cookie: donorCookie,
       json: { amount: 150000, program_id: 'zakat-penghasilan' },
     });
     assert.equal(generalPay.status, 201);
     assert.ok(generalPay.body.donationId > 0);
     const confirm = await request(server.base, 'POST', `/api/payments/sandbox/confirm/${generalPay.body.session_id}`, {
-      token: donorToken,
+      cookie: donorCookie,
     });
     assert.equal(confirm.status, 200);
     assert.equal(confirm.body.status, 'PAID');
-    const donorHist = await request(server.base, 'GET', '/api/donations/donor/1', { token: donorToken });
+    const donorHist = await request(server.base, 'GET', '/api/donations/donor/1', { cookie: donorCookie });
     assert.equal(donorHist.status, 200);
     assert.equal(donorHist.body[0].status, 'CONFIRMED');
 
     // 4. Anomaly resolution writes audit log
     const resolved = await request(server.base, 'PATCH', '/api/anomalies/1/resolve', {
-      token: freshAdminToken,
+      cookie: freshAdminCookie,
       json: { status: 'RESOLVED', follow_up: 'Bukti dilengkapi' },
     });
     assert.equal(resolved.status, 200);
 
-    // 5. ADMIN user management: list without passwords + role update + self-update blocked
-    const usersRes = await request(server.base, 'GET', '/api/users', { token: freshAdminToken });
+    // 5. ADMIN user management: list without passwords + role update + self-update blocked + old session revoked
+    const usersRes = await request(server.base, 'GET', '/api/users', { cookie: freshAdminCookie });
     assert.equal(usersRes.status, 200);
     assert.equal('password' in usersRes.body[0], false, 'password hash must never be exposed');
     const selfDemote = await request(server.base, 'PATCH', '/api/users/2/role', {
-      token: freshAdminToken,
+      cookie: freshAdminCookie,
       json: { role: 'USER' },
     });
     assert.equal(selfDemote.status, 409);
     const promoteDonor = await request(server.base, 'PATCH', '/api/users/1/role', {
-      token: freshAdminToken,
+      cookie: freshAdminCookie,
       json: { role: 'AMIL' },
     });
     assert.equal(promoteDonor.status, 200);
     assert.equal(promoteDonor.body.user.role, 'AMIL');
 
-    const logs = await request(server.base, 'GET', '/api/audit', { token: freshAdminToken });
+    // Previous USER session must be rejected after role change; fresh login reflects AMIL
+    assert.equal((await request(server.base, 'GET', '/api/auth/me', { cookie: donorCookie })).status, 401);
+    const reloggedAmil = await signIn(server.base, 'donor_sec', TEST_PASS);
+    const amilMe = await request(server.base, 'GET', '/api/auth/me', { cookie: reloggedAmil });
+    assert.equal(amilMe.status, 200);
+    assert.equal(amilMe.body.user.role, 'AMIL');
+
+    const logs = await request(server.base, 'GET', '/api/audit', { cookie: freshAdminCookie });
     assert.equal(logs.status, 200);
     const actions = logs.body.map((l: any) => l.action);
     assert.ok(actions.includes('RESOLVE_ANOMALY'));
@@ -522,10 +646,10 @@ test('integration: security headers present, CORS rejects untrusted origins with
 test('integration: mustahik CRUD, multi-region distribution trace, QRIS scan-confirm, and revoke RBAC', async () => {
   const server = await startServer();
   try {
-    const donorToken = await loginAs(server.base, 'donorTrace', 'supersecret1');
-    const otherDonorToken = await loginAs(server.base, 'donorOther', 'supersecret1');
-    const amilToken = await loginAs(server.base, 'amilTrace', 'supersecret1');
-    const adminToken = await loginAs(server.base, 'adminTrace', 'supersecret1');
+    const donorCookie = await registerAndLogin(server.base, 'donorTrace');
+    const otherDonorCookie = await registerAndLogin(server.base, 'donorOther');
+    await registerAndLogin(server.base, 'amilTrace');
+    await registerAndLogin(server.base, 'adminTrace');
 
     const { initDb } = await import('../models/db.js');
     const db = await initDb(process.env.DATABASE_PATH as string);
@@ -537,16 +661,14 @@ test('integration: mustahik CRUD, multi-region distribution trace, QRIS scan-con
     const campaignId = campRes.lastID as number;
     await db.close();
 
-    // Refresh tokens after role update
-    const amilLogin = await request(server.base, 'POST', '/api/auth/login', { json: { username: 'amilTrace', password: 'supersecret1' } });
-    const adminLogin = await request(server.base, 'POST', '/api/auth/login', { json: { username: 'adminTrace', password: 'supersecret1' } });
-    const amilJwt = amilLogin.body.token;
-    const adminJwt = adminLogin.body.token;
+    // Refresh cookie sessions after role update (ADMIN completes MFA)
+    const amilCookie = await signIn(server.base, 'amilTrace', TEST_PASS);
+    const adminCookie = await signIn(server.base, 'adminTrace', TEST_PASS);
 
     // 1. Mustahik registry privacy & CRUD
-    assert.equal((await request(server.base, 'GET', '/api/mustahik', { token: donorToken })).status, 403);
+    assert.equal((await request(server.base, 'GET', '/api/mustahik', { cookie: donorCookie })).status, 403);
     const createdM = await request(server.base, 'POST', '/api/mustahik', {
-      token: amilJwt,
+      cookie: amilCookie,
       json: { full_name: 'Ibu Aminah', category_asnaf: 'Miskin', region: 'Jawa Barat, Bandung', phone_masked: '0812****890' },
     });
     assert.equal(createdM.status, 201, createdM.text);
@@ -559,7 +681,7 @@ test('integration: mustahik CRUD, multi-region distribution trace, QRIS scan-con
     badAllocForm.append('category', 'Pendidikan');
     badAllocForm.append('region', 'Jawa Barat, Bandung');
     badAllocForm.append('allocations', JSON.stringify([{ region: 'Jawa Barat, Bandung', amount: 400000 }]));
-    assert.equal((await request(server.base, 'POST', '/api/transactions', { token: amilJwt, form: badAllocForm })).status, 400);
+    assert.equal((await request(server.base, 'POST', '/api/transactions', { cookie: amilCookie, form: badAllocForm })).status, 400);
 
     const goodAllocForm = new FormData();
     goodAllocForm.append('amount', '1000000');
@@ -577,18 +699,18 @@ test('integration: mustahik CRUD, multi-region distribution trace, QRIS scan-con
         { region: 'Nusa Tenggara Timur, Kupang', amount: 400000 },
       ])
     );
-    const txCreated = await request(server.base, 'POST', '/api/transactions', { token: amilJwt, form: goodAllocForm });
+    const txCreated = await request(server.base, 'POST', '/api/transactions', { cookie: amilCookie, form: goodAllocForm });
     assert.equal(txCreated.status, 201, txCreated.text);
 
     // Approve proof so it counts toward verified regional trace
     assert.equal(
-      (await request(server.base, 'PATCH', `/api/proofs/verify/${txCreated.body.id}`, { token: adminJwt, json: { status: 'APPROVED' } })).status,
+      (await request(server.base, 'PATCH', `/api/proofs/verify/${txCreated.body.id}`, { cookie: adminCookie, json: { status: 'APPROVED' } })).status,
       200
     );
 
     // 3. QRIS Scan-to-Pay flow (create session -> scan lookup -> HMAC scan-confirm -> campaign amount updated)
     const payRes = await request(server.base, 'POST', '/api/payments/session', {
-      token: donorToken,
+      cookie: donorCookie,
       json: { amount: 500000, campaign_id: campaignId },
     });
     assert.equal(payRes.status, 201);
@@ -608,8 +730,8 @@ test('integration: mustahik CRUD, multi-region distribution trace, QRIS scan-con
     assert.equal(scanConfirm.body.status, 'PAID');
 
     // 4. Multi-region donation trace: donor sees 60% Jawa Barat / 40% NTT without PII; other donor blocked
-    assert.equal((await request(server.base, 'GET', `/api/donations/${payRes.body.donationId}/trace`, { token: otherDonorToken })).status, 403);
-    const trace = await request(server.base, 'GET', `/api/donations/${payRes.body.donationId}/trace`, { token: donorToken });
+    assert.equal((await request(server.base, 'GET', `/api/donations/${payRes.body.donationId}/trace`, { cookie: otherDonorCookie })).status, 403);
+    const trace = await request(server.base, 'GET', `/api/donations/${payRes.body.donationId}/trace`, { cookie: donorCookie });
     assert.equal(trace.status, 200, trace.text);
     assert.equal(trace.body.regions.length, 2);
     assert.equal(trace.body.regions[0].region, 'Jawa Barat, Bandung');
@@ -621,15 +743,15 @@ test('integration: mustahik CRUD, multi-region distribution trace, QRIS scan-con
 
     // 5. Revoke on-chain RBAC & validation (ADMIN required; 503 when signer absent)
     assert.equal(
-      (await request(server.base, 'PATCH', `/api/transactions/${txCreated.body.id}/revoke`, { token: amilJwt, json: { reason: 'Alasan uji valid' } })).status,
+      (await request(server.base, 'PATCH', `/api/transactions/${txCreated.body.id}/revoke`, { cookie: amilCookie, json: { reason: 'Alasan uji valid' } })).status,
       403
     );
     assert.equal(
-      (await request(server.base, 'PATCH', `/api/transactions/${txCreated.body.id}/revoke`, { token: adminJwt, json: { reason: 'ok' } })).status,
+      (await request(server.base, 'PATCH', `/api/transactions/${txCreated.body.id}/revoke`, { cookie: adminCookie, json: { reason: 'ok' } })).status,
       400
     );
     const revokeNoSigner = await request(server.base, 'PATCH', `/api/transactions/${txCreated.body.id}/revoke`, {
-      token: adminJwt,
+      cookie: adminCookie,
       json: { reason: 'Bukti ditemukan ganda saat audit' },
     });
     assert.equal(revokeNoSigner.status, 503);
@@ -641,18 +763,15 @@ test('integration: mustahik CRUD, multi-region distribution trace, QRIS scan-con
 test('integration: mapping stats calibrate CRITICAL/WARNING/STABLE and aggregate multi-region allocations excluding revoked/rejected', async () => {
   const server = await startServer();
   try {
-    await loginAs(server.base, 'amil_map', 'supersecret1');
+    await registerAndLogin(server.base, 'amil_map');
     const { initDb } = await import('../models/db.js');
     const db = await initDb(process.env.DATABASE_PATH as string);
     await db.run("UPDATE users SET role = 'AMIL' WHERE username = 'amil_map'");
-    const loginRes = await request(server.base, 'POST', '/api/auth/login', {
-      json: { username: 'amil_map', password: 'supersecret1' },
-    });
-    const amilJwt = loginRes.body.token;
+    const amilCookie = await signIn(server.base, 'amil_map', TEST_PASS);
 
     // Import 3 contrasting provinces in raw BPS nested JSON array format
     const importRes = await request(server.base, 'POST', '/api/mapping/import', {
-      token: amilJwt,
+      cookie: amilCookie,
       json: [
         {
           region_code: '95',
@@ -708,12 +827,14 @@ test('integration: mapping stats calibrate CRITICAL/WARNING/STABLE and aggregate
     });
     assert.equal(importRes.status, 200, importRes.text);
 
-    // Insert 1 multi-region approved transaction + 1 revoked + 1 rejected transaction
+    // Insert 1 multi-region approved transaction (seal audit_hash AFTER allocations per immutability trigger)
+    // + 1 revoked + 1 rejected transaction
     const tx1 = await db.run(
-      "INSERT INTO transactions (recipient_name, amount, category, region, audit_hash, proof_status, blockchain_status) VALUES ('Split Uji', 1000000, 'Konsumsi', 'Jawa Barat, Bandung', '0x111', 'APPROVED', 'CONFIRMED')"
+      "INSERT INTO transactions (recipient_name, amount, category, region, proof_status, blockchain_status) VALUES ('Split Uji', 1000000, 'Konsumsi', 'Jawa Barat, Bandung', 'APPROVED', 'CONFIRMED')"
     );
     await db.run("INSERT INTO transaction_allocations (transaction_id, region, amount) VALUES (?, 'Jawa Barat, Bandung', 700000)", [tx1.lastID]);
     await db.run("INSERT INTO transaction_allocations (transaction_id, region, amount) VALUES (?, 'Bali, Denpasar', 300000)", [tx1.lastID]);
+    await db.run("UPDATE transactions SET audit_hash = '0x111' WHERE id = ?", [tx1.lastID]);
     await db.run(
       "INSERT INTO transactions (recipient_name, amount, category, region, audit_hash, proof_status, blockchain_status) VALUES ('Revoked Uji', 5000000, 'Pendidikan', 'Bali, Klungkung', '0x222', 'APPROVED', 'REVOKED')"
     );
@@ -723,7 +844,7 @@ test('integration: mapping stats calibrate CRITICAL/WARNING/STABLE and aggregate
     await db.close();
 
     // Default /mapping/stats stays province-level without double-counting cities
-    const statsRes = await request(server.base, 'GET', '/api/mapping/stats', { token: amilJwt });
+    const statsRes = await request(server.base, 'GET', '/api/mapping/stats', { cookie: amilCookie });
     assert.equal(statsRes.status, 200);
     assert.equal(statsRes.body.length, 3);
     const byCode = Object.fromEntries(statsRes.body.map((r: any) => [r.region_code, r]));
@@ -738,7 +859,7 @@ test('integration: mapping stats calibrate CRITICAL/WARNING/STABLE and aggregate
       server.base,
       'GET',
       '/api/mapping/stats?level=Kota/Kabupaten&province=Jawa%20Barat',
-      { token: amilJwt }
+      { cookie: amilCookie }
     );
     assert.equal(cityJabarRes.status, 200);
     assert.equal(cityJabarRes.body.length, 2);
@@ -751,7 +872,7 @@ test('integration: mapping stats calibrate CRITICAL/WARNING/STABLE and aggregate
       server.base,
       'GET',
       '/api/mapping/recommendations?level=Kota/Kabupaten&province=Bali',
-      { token: amilJwt }
+      { cookie: amilCookie }
     );
     assert.equal(cityBaliRecoRes.status, 200);
     assert.equal(cityBaliRecoRes.body.length, 2);
@@ -759,7 +880,7 @@ test('integration: mapping stats calibrate CRITICAL/WARNING/STABLE and aggregate
       server.base,
       'GET',
       '/api/mapping/stats?level=Kota/Kabupaten&province=Bali',
-      { token: amilJwt }
+      { cookie: amilCookie }
     );
     const baliByCode = Object.fromEntries(baliCityStatsRes.body.map((r: any) => [r.region_code, r]));
     assert.equal(baliByCode['5171'].total_distributed, 300000);
@@ -779,47 +900,46 @@ test('integration: dev loopback CORS allows 5174/127.0.0.1, PATCH /campaigns/:id
     assert.equal(corsLoop.status, 200);
 
     // Self-service password change
-    const userToken = await loginAs(server.base, 'user_pw', 'initialpass1');
+    const initialPass = 'InitialPass123';
+    const updatedPass = 'UpdatedPass456';
+    const userCookie = await registerAndLogin(server.base, 'user_pw', initialPass);
     const unauthPw = await request(server.base, 'PATCH', '/api/auth/password', {
-      json: { current_password: 'initialpass1', new_password: 'updatedpass2' },
+      json: { current_password: initialPass, new_password: updatedPass },
     });
     assert.equal(unauthPw.status, 401);
 
     const wrongPw = await request(server.base, 'PATCH', '/api/auth/password', {
-      token: userToken,
-      json: { current_password: 'wrongpass99', new_password: 'updatedpass2' },
+      cookie: userCookie,
+      json: { current_password: 'WrongPass999', new_password: updatedPass },
     });
     assert.equal(wrongPw.status, 401);
 
     const okPw = await request(server.base, 'PATCH', '/api/auth/password', {
-      token: userToken,
-      json: { current_password: 'initialpass1', new_password: 'updatedpass2' },
+      cookie: userCookie,
+      json: { current_password: initialPass, new_password: updatedPass },
     });
-    assert.equal(okPw.status, 200);
+    assert.equal(okPw.status, 200, okPw.text);
+
+    // Old cookie is invalidated after password rotation
+    assert.equal((await request(server.base, 'GET', '/api/auth/me', { cookie: userCookie })).status, 401);
 
     const oldLogin = await request(server.base, 'POST', '/api/auth/login', {
-      json: { username: 'user_pw', password: 'initialpass1' },
+      json: { username: 'user_pw', password: initialPass },
     });
     assert.equal(oldLogin.status, 401);
-    const newLogin = await request(server.base, 'POST', '/api/auth/login', {
-      json: { username: 'user_pw', password: 'updatedpass2' },
-    });
-    assert.equal(newLogin.status, 200);
+    const newUserCookie = await signIn(server.base, 'user_pw', updatedPass);
 
     // Campaign lifecycle PATCH /api/campaigns/:id
-    await loginAs(server.base, 'amil_camp', 'supersecret1');
+    await registerAndLogin(server.base, 'amil_camp');
     const { initDb } = await import('../models/db.js');
     const db = await initDb(process.env.DATABASE_PATH as string);
     await db.run("UPDATE users SET role = 'AMIL' WHERE username = 'amil_camp'");
     await db.close();
 
-    const amilLogin = await request(server.base, 'POST', '/api/auth/login', {
-      json: { username: 'amil_camp', password: 'supersecret1' },
-    });
-    const amilJwt = amilLogin.body.token;
+    const amilCookie = await signIn(server.base, 'amil_camp', TEST_PASS);
 
     const createdCamp = await request(server.base, 'POST', '/api/campaigns', {
-      token: amilJwt,
+      cookie: amilCookie,
       json: { title: 'Program Uji Tutup', target_amount: 1000000 },
     });
     assert.equal(createdCamp.status, 201);
@@ -827,14 +947,14 @@ test('integration: dev loopback CORS allows 5174/127.0.0.1, PATCH /campaigns/:id
 
     // USER cannot modify campaign
     const userPatch = await request(server.base, 'PATCH', `/api/campaigns/${campId}`, {
-      token: newLogin.body.token,
+      cookie: newUserCookie,
       json: { status: 'CLOSED' },
     });
     assert.equal(userPatch.status, 403);
 
     // AMIL closes campaign and adjusts target
     const closedPatch = await request(server.base, 'PATCH', `/api/campaigns/${campId}`, {
-      token: amilJwt,
+      cookie: amilCookie,
       json: { status: 'CLOSED', target_amount: 1500000 },
     });
     assert.equal(closedPatch.status, 200);
@@ -843,7 +963,7 @@ test('integration: dev loopback CORS allows 5174/127.0.0.1, PATCH /campaigns/:id
 
     // Donations to a CLOSED campaign are rejected (404 inactive/not active)
     const donateClosed = await request(server.base, 'POST', '/api/payments/session', {
-      token: newLogin.body.token,
+      cookie: newUserCookie,
       json: { campaign_id: campId, amount: 50000 },
     });
     assert.equal(donateClosed.status, 404);
