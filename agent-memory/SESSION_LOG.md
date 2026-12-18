@@ -5,6 +5,11 @@
 - [TERVERIFIKASI: git diff, npm ci, npm ls --all] blockchain/hardhat.config.cjs memuat plugin langsung. blockchain/package.json dan blockchain/package-lock.json memakai hardhat-gas-reporter 2.3.0 dan glob 14.0.9. Toolbox, tugas TypeChain dan coverage dilepas.
 - [TERVERIFIKASI: npx hardhat compile --force, npm test, npm run test:gas] Solidity 0.8.24, optimizer 200. Kedua mode 27/27. ABI dan kedua bytecode cocok dengan keluaran 0f19664 yang pohonnya sama dengan 1371d40. Bantuan verify dan ignition tersedia.
 - [TERVERIFIKASI: npm audit --json, npm audit --omit=dev --json] Perkakas blockchain 36 → 18 paket terdampak. Sisa satu advisory Low GHSA-848j-6mx2-7j84 melalui network-helpers dan @ethersproject/signing-key. Runtime 0.
+- [TERVERIFIKASI: git diff, git merge-tree] Sinkronisasi PR #57 dengan main 9c441d1 mempertahankan catatan SE3 dan CH1 serta isi blockchain dari 45d6a54.
+
+## 2026-12-19 — SE3 #27 · Privasi Storage, audit objek yatim baca-saja & latihan fallback lokal (`feat/se3-storage-privacy-orphan-audit`)
+- [TERVERIFIKASI: origin/main 1371d40, backend/blockchain/utils/proofStorage.ts, controllers/proofController.ts, routes/proofRoutes.ts, tests/proofStorage.test.ts] Menambahkan `inspectOrphanProofs` (baca-saja, 0 penghapusan, paginasi `POST /object/list/<bucket>`, wajib `public: false`) dan endpoint `GET /api/proofs/orphans` khusus `ADMIN`+`AUDITOR` (`Cache-Control: private, no-store`, membungkus kegagalan jaringan/outage menjadi `503` generik).
+- [TERVERIFIKASI: npx tsc --noEmit, proofStorage+upload 17/17, npm test 153/153] Matriks 5 peran lulus (Anonim `401`, `USER` `403`, `AMIL` `200`/`403`, `AUDITOR` & `ADMIN` `200`/`200`), objek remote rusak ditolak `409`, deteksi objek yatim lokal+remote + missing berjalan tanpa hapus (`deletes=0`), dan latihan fallback `supabase -> local` mempertahankan arsip lokal lama, remote historis, dan unggahan baru tanpa mengubah `proof_url`. Uji bucket staging Supabase nyata tetap tertunda sesuai syarat izin `SE3`. Commit lokal tanpa push.
 
 ## 2026-12-19 — Tindak lanjut CH1 dan SE1 (450308d)
 - [TERVERIFIKASI: npm explain, npm ls --all] Override terarah di backend/package.json dan blockchain/package.json beserta kedua lockfile. ws 7.5.14 untuk Hardhat dan 8.23.3 untuk ethers, viem, providers. Tidak ada dependensi langsung baru.
