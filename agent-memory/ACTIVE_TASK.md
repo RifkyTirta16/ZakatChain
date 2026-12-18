@@ -1,5 +1,7 @@
 # Active Task / Recovery Checkpoint
 
+**2026-12-19 · CH1 dan SE1 · codex/dependency-audit** — [TERVERIFIKASI: npm audit, npm ci, npm test] Basis 450308d. Kandidat tanpa Critical atau High pada tiga paket. Runtime bersih. Perkakas blockchain masih memuat dua advisory unik (glob dan elliptic). Menunggu CI dan review draft PR, tanpa merge.
+
 **2026-12-19 · OP2 #31 · feat/op2-readiness-monitoring** — [TERVERIFIKASI: origin/main b85b255, npx tsc --noEmit, op2ReadinessMonitoring.test.ts 2/2, backend 150/150, frontend T2 17/17] Memisahkan liveness (`GET /health`) dari readiness (`GET /health/ready` via `utils/readiness.ts` yang memeriksa SQLite `SELECT 1` + `PRAGMA foreign_keys`, config inti, driver Storage, status RPC, dan jumlah antrean `PENDING_BLOCKCHAIN` tanpa PII/rahasia), mengunci default listen Express dan Vite dev server ke `127.0.0.1` (`HOST` / `VITE_LAN_PREVIEW` opt-in), menambahkan graceful shutdown `SIGTERM`/`SIGINT` di `index.ts`, serta menyusun runbook ambang alarm, pemilik, dan prosedur rollback di `HANDOVER.md`. Commit lokal menunggu review dan izin push.
 
 **2026-12-18 · DOC1 #30 · codex/doc1-team-setup-guide** — [TERVERIFIKASI: HANDOVER.md bagian DOC1] Basis main 1caa21c. Git, T0 dan T5 lokal lulus. Menunggu pengulangan Anggota B dan izin publikasi.

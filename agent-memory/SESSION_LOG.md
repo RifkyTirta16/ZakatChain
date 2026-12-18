@@ -1,5 +1,11 @@
 # Session Log
 
+## 2026-12-19 — Tindak lanjut CH1 dan SE1 (450308d)
+- [TERVERIFIKASI: npm explain, npm ls --all] Override terarah di backend/package.json dan blockchain/package.json beserta kedua lockfile. ws 7.5.14 untuk Hardhat dan 8.23.3 untuk ethers, viem, providers. Tidak ada dependensi langsung baru.
+- [TERVERIFIKASI: npm audit --json, npm audit --omit=dev --json] Backend 2 → 0, frontend tetap 0. Blockchain 50 → 36 paket terdampak (High 12 → 0, Moderate 16 → 19, Low 22 → 17), advisory unik 16 → 2. Semua runtime 0. Sisa dev GHSA-c6wh-w8c3-cv3g pada glob lama dan GHSA-848j-6mx2-7j84 pada elliptic.
+- [TERVERIFIKASI: npm ci, npx tsc --noEmit, npm test, curl] Backend 150/150, HTTP lokal 200/200/401/400/403. Pengamatan awal event Nodemon tidak meyakinkan. Uji proses terpisah membuktikan skrip baru dijalankan saat berkas berubah.
+- [TERVERIFIKASI: hardhat compile --force, npm test, npm run test:gas, hardhat test --parallel] 27/27 pada ketiga mode. ABI dan bytecode identik untuk Solidity 0.8.24. API glob lama berupa fungsi sementara glob 14 mengekspor objek. Tinjau pembaruan paket induk secara terpisah.
+
 ## 2026-12-19 — OP2 #31 · Tetapkan pemeriksaan kesiapan, loopback bind & pemantauan (`feat/op2-readiness-monitoring`)
 - [TERVERIFIKASI: origin/main b85b255, backend/blockchain/utils/readiness.ts, index.ts, frontend/vite.config.ts, HANDOVER.md] Menambahkan `GET /health/ready` non-PII/non-secret (`200 ready`/`degraded` vs `503 not_ready`) dengan `GET /health` tetap kompatibel `{ status: 'ok' }`, graceful shutdown `SIGTERM`/`SIGINT` yang menutup server & SQLite, pembatasan default host bind ke `127.0.0.1` pada Express (`HOST`) & Vite dev (`VITE_LAN_PREVIEW`), serta runbook ambang alarm, pemilik, dan rollback di `HANDOVER.md`.
 - [TERVERIFIKASI: backend tsc --noEmit, op2ReadinessMonitoring.test.ts 2/2, npm test 150/150, frontend T2 17/17] Semua skenario simulasi dependensi gagal (config, storage, DB, RPC), restart bersih pasca `SIGTERM`, full backend suite, serta build/lint/test frontend lulus tanpa regresi. Commit lokal tanpa push.
