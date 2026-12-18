@@ -280,6 +280,24 @@ Jika logout global gagal setelah sandi berubah, jangan ulangi reset otomatis. Es
 
 **Status `#26 AU2` tetap tertunda (`In Progress`):** seluruh alur teknis auth/email/MFA/`scope=global` sudah terverifikasi live pada tenant Supabase aktif (origin lokal), namun penutupan resmi masih menunggu (1) pengulangan pada origin **staging HTTPS** (bukan `http:` loopback) dan (2) persetujuan **SOP pemulihan MFA 2 petugas** + review Anggota B.
 
+### SE3 #27 · Bukti live bucket privat Supabase Storage, matriks 5 peran & fallback lokal
+
+[TERVERIFIKASI: basis 083d859, Supabase MCP execute_sql/get_advisors, T1 proofStorage+upload 17/17, dan uji live DB sementara terisolasi terhadap bucket privat `zakat-proofs-staging`, 19 Desember 2026 03:22–03:35 WIB] Seluruh kunci rahasia server Storage, URL proyek, token, dan cookie disensor; tidak ada data yang ditulis ke `backend/database.sqlite` aktif dan tidak ada objek remote yang dihapus.
+
+| Skenario (`TASKS.md` SE3) | Harapan | Aktual terverifikasi | Status |
+|---|---|---|---|
+| T1 `proofStorage.test.ts` + `upload.test.ts` pada `083d859` | Semua lulus | **17/17 lulus** (`1,17 dtk`) | Lulus |
+| Kebijakan bucket privat `zakat-proofs-staging` & RLS (`storage.buckets`/`storage.objects`) | `public=false`, limit 5 MB, MIME `jpeg/png/pdf`, RLS aktif, `0` policy publik/`anon`/`authenticated` | `public=false`, `file_size_limit=5242880`, `allowed_mime_types=['image/jpeg','image/png','application/pdf']`, `rls_enabled=true` (keduanya), `0` policy publik, `0` temuan Storage di `get_advisors(security)` | Lulus |
+| `/health/ready` & unggah PNG sintetis 1×1 piksel oleh `AMIL` (`POST /api/transactions`) | `storage=ok`, `201`, nama `/uploads/sb-[32-hex].png`, SHA-256 cocok | `/health/ready` `200` (`storage=ok`), `POST /api/transactions` `201`, nama `sb-...png` valid, `file_hash` cocok 100%, objek nyata tercatat di `storage.objects` | Lulus |
+| Akses langsung ke objek nyata `sb-...png` di Supabase Storage (tanpa backend) | URL publik, `anon`, JWT `USER` ditolak; daftar objek `USER` kosong `[]` | `publicUrl=400`, `anonDirect=400`, `userJwtDirect=400`, `userJwtListEmpty=true` (`[]` meski ada 3 objek nyata di bucket) | Lulus |
+| Matriks 5 peran via backend (`/uploads/<remote>`, `/uploads/<arsip-lokal>`, `GET /api/proofs/orphans`) | Anonim `401/401/401`, `USER` `403/403/403`, `AMIL` `200/200/403`, `AUDITOR` `200/200/200`, `ADMIN` `200/200/200` + `Cache-Control: private, no-store` + SHA-256 byte cocok | Persis sama: Anonim `401/401/401`, `USER` `403/403/403`, `AMIL` `200/200/403`, `AUDITOR` `200/200/200`, `ADMIN` `200/200/200`; `Cache-Control: private, no-store`; SHA-256 byte remote & lokal cocok 100% | Lulus |
+| Verifikasi hash bukti remote live (`PATCH /api/proofs/verify/:id` oleh `AUDITOR`) | `200`, hash byte remote diverifikasi | **`200`** (`APPROVED`) | Lulus |
+| Audit objek yatim baca-saja (`GET /api/proofs/orphans`, 2× panggil) | `readOnly=true`, deteksi yatim lokal & remote, `0` objek dihapus | `200`, `readOnly=true`, `localOrphansCount=1`, `remoteChecked=true`, `remoteTotalBefore=3` === `remoteTotalAfter=3` (`remoteReferenced=1`, `2` yatim remote terdeteksi, `remoteMissingCount=0`, **`0` penghapusan**) | Lulus |
+| Simulasi kegagalan penyimpanan (bucket tidak valid) & fallback parameter | `GET /api/proofs/orphans` `503`, `?includeRemote=false` tetap `200` | `badBucketOrphansHttp=503`, `includeRemoteFalseFallbackHttp=200` | Lulus |
+| Latihan kembali ke penyimpanan lokal (`PROOF_STORAGE_DRIVER`: `supabase -> local`) | Unggahan baru tersimpan lokal (`201`), arsip lokal lama + bukti remote historis + bukti lokal baru semuanya terbaca `200` tanpa mengubah `proof_url` | `newLocalUploadHttp=201` (`newUploadIsLocal=true`), `readLegacyLocal=200`, `readHistoricalRemote=200`, `readNewLocal=200`, `0` perubahan `proof_url` | Lulus |
+
+**Catatan akhir `#27 SE3`:** Seluruh kriteria teknis Storage privat, perbandingan akses langsung vs backend, audit objek yatim baca-saja, simulasi gagal, dan latihan kembali ke lokal telah lulus live pada bucket privat `zakat-proofs-staging`; tersisa hanya peninjauan independen oleh reviewer kedua untuk D0.
+
 ### OP3 #32 · Latihan rilis, uji beban ringan & rollback terisolasi
 
 [TERVERIFIKASI: basis f2be023, backend/blockchain/tests/op3ReleaseRollbackDrill.test.ts, 19 Desember 2026] Latihan dijalankan pada salinan terisolasi (direktori sementara SQLite WAL + arsip bukti lokal + stub JSON-RPC sehat + server HTTP Express loopback `127.0.0.1` nyata, tanpa menyentuh server staging/produksi, dana nyata, atau jaringan publik).

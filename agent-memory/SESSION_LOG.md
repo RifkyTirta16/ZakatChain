@@ -1,5 +1,8 @@
 # Session Log
 
+## 2026-12-19 — SE3 #27 · Verifikasi live bucket privat Supabase Storage, matriks 5 peran & fallback lokal (`083d859`)
+- [TERVERIFIKASI: Supabase MCP execute_sql/get_advisors, T1 proofStorage+upload 17/17, TESTING.md, KNOWN_ISSUES.md, PROJECT_STATE.md, HANDOVER.md] Membuat bucket privat `zakat-proofs-staging` (`public: false`, 5 MB, MIME `jpeg/png/pdf`, RLS aktif, `0` policy publik) dan menjalankan uji live T7 terisolasi: unggah PNG sintetis `201` (`file_hash` cocok), akses langsung publik/`anon`/JWT `USER` ditolak (`400`, list `[]`), matriks 5 peran backend lulus (`Anonim 401`, `USER 403`, `AMIL 200/403`, `AUDITOR & ADMIN 200/200`), verifikasi SHA-256 remote `200`, audit `GET /api/proofs/orphans` baca-saja (`3 -> 3`, `0` hapus), simulasi gagal bucket (`503` / `?includeRemote=false` `200`), dan fallback `supabase -> local` tanpa mengubah `proof_url`. Seluruh berkas `/tmp/zakat-se3-live` dihapus bersih. Siap review Anggota B untuk D0.
+
 ## 2026-12-19 — AU2 #26 · Verifikasi live `logout?scope=global`, penolakan `otp_expired` & pembersihan URL (`7388a28`)
 - [TERVERIFIKASI: TESTING.md, KNOWN_ISSUES.md, frontend/src/components/auth/PasswordRecovery.tsx:20-22, backend/blockchain/utils/supabaseAuth.ts:138-140] Memverifikasi bahwa `PasswordRecovery.tsx` langsung membersihkan query URL via `window.history.replaceState` dan menolak tautan kedaluwarsa/terpakai (`error_code=otp_expired`) tanpa mengubah sandi, serta panggilan live `logoutEmail(s3, true)` (`POST /auth/v1/logout?scope=global`) menolak `2/2` access token lama, `2/2` refresh token lama, dan refresh token `s3` di tenant Supabase aktif (berkas sementara `/tmp/zakat-au2-global` dihapus bersih).
 
