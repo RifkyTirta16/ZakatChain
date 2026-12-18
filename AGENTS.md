@@ -85,6 +85,7 @@ Backend (Express 5 + TS via tsx, port 5000, prefix /api, ESM "type: module"):
 - backend/blockchain/utils/loadEnv.ts     bootstrap impor pertama untuk memuat konfigurasi sebelum middleware/rute
 - backend/blockchain/utils/readiness.ts   pemeriksaan kesiapan `/health/ready` (DB, config, storage, RPC, antrean) tanpa PII/rahasia
 - backend/blockchain/tests/op2ReadinessMonitoring.test.ts  regresi liveness vs readiness, simulasi kegagalan dependensi, loopback bind & restart bersih
+- backend/blockchain/tests/op3ReleaseRollbackDrill.test.ts  latihan rilis, beban ringan, idempotensi webhook serentak & rollback terisolasi OP3
 - backend/blockchain/tests/op1ConfigGuards.test.ts  regresi urutan dotenv, guard produksi/ambigu, tanpa RPC implisit dan konsistensi 2 lokasi
 - backend/blockchain/tests/dbRecoveryDrill.test.ts  latihan pemulihan terkoordinasi DB1 (WAL, restore terisolasi, initDb 2x, hash, draf terenkripsi & simulasi gagal)
 - backend/blockchain/tests/chainGovernanceAndRetry.test.ts  validasi ABI parity, stop-condition retry, sticky revoke & tata kelola signer CH2 (RPC simulasi)

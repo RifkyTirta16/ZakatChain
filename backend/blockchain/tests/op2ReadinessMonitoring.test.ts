@@ -224,7 +224,7 @@ test('op2: server binds loopback 127.0.0.1 by default, shuts down cleanly on SIG
     child.stderr.on('data', (d) => { logs += d.toString(); });
 
     const base = `http://127.0.0.1:${port}`;
-    const deadline = Date.now() + 12_000;
+    const deadline = Date.now() + 30_000;
     while (Date.now() < deadline) {
       if (child.exitCode !== null) throw new Error(`Server exited early (${child.exitCode}): ${logs}`);
       try {

@@ -158,3 +158,23 @@ Catatan akhir giliran cukup memuat ID, commit lokal, langkah reproduksi, hasil t
 2. Hentikan proses API dengan `SIGTERM` (verifikasi keluar bersih).
 3. Kembalikan kode/lockfile ke SHA rilis sebelumnya (`git checkout <sha-sebelumnya>` + `npm ci` bila lockfile berubah; migrasi SQLite bersifat aditif).
 4. Nyalakan ulang satu proses, verifikasi `GET /health` (`200`) dan `GET /health/ready` (`200`), lalu uji asap non-destruktif (`T5`).
+
+## Laporan keputusan rilis internal (`OP3` #32)
+
+[TERVERIFIKASI: basis f2be023 + op3ReleaseRollbackDrill.test.ts, TESTING.md, 19 Desember 2026]
+
+**Keputusan rilis saat ini: TUNDA (HOLD) untuk staging/produksi — SIAP untuk demo lokal terisolasi dan persiapan staging berizin.** Tidak ada deploy publik maupun transaksi dana nyata yang dijalankan.
+
+| Kriteria rilis | Status terverifikasi | Bukti / Catatan risiko tersisa |
+|---|---|---|
+| 1. `T1`, `T2`, `T3`, `T4` & CI pada kandidat | **Lulus (dengan 1 Low dev-only)** | Backend **163/163**, Frontend **17/17** (`tsc -b`, `oxlint` 0/0, `vite build`), Blockchain **27/27**; CI GitHub Actions 3/3 hijau. Runtime `--omit=dev` = **0** kerentanan; sisa 1 advisory Low dev-only `elliptic` (`Dependabot #29`) pada perkakas Hardhat tanpa versi perbaikan hulu. |
+| 2. `T5` & `T7` keempat peran di staging berizin | **Terblokir (menunggu izin & kredensial staging)** | Simulasi lokal T1/T5 lulus termasuk `AU2` (`503` saat logout global gagal) & `SE3` (matriks 5 peran + `GET /api/proofs/orphans` baca-saja), namun **belum terbukti pada tenant Supabase/Resend/Storage staging nyata** (`#26 AU2`, `#27 SE3`). |
+| 3. Callback sandbox, duplikat, saldo, audit & rekonsiliasi | **Lulus simulasi (dana nyata belum diuji)** | `BE1` (`18/18`), `QA1` (`32/32`), dan `OP3` (6 callback webhook identik serentak → 0 duplikasi saldo/event) lulus tanpa dana nyata. Pengujian gateway DOKU live tetap terpisah. |
+| 4. `T6` (`DB1`) & rollback lintas komponen (`OP3`) | **Lulus terisolasi (staging host tertunda)** | `dbRecoveryDrill.test.ts` (**2/2**) dan `op3ReleaseRollbackDrill.test.ts` (**2/2**) membuktikan snapshot WAL + bukti + sidik jari kunci, rollback bersih (`< 3` dtk vs sasaran RTO `≤ 15 menit`, RPO `0`), `0` duplikasi pembayaran/laporan/objek/hash, serta penolakan bukti rusak. Latihan ulang pada host staging berizin tetap wajib sebelum buka rilis. |
+| 5. Proxy HTTPS, CORS, cookie, pemantauan, signer & kapasitas | **Sebagian lulus lokal; staging tertunda** | `OP2` (`/health/ready`, default bind `127.0.0.1`, `SIGTERM` bersih) dan `CH2` (`owner` check `403 OWNER_AUTHORITY_REQUIRED`, ABI parity, stop-condition retry) lulus lokal. Reverse proxy TLS, governance `owner` multisig nyata, dan uji kapasitas staging masih menunggu lingkungan staging berizin. |
+| 6. Demo mandiri A/B & batas klaim | **Sebagian lulus (latihan presenter ke-2 tertunda)** | `DOC1`, `DOC2`, dan `DB2` (552 wilayah dengan metadata sumber + catatan selisih `+430` jiwa yang belum terjelaskan) sudah masuk `main`. Pengulangan demo & setup oleh anggota kedua tanpa bantuan penulis masih menunggu eksekusi bersama. |
+
+**Syarat membuka status HOLD (izin produksi tetap terpisah):**
+1. Selesaikan `T7` nyata pada tenant staging berizin untuk **`#26 AU2`** (SMTP/Resend, konfirmasi email, PKCE reset lintas browser, SOP pemulihan MFA dua petugas).
+2. Selesaikan inspeksi bucket privat Supabase staging nyata untuk **`#27 SE3`** (`public: false`, kebijakan Storage, audit objek yatim baca-saja).
+3. Ulangi rilis berversi, uji beban, reverse proxy TLS, dan rollback **`#32 OP3`** pada host staging berizin bersama reviewer independen (Anggota B).
