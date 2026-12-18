@@ -6,7 +6,8 @@
 - `blockchain/` merupakan workspace kontrak tunggal (DEC-007). Hardhat 2.29, Solidity 0.8.24 dan optimizer 200 runs. Hook di `blockchain/hardhat.config.cjs` melakukan deploy dan replay saat node lokal dimulai. Gunakan tes sementara tanpa menyalakan node.
 - `backend/blockchain/index.ts` memuat Express 5, validasi Zod, autentikasi dan router. SQLite memakai FK, WAL dan busy_timeout 5000. `backend/blockchain/utils/web3.ts` mengantrekan penulisan ethers dalam satu proses. Periksa receipt dan mempool sebelum retry.
 - `frontend/src/MainApp.tsx` mengatur React Router. `frontend/src/utils/api.ts` mengirim sesi ke API. `frontend/src/web3.ts` mengatur pembacaan jaringan via viem. Nilai VITE_* dapat dibaca publik.
-- `.github/workflows/ci.yml` menjalankan tiga job. Dua suite npm di API dan UI belum masuk CI.
+- `.github/workflows/ci.yml` menjalankan tiga job penuh (Blockchain compile+27 tes, Backend typecheck+150 tes, Frontend typecheck+lint+build+17 tes) pada Node 24 tanpa secret (`QA2` #23).
+- **Peta modul berisiko & panduan demo (`DOC2` #33):** 5 modul besar (`paymentController.ts` 735, `transactionController.ts` 714, `NewDistributionRecord.tsx` 773, `PovertyMapping.tsx` 654, `OnChainExplorer.tsx` 615) dipetakan lengkap dengan pemanggil, invariant, tes karakterisasi, peninjau A/B, proposal refactor terpisah, dan skrip demo 4 babak beserta batas klaim di [ARCHITECTURE.md](../ARCHITECTURE.md) & [PROJECT_STATE.md](../PROJECT_STATE.md). Tanpa refactor kode sumber pada kartu ini.
 
 ## Keputusan dan alur implementasi
 - **Audit Hashing (`DEC-003`):** SHA-256 deterministik atas payload penyaluran + ID baris database + 128-bit CSPRNG `audit_salt` (`generateRecordAuditHash`), dikirim ke `ZakatVerify.registerReport` sebagai `bytes32` (`ethers.id(hash)` = `keccak256(utf8(hash))`). Blockchain membuktikan pencatatan hash audit saja — bukan kebenaran distribusi fisik di lapangan (`ON_CHAIN_NOTE`).
