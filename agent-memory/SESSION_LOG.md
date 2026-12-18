@@ -1,5 +1,16 @@
 # Session Log
 
+## 2026-12-18 — Integrasi AU1, CH1 dan Vite #85
+- [TERVERIFIKASI: git diff ae43c78] Hanya backend/blockchain/tests/auth.test.ts, blockchain/package-lock.json, frontend/package-lock.json dan dua catatan memori berubah.
+- [TERVERIFIKASI: git rev-parse, git diff] Ketiga berkas teknis identik dengan branch sumber. Semua entri memori dipertahankan.
+- [TERVERIFIKASI: GitHub Actions] CI #35 dan #36 lulus secara terpisah. Hasil integrasi dan persetujuan pemilik diperiksa pada PR gabungan.
+
+## 2026-12-18 — Vite GHSA-p4f5-76q4-ffq7 (basis ae43c78)
+- [TERVERIFIKASI: git diff, npm ls] frontend/package-lock.json memperbarui Vite 8.3.4 → 8.3.7, Rolldown 1.2.14 → 1.2.18 beserta 15 varian, PostCSS 8.5.32 dan @oxc-project/types 0.156.0. Tanpa paket baru dan konfigurasi LAN tetap.
+- [TERVERIFIKASI: npm audit --json, npm audit --omit=dev --json] Critical 1 → 0. Tersisa 4 High dan 1 Moderate, termasuk 4 High tanpa dev.
+- [TERVERIFIKASI: npx tsc -b, npm run lint, npm run build, HTTP loopback] Tipe, lint dan build lulus. Ukuran dist 1.756.309 → 1.756.216 byte. Beranda, /transparency, /src/main.tsx dan /@vite/client HTTP 200.
+- [TERVERIFIKASI: TESTING.md T2, npm test, node --test] Suite penuh berhenti dengan TS2307 di frontend/tests/rbacAndStatus.test.ts:5 sesuai baseline FE1. Tes format, wilayah dan zakat terpisah lulus 12/12.
+
 ## 2026-12-18 — CH1 #15 (basis ae43c78)
 - [TERVERIFIKASI: npm explain cross-spawn, git diff] Hanya entri cross-spawn 7.0.6 → 7.1.2 pada blockchain/package-lock.json dari jalur Hardhat → Mocha → glob → foreground-child. Pembaruan lain di PR #13 tetap terpisah.
 - [TERVERIFIKASI: npm audit --json, npm audit --omit=dev --json] Critical 1 → 0, High 18 → 18 (17 advisory High unik tersisa). Tanpa dev masih dua paket High dari satu advisory ws GHSA-37g9-w4hg-h9qr.

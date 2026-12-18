@@ -1,5 +1,9 @@
 # Active Task / Recovery Checkpoint
 
+**2026-12-18 · Integrasi AU1, CH1 dan Vite #85** — [TERVERIFIKASI: git diff ae43c78, git merge-base] Branch codex/integrate-au1-ch1-vite mempertahankan 08f3e4c, 6154995 dan da2649d. Tunggu CI dan persetujuan pemilik atas review sebelum merge. FE1, BE1 dan sisa SE2 di luar lingkup.
+
+**2026-12-18 · Dependabot #85 · codex/fix-vite-85** — [TERVERIFIKASI: npm ci, npm ls vite rolldown, npm audit] Pada basis ae43c78, Critical frontend 1 → 0 di branch. Menunggu review dan integrasi. Gunakan instalasi yang telah diperbarui sebelum uji LAN. FE1 dan sisa SE2 tetap terpisah.
+
 **2026-12-18 · CH1 #15 · codex/ch1-cross-spawn** — [TERVERIFIKASI: npm audit, npm ls cross-spawn --all, npm test, npm run test:gas] Pada basis ae43c78, perbaikan lokal #74 lulus 27/27 dengan ABI dan bytecode identik. Tersisa 18 paket High termasuk dua tanpa dev. Tinjau terpisah #85 di frontend sebelum uji LAN. Menunggu review silang dan izin PR, tanpa merge atau deploy.
 
 **2026-12-18 · AU1 · codex/au1-session-tests** — [TERVERIFIKASI: git rev-parse origin/main, node --import tsx --test, npm test, curl] Basis ae43c78. Pengujian sesi lokal diperbarui di backend/blockchain/tests/auth.test.ts. Tes Auth, MFA dan Supabase simulasi lulus 33/33. Masih perlu review rekan sebelum menutup #14. Sebanyak 19 kegagalan tersisa di BE1, BE2 dan QA1. Izin terbatas pada push branch AU1.
