@@ -32,5 +32,9 @@
     "tsx": "^4.23.15",
     "typescript": "^6.0.3"
   },
-  "type": "module"
+  "type": "module",
+  "overrides": {
+    "ws": "^8.23.3",
+    "tar": "^8.1.9"
+  }
 }
