@@ -1,5 +1,11 @@
 # Session Log
 
+## 2026-12-19 — CH1 · Dependabot #80 (1371d40)
+- [TERVERIFIKASI: GitHub Project 2, PR #1 dan #55] Sudah ada 14 kartu Done sesuai issue completed. PR #1 ditutup tanpa merge dengan persetujuan pemilik. PR #55 sudah masuk main.
+- [TERVERIFIKASI: git diff, npm ci, npm ls --all] blockchain/hardhat.config.cjs memuat plugin langsung. blockchain/package.json dan blockchain/package-lock.json memakai hardhat-gas-reporter 2.3.0 dan glob 14.0.9. Toolbox, tugas TypeChain dan coverage dilepas.
+- [TERVERIFIKASI: npx hardhat compile --force, npm test, npm run test:gas] Solidity 0.8.24, optimizer 200. Kedua mode 27/27. ABI dan kedua bytecode cocok dengan keluaran 0f19664 yang pohonnya sama dengan 1371d40. Bantuan verify dan ignition tersedia.
+- [TERVERIFIKASI: npm audit --json, npm audit --omit=dev --json] Perkakas blockchain 36 → 18 paket terdampak. Sisa satu advisory Low GHSA-848j-6mx2-7j84 melalui network-helpers dan @ethersproject/signing-key. Runtime 0.
+
 ## 2026-12-19 — Tindak lanjut CH1 dan SE1 (450308d)
 - [TERVERIFIKASI: npm explain, npm ls --all] Override terarah di backend/package.json dan blockchain/package.json beserta kedua lockfile. ws 7.5.14 untuk Hardhat dan 8.23.3 untuk ethers, viem, providers. Tidak ada dependensi langsung baru.
 - [TERVERIFIKASI: npm audit --json, npm audit --omit=dev --json] Backend 2 → 0, frontend tetap 0. Blockchain 50 → 36 paket terdampak (High 12 → 0, Moderate 16 → 19, Low 22 → 17), advisory unik 16 → 2. Semua runtime 0. Sisa dev GHSA-c6wh-w8c3-cv3g pada glob lama dan GHSA-848j-6mx2-7j84 pada elliptic.

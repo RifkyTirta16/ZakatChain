@@ -1,5 +1,7 @@
 # Active Task / Recovery Checkpoint
 
+**2026-12-19 · CH1 · Dependabot #80 · codex/ch1-glob** — [TERVERIFIKASI: basis 1371d40, npm ls glob, npm audit, npm test, npm run test:gas] Hanya glob 14.0.9. Kedua mode lulus 27/27 dan ABI serta bytecode sama. Sisa #29 elliptic 6.6.1 pada alat pengembangan, belum ada versi perbaikan. Tunggu CI dan review sebelum merge.
+
 **2026-12-19 · CH1 dan SE1 · codex/dependency-audit** — [TERVERIFIKASI: npm audit, npm ci, npm test] Basis 450308d. Kandidat tanpa Critical atau High pada tiga paket. Runtime bersih. Perkakas blockchain masih memuat dua advisory unik (glob dan elliptic). Menunggu CI dan review draft PR, tanpa merge.
 
 **2026-12-19 · OP2 #31 · feat/op2-readiness-monitoring** — [TERVERIFIKASI: origin/main b85b255, npx tsc --noEmit, op2ReadinessMonitoring.test.ts 2/2, backend 150/150, frontend T2 17/17] Memisahkan liveness (`GET /health`) dari readiness (`GET /health/ready` via `utils/readiness.ts` yang memeriksa SQLite `SELECT 1` + `PRAGMA foreign_keys`, config inti, driver Storage, status RPC, dan jumlah antrean `PENDING_BLOCKCHAIN` tanpa PII/rahasia), mengunci default listen Express dan Vite dev server ke `127.0.0.1` (`HOST` / `VITE_LAN_PREVIEW` opt-in), menambahkan graceful shutdown `SIGTERM`/`SIGINT` di `index.ts`, serta menyusun runbook ambang alarm, pemilik, dan prosedur rollback di `HANDOVER.md`. Commit lokal menunggu review dan izin push.
