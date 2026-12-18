@@ -1,5 +1,11 @@
 # Session Log
 
+## 2026-12-18 — QA1 #21 (basis 4566a39)
+- [TERVERIFIKASI: backend/blockchain/tests/endpoints.test.ts, node --import tsx --test] endpoints dan phaseOne 26/29 → 32/32. Hash dan path rekaan memicu pemeriksaan integritas lebih awal. Fixture kini memakai bukti sintetis dan hash aplikasi. Bukti berubah/hilang 409 tanpa audit sukses. RPC simulasi membedakan CHAIN_UNAVAILABLE dan NOT_FOUND_ON_CHAIN.
+- [TERVERIFIKASI: SQLite uji] Dengan donasi terkonfirmasi Rp2.000.000, laporan disetujui dan terkonfirmasi Rp1.000.000 serta pending Rp300.000, saldo Rp1.000.000 dan total operasional Rp1.300.000. Ditolak Rp200.000 dan dicabut Rp500.000 dikecualikan. Perubahan bukti setelah pencabutan memicu satu AUDIT_INTEGRITY.
+- [TERVERIFIKASI: audit_logs pada SQLite uji] Dua UPDATE_PROOF_STATUS, tiga SCAN_ANOMALIES (0, 1, 0), satu RECONCILE_TRANSACTION dan satu RUN_RECONCILIATION pada skenario terpisah. Tanpa transaksi jaringan.
+- [TERVERIFIKASI: npx tsc --noEmit, npm test] TypeScript lulus. Backend 113/136 lulus, 0 dilewati. Kegagalan di apiIntegration (10), auth (7) dan paymentWebhook (6) sesuai kelompok lama TESTING.md T1.
+
 ## 2026-12-18 — FE1 #17 · Pulihkan suite navigasi & status UI (`fix/fe1-rbac-status-tests`)
 - [TERVERIFIKASI: git rev-parse origin/main] Bekerja pada worktree terisolasi dari basis `ae43c78` tanpa menyentuh staged files Codex di checkout utama.
 - [TERVERIFIKASI: frontend/tests/rbacAndStatus.test.ts, frontend/src/components/ui/badgeStatus.ts, frontend/src/components/layout/navConfig.ts] Menghapus impor `../src/utils/status` yang usang, menambahkan 4 status verifikasi server (`PROOF_PENDING`, `INTEGRITY_MISMATCH`, `INTEGRITY_UNAVAILABLE`, `HASH_ONLY`) ke `badgeStatus.ts`, dan memperbaiki `canAccessPath()` agar rute publik (`/`, `/transparency`, `/calculator`, `/programs`, `/campaigns/:id`, `/verify`) dievaluasi sebelum `NAV_ITEMS` serta menolak traversal (`..`, `\`) dan rute auth (`/forgot-password`, `/reset-password`).
