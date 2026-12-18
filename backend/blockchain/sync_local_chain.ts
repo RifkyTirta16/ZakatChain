@@ -99,14 +99,24 @@ async function main() {
 
       let restored = 0;
       let revokedRestored = 0;
+      let incompleteRevocations = 0;
 
       for (const row of rows) {
         if (!row.audit_hash || !matchesRecord(await checkRecord(db, row))) {
+          if (row.blockchain_status === 'REVOKED') incompleteRevocations += 1;
           console.warn('[SYNC LOCAL CHAIN] Integritas laporan tidak terkonfirmasi, ID', row.id);
           continue;
         }
         const formattedHash = ethers.id(row.audit_hash);
         const [exists, , isRevoked]: [boolean, bigint, boolean] = await contract.verifyReport(formattedHash);
+
+        // Registration and revocation are separate writes. An interrupted replay
+        // must never leave a previously revoked report active on a fresh node.
+        if (!exists && row.blockchain_status === 'REVOKED') {
+          incompleteRevocations += 1;
+          console.warn('[SYNC LOCAL CHAIN] Hash REVOKED tidak didaftarkan ulang, ID', row.id);
+          continue;
+        }
 
         if (!exists) {
           if (!row.proof_url || !row.file_hash || (row.proof_status === 'REJECTED' && row.blockchain_status !== 'REVOKED')) {
@@ -133,16 +143,20 @@ async function main() {
             { nonce }
           );
           const revokeReceipt = await revokeTx.wait();
-          if (revokeReceipt && revokeReceipt.status === 1) {
-            await db.run(
-              'UPDATE transactions SET revoke_tx_hash = ? WHERE id = ?',
-              [revokeTx.hash, row.id]
-            );
-            revokedRestored += 1;
+          if (!revokeReceipt || revokeReceipt.status !== 1) {
+            throw new Error('Pencabutan replay belum terkonfirmasi. Periksa status sebelum mencoba lagi.');
           }
+          await db.run(
+            'UPDATE transactions SET revoke_tx_hash = ? WHERE id = ?',
+            [revokeTx.hash, row.id]
+          );
+          revokedRestored += 1;
         }
       }
 
+      if (incompleteRevocations > 0) {
+        throw new Error(`Replay tidak lengkap: ${incompleteRevocations} laporan REVOKED tidak dipulihkan. Periksa arsip dan status node.`);
+      }
       console.log(
         `[SYNC LOCAL CHAIN] Selesai: ${restored} laporan dipulihkan ke kontrak ${contractAddress}${revokedRestored > 0 ? `, ${revokedRestored} status revoke disinkronkan` : ''}.`
       );

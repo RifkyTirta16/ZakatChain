@@ -690,7 +690,10 @@ export const revokeTransactionOnChain = async (req: Request, res: Response) => {
         });
       }
     } catch {
-      // Older deployed contract instances without owner() fall through to on-chain check.
+      return res.status(503).json({
+        error: 'Pemilik kontrak belum dapat diverifikasi. Coba lagi nanti.',
+        code: 'CHAIN_OWNER_UNAVAILABLE',
+      });
     }
 
     const revokeTxHash = await enqueueChainWrite(async () => {
