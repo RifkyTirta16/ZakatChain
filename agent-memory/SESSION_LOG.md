@@ -1,5 +1,9 @@
 # Session Log
 
+## 2026-12-19 — SE3 #27 · Privasi Storage, audit objek yatim baca-saja & latihan fallback lokal (`feat/se3-storage-privacy-orphan-audit`)
+- [TERVERIFIKASI: origin/main 1371d40, backend/blockchain/utils/proofStorage.ts, controllers/proofController.ts, routes/proofRoutes.ts, tests/proofStorage.test.ts] Menambahkan `inspectOrphanProofs` (baca-saja, 0 penghapusan, paginasi `POST /object/list/<bucket>`, wajib `public: false`) dan endpoint `GET /api/proofs/orphans` khusus `ADMIN`+`AUDITOR` (`Cache-Control: private, no-store`, membungkus kegagalan jaringan/outage menjadi `503` generik).
+- [TERVERIFIKASI: npx tsc --noEmit, proofStorage+upload 17/17, npm test 153/153] Matriks 5 peran lulus (Anonim `401`, `USER` `403`, `AMIL` `200`/`403`, `AUDITOR` & `ADMIN` `200`/`200`), objek remote rusak ditolak `409`, deteksi objek yatim lokal+remote + missing berjalan tanpa hapus (`deletes=0`), dan latihan fallback `supabase -> local` mempertahankan arsip lokal lama, remote historis, dan unggahan baru tanpa mengubah `proof_url`. Uji bucket staging Supabase nyata tetap tertunda sesuai syarat izin `SE3`. Commit lokal tanpa push.
+
 ## 2026-12-19 — Tindak lanjut CH1 dan SE1 (450308d)
 - [TERVERIFIKASI: npm explain, npm ls --all] Override terarah di backend/package.json dan blockchain/package.json beserta kedua lockfile. ws 7.5.14 untuk Hardhat dan 8.23.3 untuk ethers, viem, providers. Tidak ada dependensi langsung baru.
 - [TERVERIFIKASI: npm audit --json, npm audit --omit=dev --json] Backend 2 → 0, frontend tetap 0. Blockchain 50 → 36 paket terdampak (High 12 → 0, Moderate 16 → 19, Low 22 → 17), advisory unik 16 → 2. Semua runtime 0. Sisa dev GHSA-c6wh-w8c3-cv3g pada glob lama dan GHSA-848j-6mx2-7j84 pada elliptic.
