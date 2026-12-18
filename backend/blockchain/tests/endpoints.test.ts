@@ -3,6 +3,8 @@ import test, { type TestContext } from 'node:test';
 import type { Request, Response } from 'express';
 import { join } from 'node:path';
 import { ethers } from 'ethers';
+import { writeFile } from 'node:fs/promises';
+import { CONTRACT_ABI } from '../utils/web3.js';
 import { persistUpload, removeUpload, uploadDirectory } from '../middleware/upload.js';
 import { initDb } from '../models/db.js';
 import { createAuditSalt, hashNewRecord } from '../utils/recordIntegrity.js';
@@ -137,17 +139,18 @@ async function seedAuthenticTransaction(
     mustahik_id: null as number | null,
     proof_url: proofUrl,
     file_hash: fileHash,
+    timestamp: null as string | null,
     ...values,
   };
   const inserted = await db.run(
     `INSERT INTO transactions (
        amount, donor_name, recipient_name, category, region,
-       proof_url, file_hash, proof_status, blockchain_status, tx_hash, mustahik_id, audit_salt
-     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       proof_url, file_hash, proof_status, blockchain_status, tx_hash, mustahik_id, audit_salt, timestamp
+     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, COALESCE(?, CURRENT_TIMESTAMP))`,
     [
       row.amount, row.donor_name, row.recipient_name, row.category, row.region,
       row.proof_url, row.file_hash, row.proof_status, row.blockchain_status, row.tx_hash, row.mustahik_id,
-      createAuditSalt(),
+      createAuditSalt(), row.timestamp,
     ]
   );
   const id = Number(inserted.lastID);
@@ -228,70 +231,73 @@ test('POST /api/transactions produces a distinct audit hash for identical conten
 
 /* ---------------------------------- proofs --------------------------------- */
 
-test('PATCH /api/proofs/verify/:id validates integrity, status, id and requires a rejection reason', async (t) => {
+// Keep the real contract ABI and isolate all provider I/O, including the dashboard probe.
+function mockReportReads(t: TestContext, lookup: (hash: string) => 'missing' | 'active' | 'revoked') {
+  const provider = ethers.JsonRpcProvider.prototype;
+  const abi = new ethers.Interface(CONTRACT_ABI);
+  const send = t.mock.method(provider, 'send', async () => { throw new Error('Unexpected RPC transport'); });
+  t.after(() => assert.equal(send.mock.callCount(), 0));
+  t.mock.method(provider, 'getNetwork', async () => ethers.Network.from(31337));
+  t.mock.method(provider, 'getBlockNumber', async () => 1);
+  t.mock.method(provider, 'getCode', async () => '0x01');
+  return t.mock.method(provider, 'call', async (tx: ethers.TransactionRequest) => {
+    const [hash] = abi.decodeFunctionData('verifyReport', tx.data ?? '');
+    const state = lookup(hash);
+    const exists = state !== 'missing';
+    return abi.encodeFunctionResult('verifyReport', [exists, exists ? 1000 : 0, state === 'revoked']);
+  });
+}
+
+test('proof review validates input and audits only accepted decisions', async t => {
   const db = await initDb(':memory:');
-  try {
-    // Missing proof file / invalid hash must be refused with 409 on APPROVED
-    const invalidRecord = await seedTransaction(db);
-    const rejectedBroken = mockResponse();
-    await updateProofStatus(
-      req(db, { params: { id: String(invalidRecord.lastID) } as any, body: { status: 'APPROVED' } }),
-      rejectedBroken.response
-    );
-    assert.equal(rejectedBroken.result.statusCode, 409);
-    assert.equal((await db.get('SELECT proof_status FROM transactions WHERE id = ?', [invalidRecord.lastID])).proof_status, 'PENDING');
-    assert.equal((await db.get('SELECT COUNT(*) as total FROM audit_logs')).total, 0);
+  t.after(() => db.close());
+  const { id } = await seedAuthenticTransaction(db, t);
+  const review = async (body: object, target = String(id)) => {
+    const { response, result } = mockResponse();
+    await updateProofStatus(req(db, { params: { id: target }, body }), response);
+    return result.statusCode;
+  };
+  const approve = { status: 'APPROVED' };
+  const invalid = await seedTransaction(db);
+  assert.equal(await review(approve, String(invalid.lastID)), 409);
+  assert.equal((await db.get('SELECT proof_status FROM transactions WHERE id = ?', [invalid.lastID])).proof_status, 'PENDING');
+  assert.equal((await db.get('SELECT COUNT(*) AS total FROM audit_logs')).total, 0);
+  assert.equal(await review(approve, 'abc'), 400);
+  assert.equal(await review(approve, '9999'), 404);
+  assert.equal(await review({ status: 'WHATEVER' }), 400);
+  assert.equal(await review(approve), 200);
+  assert.equal(await review({ status: 'REJECTED' }), 400);
+  assert.equal((await db.get('SELECT proof_status FROM transactions WHERE id = ?', [id])).proof_status, 'APPROVED');
+  assert.equal(await review({ status: 'REJECTED', reason: 'Foto buram' }), 200);
+  assert.deepEqual(await db.get('SELECT proof_status, proof_rejection_reason FROM transactions WHERE id = ?', [id]),
+    { proof_status: 'REJECTED', proof_rejection_reason: 'Foto buram' });
+  assert.deepEqual(await db.all('SELECT action, entity_id, old_value, new_value FROM audit_logs ORDER BY id'), [
+    { action: 'UPDATE_PROOF_STATUS', entity_id: id, old_value: '"PENDING"', new_value: '"APPROVED"' },
+    { action: 'UPDATE_PROOF_STATUS', entity_id: id, old_value: '"APPROVED"', new_value: '"REJECTED"' },
+  ]);
+});
 
-    // Authentic proof file + valid hash can be approved and later rejected with a reason
-    const authentic = await seedAuthenticTransaction(db, t);
-
-    const approved = mockResponse();
-    await updateProofStatus(
-      req(db, { params: { id: String(authentic.id) } as any, body: { status: 'APPROVED' } }),
-      approved.response
-    );
-    assert.equal(approved.result.statusCode, 200);
-    assert.equal((await db.get('SELECT proof_status FROM transactions WHERE id = ?', [authentic.id])).proof_status, 'APPROVED');
-
-    // Rejection without a reason is refused.
-    const noReason = mockResponse();
-    await updateProofStatus(
-      req(db, { params: { id: String(authentic.id) } as any, body: { status: 'REJECTED' } }),
-      noReason.response
-    );
-    assert.equal(noReason.result.statusCode, 400);
-
-    const rejected = mockResponse();
-    await updateProofStatus(
-      req(db, { params: { id: String(authentic.id) } as any, body: { status: 'REJECTED', reason: 'Foto buram' } }),
-      rejected.response
-    );
-    assert.equal(rejected.result.statusCode, 200);
-    const stored = await db.get('SELECT proof_status, proof_rejection_reason FROM transactions WHERE id = ?', [authentic.id]);
-    assert.equal(stored.proof_status, 'REJECTED');
-    assert.equal(stored.proof_rejection_reason, 'Foto buram');
-
-    const badStatus = mockResponse();
-    await updateProofStatus(
-      req(db, { params: { id: String(authentic.id) } as any, body: { status: 'WHATEVER' } }),
-      badStatus.response
-    );
-    assert.equal(badStatus.result.statusCode, 400);
-
-    const badId = mockResponse();
-    await updateProofStatus(req(db, { params: { id: 'abc' } as any, body: { status: 'APPROVED' } }), badId.response);
-    assert.equal(badId.result.statusCode, 400);
-
-    const missing = mockResponse();
-    await updateProofStatus(req(db, { params: { id: '9999' } as any, body: { status: 'APPROVED' } }), missing.response);
-    assert.equal(missing.result.statusCode, 404);
-
-    // The review actions must be recorded in audit_logs.
-    const auditCount = await db.get('SELECT COUNT(*) as total FROM audit_logs');
-    assert.equal(auditCount.total, 2, 'approved and rejected proof status changes must be audited');
-  } finally {
-    await db.close();
+test('changed or unavailable proof cannot be approved and leaves no review audit', async t => {
+  const db = await initDb(':memory:');
+  t.after(() => db.close());
+  const { id, uploadPath } = await seedAuthenticTransaction(db, t);
+  assert.ok(uploadPath);
+  const params = { id: String(id) };
+  const reads = mockReportReads(t, () => 'active');
+  for (const status of ['INTEGRITY_MISMATCH', 'INTEGRITY_UNAVAILABLE']) {
+    if (status === 'INTEGRITY_MISMATCH') await writeFile(uploadPath, '%PDF-1.4 changed');
+    else removeUpload(uploadPath);
+    const review = mockResponse();
+    await updateProofStatus(req(db, { params, body: { status: 'APPROVED' } }), review.response);
+    assert.equal(review.result.statusCode, 409);
+    const lookup = mockResponse();
+    await verifyReportProof(req(db, { params }), lookup.response);
+    assert.equal(lookup.result.statusCode, 200);
+    assert.partialDeepStrictEqual(lookup.result.body, { status, verified: false, match: false, blockchain: { exists: true } });
   }
+  assert.equal(reads.mock.callCount(), 2);
+  assert.equal((await db.get('SELECT proof_status FROM transactions WHERE id = ?', [id])).proof_status, 'PENDING');
+  assert.equal((await db.get('SELECT COUNT(*) AS total FROM audit_logs')).total, 0);
 });
 
 /* --------------------------------- anomalies ------------------------------- */
@@ -450,63 +456,47 @@ test('GET /api/campaigns/:id aggregates confirmed totals in SQL', async () => {
 
 /* ---------------------------------- explorer ------------------------------- */
 
-test('GET /api/explorer/verify/:id separates integrity mismatches, missing proof files, RPC outages, and unanchored hashes', async (t) => {
+test('public verification distinguishes failed RPC from a successful lookup without a hash', async t => {
   const db = await initDb(':memory:');
-  const previousRpc = process.env.BLOCKCHAIN_RPC_URL;
-  process.env.BLOCKCHAIN_RPC_URL = 'http://127.0.0.1:1';
-  try {
-    const invalid = mockResponse();
-    await verifyReportProof(req(db, { params: { id: 'abc' } as any }), invalid.response);
-    assert.equal(invalid.result.statusCode, 400);
-
-    const missing = mockResponse();
-    await verifyReportProof(req(db, { params: { id: '999' } as any }), missing.response);
-    assert.equal(missing.result.statusCode, 404);
-
-    // 1. Tampered/uncomputed hash is flagged as INTEGRITY_MISMATCH rather than masked as RPC outage
-    const tampered = await seedTransaction(db, { audit_hash: 'b'.repeat(64) });
-    const tamperedRes = mockResponse();
-    await verifyReportProof(req(db, { params: { id: String(tampered.lastID) } as any }), tamperedRes.response);
-    assert.equal(tamperedRes.result.statusCode, 200);
-    assert.equal((tamperedRes.result.body as any).status, 'INTEGRITY_MISMATCH');
-    assert.equal((tamperedRes.result.body as any).verified, false);
-
-    // 2. Authentic record with unreachable RPC reports CHAIN_UNAVAILABLE (never a false NOT_FOUND_ON_CHAIN)
-    const authentic = await seedAuthenticTransaction(db, t);
-    const found = mockResponse();
-    await verifyReportProof(req(db, { params: { id: String(authentic.id) } as any }), found.response);
-    assert.equal(found.result.statusCode, 200);
-    const body = found.result.body as any;
-    assert.equal(body.status, 'CHAIN_UNAVAILABLE');
-    assert.equal(body.verified, false);
-    assert.equal(body.database.id, authentic.id);
-    assert.equal(body.data.id, authentic.id);
-
-    // 3. Authentic record when proof file goes missing reports INTEGRITY_UNAVAILABLE
-    const deletedProof = await seedAuthenticTransaction(db, t);
-    assert.ok(deletedProof.uploadPath);
-    removeUpload(deletedProof.uploadPath);
-    const missingFileRes = mockResponse();
-    await verifyReportProof(req(db, { params: { id: String(deletedProof.id) } as any }), missingFileRes.response);
-    assert.equal(missingFileRes.result.statusCode, 200);
-    assert.equal((missingFileRes.result.body as any).status, 'INTEGRITY_UNAVAILABLE');
-    assert.equal((missingFileRes.result.body as any).verified, false);
-
-    // 4. Authentic record when RPC succeeds with exists=false reports NOT_FOUND_ON_CHAIN
-    t.mock.method(ethers.JsonRpcProvider.prototype, 'getNetwork', async () => ethers.Network.from(31337));
-    t.mock.method(ethers.JsonRpcProvider.prototype, 'call', async () =>
-      ethers.AbiCoder.defaultAbiCoder().encode(['bool', 'uint256', 'bool'], [false, 0, false])
-    );
-    const notFoundRes = mockResponse();
-    await verifyReportProof(req(db, { params: { id: String(authentic.id) } as any }), notFoundRes.response);
-    assert.equal(notFoundRes.result.statusCode, 200);
-    assert.equal((notFoundRes.result.body as any).status, 'NOT_FOUND_ON_CHAIN');
-    assert.equal((notFoundRes.result.body as any).verified, false);
-  } finally {
-    if (previousRpc === undefined) delete process.env.BLOCKCHAIN_RPC_URL;
-    else process.env.BLOCKCHAIN_RPC_URL = previousRpc;
-    await db.close();
+  t.after(() => db.close());
+  const { id, hash } = await seedAuthenticTransaction(db, t, { proof_status: 'APPROVED' });
+  const verify = async (target: string) => {
+    const { result, response } = mockResponse();
+    await verifyReportProof(req(db, { params: { id: target } }), response);
+    return result;
+  };
+  const queried: string[] = [];
+  let offline = true;
+  mockReportReads(t, key => {
+    queried.push(key);
+    if (offline) throw new Error('Simulated RPC outage');
+    return 'missing';
+  });
+  assert.equal((await verify('abc')).statusCode, 400);
+  assert.equal((await verify('999')).statusCode, 404);
+  assert.equal(queried.length, 0);
+  // Integrity failures take precedence even if the provider also fails.
+  const tampered = await seedTransaction(db, { audit_hash: 'b'.repeat(64) });
+  const mismatch = await verify(String(tampered.lastID));
+  assert.equal(mismatch.statusCode, 200);
+  assert.partialDeepStrictEqual(mismatch.body, { status: 'INTEGRITY_MISMATCH', verified: false });
+  const missing = await seedAuthenticTransaction(db, t);
+  assert.ok(missing.uploadPath);
+  removeUpload(missing.uploadPath);
+  const unavailable = await verify(String(missing.id));
+  assert.equal(unavailable.statusCode, 200);
+  assert.partialDeepStrictEqual(unavailable.body, { status: 'INTEGRITY_UNAVAILABLE', verified: false });
+  queried.length = 0;
+  for (const status of ['CHAIN_UNAVAILABLE', 'NOT_FOUND_ON_CHAIN']) {
+    const result = await verify(String(id));
+    assert.equal(result.statusCode, 200);
+    assert.partialDeepStrictEqual(result.body, {
+      status, verified: false, match: false, integrity: 'MATCH',
+      blockchain: { unavailable: offline, exists: false }, database: { id }, data: { id },
+    });
+    offline = false;
   }
+  assert.deepEqual(queried, [ethers.id(hash), ethers.id(hash)]);
 });
 
 test('GET /api/explorer/verify/hash/:hash accepts a 0x-prefixed audit hash', async () => {
@@ -775,4 +765,115 @@ test('Paket 5: dashboard, mustahik, reconciliation, and anomaly scan exclude REJ
     else process.env.BLOCKCHAIN_PRIVATE_KEY = prevKey;
     await db.close();
   }
+});
+
+async function mixedReports(t: TestContext, db: Db) {
+  const admin = { id: 1, username: 'qa_admin', role: 'ADMIN' } as const;
+  await db.run('INSERT INTO users (username, password, role) VALUES (?, ?, ?)', [admin.username, 'disabled', admin.role]);
+  await db.run(
+    `INSERT INTO mustahik (full_name, category_asnaf, region, verification_status)
+     VALUES ('Penerima Uji', 'Fakir', 'Jawa Barat, Bandung', 'VERIFIED')`
+  );
+  await db.run(
+    `INSERT INTO donations (amount, status, timestamp)
+     VALUES (2000000, 'CONFIRMED', '2026-11-01'), (900000, 'PENDING', '2026-11-02')`
+  );
+  const fields = { mustahik_id: 1, category: 'Pendidikan', timestamp: '2026-11-10 12:00:00' };
+  const active = await seedAuthenticTransaction(db, t, {
+    ...fields, amount: 1_000_000, proof_status: 'APPROVED', blockchain_status: 'CONFIRMED', tx_hash: ethers.id('active'),
+  });
+  const rejected = await seedAuthenticTransaction(db, t, { ...fields, amount: 200_000, proof_status: 'REJECTED' }, false);
+  const revoked = await seedAuthenticTransaction(db, t, {
+    ...fields, amount: 500_000, proof_status: 'REJECTED', blockchain_status: 'REVOKED', tx_hash: ethers.id('revoked'),
+  });
+  await seedAuthenticTransaction(db, t, { ...fields, amount: 300_000 });
+  return { admin, active, rejected, revoked };
+}
+
+test('operational totals include pending reports while financial totals only include approved confirmations', async t => {
+  const db = await initDb(':memory:');
+  t.after(() => db.close());
+  const { admin } = await mixedReports(t, db);
+  mockReportReads(t, () => 'missing');
+  const dashboard = mockResponse();
+  await getDashboardStats(req(db, { user: admin }), dashboard.response);
+  assert.equal(dashboard.result.statusCode, 200);
+  assert.partialDeepStrictEqual(dashboard.result.body, {
+    kpis: {
+      totalDonations: 2_000_000, totalDistributed: 1_000_000, balance: 1_000_000,
+      totalReports: 2, verifiedReports: 1, pendingReports: 1,
+    },
+  });
+  const { categoryDistribution } = dashboard.result.body as { categoryDistribution: unknown };
+  assert.deepEqual(categoryDistribution, [{ category: 'Pendidikan', total: 1_300_000 }]);
+
+  const recipients = mockResponse();
+  await listMustahik(req(db, { user: admin }), recipients.response);
+  assert.equal(recipients.result.statusCode, 200);
+  assert.ok(Array.isArray(recipients.result.body) && recipients.result.body.length === 1);
+  assert.partialDeepStrictEqual(recipients.result.body[0], { distribution_count: 2, total_received: 1_300_000 });
+});
+
+test('scan ignores missing proof on rejected reports but still checks integrity after revocation', async t => {
+  const db = await initDb(':memory:');
+  t.after(() => db.close());
+  const { admin, active, revoked } = await mixedReports(t, db);
+  mockReportReads(t, key => {
+    if (key === ethers.id(revoked.hash)) return 'revoked';
+    return key === ethers.id(active.hash) ? 'active' : 'missing';
+  });
+  const scan = async () => {
+    const { result, response } = mockResponse();
+    await scanForAnomalies(req(db, { user: admin }), response);
+    assert.equal(result.statusCode, 200);
+    return result.body;
+  };
+  assert.partialDeepStrictEqual(await scan(), { anomaliesFound: 0, anomalies: [] });
+  assert.ok(revoked.uploadPath);
+  await writeFile(revoked.uploadPath, '%PDF-1.4 changed');
+  assert.partialDeepStrictEqual(await scan(), { anomaliesFound: 1 });
+  assert.partialDeepStrictEqual(await scan(), { anomaliesFound: 0 });
+  assert.deepEqual(await db.all('SELECT transaction_id, type, priority, status FROM anomalies'), [
+    { transaction_id: revoked.id, type: 'AUDIT_INTEGRITY', priority: 'CRITICAL', status: 'OPEN' },
+  ]);
+  const logs = await db.all('SELECT action, actor_id, new_value FROM audit_logs ORDER BY id');
+  assert.deepEqual(logs, [0, 1, 0].map(count => ({
+    action: 'SCAN_ANOMALIES', actor_id: admin.id, new_value: JSON.stringify('found:' + count),
+  })));
+});
+
+test('reconciliation refuses closed reports before RPC and audits a confirmed receipt and balance', async t => {
+  const db = await initDb(':memory:');
+  t.after(() => db.close());
+  const { admin, active, rejected, revoked } = await mixedReports(t, db);
+  // Reconciliation requires a signer even for a read. Use an ephemeral test wallet and block transport.
+  const original = process.env;
+  process.env = { ...original, BLOCKCHAIN_PRIVATE_KEY: ethers.Wallet.createRandom().privateKey };
+  t.after(() => { process.env = original; });
+  const reads = mockReportReads(t, key => key === ethers.id(active.hash) ? 'active' : 'missing');
+  const reconcile = async (id: number) => {
+    const { result, response } = mockResponse();
+    await reconcileTransaction(req(db, { params: { id: String(id) }, user: admin }), response);
+    return result.statusCode;
+  };
+  assert.equal(await reconcile(rejected.id), 409);
+  assert.equal(await reconcile(revoked.id), 409);
+  assert.equal(reads.mock.callCount(), 0);
+  assert.equal(await reconcile(active.id), 200);
+  assert.equal(reads.mock.callCount(), 1);
+  assert.deepEqual(await db.all('SELECT id FROM transactions WHERE is_reconciled = 1'), [{ id: active.id }]);
+
+  const summary = mockResponse();
+  await performReconciliation(req(db, { body: { period: '2026-11' }, user: admin }), summary.response);
+  assert.equal(summary.result.statusCode, 200);
+  assert.partialDeepStrictEqual(summary.result.body, { summary: {
+    totalDonations: 2_000_000, totalDistributions: 1_000_000, balance: 1_000_000, status: 'BALANCED', period: '2026-11',
+  } });
+  assert.deepEqual(await db.all('SELECT total_donations, total_distributions, balance, status FROM reconciliation_logs'), [
+    { total_donations: 2_000_000, total_distributions: 1_000_000, balance: 1_000_000, status: 'BALANCED' },
+  ]);
+  assert.deepEqual(await db.all('SELECT action, actor_id, entity_type, entity_id FROM audit_logs ORDER BY id'), [
+    { action: 'RECONCILE_TRANSACTION', actor_id: admin.id, entity_type: 'TRANSACTION', entity_id: active.id },
+    { action: 'RUN_RECONCILIATION', actor_id: admin.id, entity_type: 'RECONCILIATION', entity_id: 1 },
+  ]);
 });
