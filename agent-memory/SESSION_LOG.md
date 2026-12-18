@@ -1,5 +1,10 @@
 # Session Log
 
+## 2026-12-18 — BE1 #16 · Buktikan penyelesaian pembayaran tepat sekali (`fix/be1-payment-webhook-tests`)
+- [TERVERIFIKASI: git rev-parse origin/main] Bekerja pada worktree terisolasi dari basis `ae43c78` tanpa menyentuh checkout utama maupun worktree Codex.
+- [TERVERIFIKASI: backend/blockchain/tests/paymentWebhook.test.ts] Keenam kegagalan berasal dari fixture lama sebelum hardening keamanan pembayaran (tanpa `amount` wajib pada `SUCCESS`, tanpa `req.user` & baris `donations` pada `getPaymentStatus`, tanpa pasangan `donations` pada sesi kedaluwarsa, dan timestamp DOKU usang `2026-11-21T03:00:00Z`). Tidak ditemukan regresi pada `paymentController.ts`, `paymentSettlement.ts`, maupun `doku.ts`.
+- [TERVERIFIKASI: npx tsc --noEmit, node --import tsx --test, npm test] `tsc --noEmit` 0 error; `paymentWebhook.test.ts` (10/10) + `paymentIntegrity.test.ts` (8/8) = **18/18 lulus**; full `npm test` naik dari 107/133 ke **113/133** (0 gagal di paymentWebhook, 0 regresi baru). Membuktikan idempotensi saldo, `payment_events`, `audit_logs`, penolakan nominal berbeda (409), sesi terminal/kedaluwarsa (409), signature/timestamp tidak sah (401), dan kepemilikan sesi (403). Commit lokal tanpa push ke GitHub.
+
 ## 2026-12-16 — Persiapan publikasi handover
 - [TERVERIFIKASI: git fetch origin main] Branch codex/publish-handover memakai basis d5b7509 dan mempertahankan kode di main.
 - [TERVERIFIKASI: git diff --cached --stat] Perubahan terbatas pada dokumentasi dan tiga contoh konfigurasi.
