@@ -4,34 +4,40 @@ Aplikasi untuk mencatat donasi dan penyaluran zakat, menyimpan bukti privat, men
 
 **Mulai di [HANDOVER.md](HANDOVER.md)** untuk pembagian tugas dua anggota aktif. [Status fitur](PROJECT_STATE.md) · [Arsitektur dan API](ARCHITECTURE.md) · [Tes](TESTING.md) · [Masalah](KNOWN_ISSUES.md) · [Backlog](TASKS.md) · [Kontribusi](CONTRIBUTING.md) · [Panduan agen](AGENTS.md).
 
-[TERVERIFIKASI: git rev-parse HEAD, 16 Desember 2026] Audit memakai kode `b459f1e` di branch lokal `chore/cleanup-unused-files`. Panduan ini disesuaikan untuk `codex/publish-handover` dari basis `main` di `d5b7509`. Hasil audit awal perlu dikonfirmasi lagi pada checkout tim. **Rekomendasi rilis [ASUMSI] — tunda produksi.** Demo lokal dapat dilakukan tanpa kredensial layanan eksternal.
+Gunakan `main` dan catat SHA bersama sesuai [panduan checkout](HANDOVER.md#mendapatkan-salinan-tim). Demo lokal menggunakan data fiktif tanpa akun provider atau signer. [ASUMSI] Tunda produksi sampai pemeriksaan rilis disetujui.
 
 ## Jalankan demo dari salinan bersih
 
-[TERVERIFIKASI: tiga package-lock.json, npm ci, node -v, npm -v] Lingkungan uji Linux, Git, Node 24.19.0 dan npm 11.19.0. SQLite CLI berguna untuk inspeksi. Setiap direktori memiliki lockfile sendiri. Tidak ada instalasi npm di root.
+[TERVERIFIKASI: tiga package-lock.json, npm ci, node -v, npm -v] Lingkungan uji Linux, Git, Node 24.19.0 dan npm 11.17.0. SQLite CLI berguna untuk inspeksi. Setiap direktori memiliki lockfile sendiri. Tidak ada instalasi npm di root.
 
 | Direktori | Komponen utama dalam lockfile | Fungsi |
 |---|---|---|
-| `frontend/` | React 19.3, Vite 8.3, Tailwind 3.4, React Router 7.18, TanStack Query 5, Axios, Leaflet, viem | Portal publik dan ruang kerja per peran |
+| `frontend/` | React 19.3, Vite 8.4, Tailwind 3.4, React Router 7.18, TanStack Query 5, Axios, Leaflet, viem | Portal publik dan ruang kerja per peran |
 | `backend/` | Express 5.2, TypeScript 6, tsx, SQLite, Zod 4, Multer, bcrypt, ethers 6 | Sesi, API, penyimpanan bukti dan pencatatan hash |
-| `blockchain/` | Hardhat 2.29, Solidity 0.8.24, Mocha, Chai | Kontrak dan uji in-memory |
+| `blockchain/` | Hardhat 2.30, Solidity 0.8.24, Mocha, Chai | Kontrak dan uji in-memory |
 
 ### 1. Siapkan lingkungan
 
-Jalankan dari root salinan baru. Untuk anggota yang belum punya akses ke branch ini, ikuti [cara menerima snapshot](HANDOVER.md). Jangan jalankan seeder pada data operasional.
+Gunakan Bash di root checkout baru dengan Node 24 seperti CI. Buka shell bersih tanpa konfigurasi layanan, DB, unggahan atau signer warisan. Pastikan direktori ini belum memiliki konfigurasi aktif. Jangan jalankan seeder pada data operasional.
 
 ```bash
 git status -sb
 node -v
 npm -v
-(cd backend && npm ci)
-(cd frontend && npm ci)
-(cd blockchain && npm ci)
+(
+  set -e
+  for w in backend frontend blockchain; do
+    (cd "$w" && npm ci --no-audit --no-fund)
+  done
+  (cd backend && node -e "require('sqlite3')")
+)
 ```
 
-Buat konfigurasi sekali saja. Perintah ini menolak menimpa `backend/.env` yang sudah ada, membuat dua rahasia acak terpisah dan tidak mencetak nilainya. Jika sudah ada konfigurasi, gunakan yang sudah disiapkan untuk lingkungan tersebut. Mengganti kunci enkripsi memutus akses ke data terenkripsi lama.
+Jika instalasi atau pemuatan SQLite gagal, hentikan setup dan periksa versi Node dan npm. Buat konfigurasi sekali saja. Perintah ini menolak menimpa `backend/.env` yang sudah ada, membuat dua rahasia acak terpisah dan tidak mencetak nilainya. Jika sudah ada konfigurasi, gunakan yang sudah disiapkan untuk lingkungan tersebut. Mengganti kunci enkripsi memutus akses ke data terenkripsi lama.
 
 ```bash
+(
+set -eu
 umask 077
 cd backend
 node --input-type=module <<'NODE'
@@ -43,6 +49,7 @@ NODE
 cd ..
 cp -n frontend/.env.example frontend/.env
 cp -n blockchain/.env.example blockchain/.env
+)
 ```
 
 | Contoh | Pengaturan |
@@ -51,7 +58,7 @@ cp -n blockchain/.env.example blockchain/.env
 | [frontend/.env.example](frontend/.env.example) | Semua `VITE_*` terbuka bagi browser. Saat pengembangan, `/api` dan `/uploads` diteruskan Vite ke port 5000. |
 | [blockchain/.env.example](blockchain/.env.example) | Kosongkan kredensial jaringan untuk pengujian. Konfigurasi Sepolia bukan bagian dari demo. |
 
-[TERVERIFIKASI: backend/blockchain/index.ts:33, backend/blockchain/middleware/upload.ts:9, backend/blockchain/seed_demo.ts:152, backend/blockchain/sync_local_chain.ts:22] Untuk CLI dan upload, ekspor `NODE_ENV`, `DATABASE_PATH` dan `UPLOAD_DIR` lewat proses sebelum Node dimulai. Sejumlah pemeriksaan berjalan sebelum dotenv. Gunakan path absolut yang sama di setiap terminal. Untuk langkah berikut cukup gunakan path standar pada clone baru dan pastikan tidak ada variabel warisan yang menunjuk layanan nyata.
+[TERVERIFIKASI: `backend/blockchain/utils/runtimeEnv.ts`, `backend/blockchain/utils/loadEnv.ts`, `backend/blockchain/seed_admin.ts`] Gunakan path standar di salinan bersih. Variabel proses lebih diutamakan daripada isi berkas lingkungan. Jika perlu mengganti `DATABASE_PATH` atau `UPLOAD_DIR`, ekspor path absolut yang sama sebelum menjalankan CLI dan API. Periksa juga `ENV_FILE` karena CLI Admin membaca `backend/.env` secara langsung.
 
 ### 2. Isi data fiktif
 
@@ -84,6 +91,14 @@ Terminal API dari root. Express mendengarkan tanpa pembatasan host, jadi gunakan
 ```bash
 cd backend
 NODE_ENV=development BLOCKCHAIN_PRIVATE_KEY='' BLOCKCHAIN_RPC_URL=http://127.0.0.1:1 npm run dev
+```
+
+Untuk mengulang T5 di loopback, gunakan perintah berikut **sebagai pengganti** terminal API di atas. Jalankan hanya di salinan sementara yang telah diisi data fiktif pada langkah 2. [TERVERIFIKASI: `backend/blockchain/utils/runtimeEnv.ts:91`, `backend/blockchain/index.ts:220`] Mode tes melewati konfigurasi bawaan dan tidak membuka port otomatis. Tanpa `ENV_FILE` atau konfigurasi proses, login dapat mengembalikan 503.
+
+```bash
+cd backend
+NODE_ENV=test ENV_FILE="$PWD/.env" BLOCKCHAIN_PRIVATE_KEY='' BLOCKCHAIN_RPC_URL=http://127.0.0.1:1 \
+  node --import tsx --input-type=module -e "import {app} from './blockchain/index.ts'; app.listen(5000,'127.0.0.1')"
 ```
 
 Terminal antarmuka dari root. Gunakan loopback karena konfigurasi bawaan Vite juga dapat mendengarkan di LAN.

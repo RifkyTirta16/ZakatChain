@@ -1,8 +1,8 @@
 # Serah terima ZakatChain · 16 Desember 2026
 
-**Mulai di sini.** Anggota A mengambil **AU1** untuk tes autentikasi. Anggota B mengambil **CH1** untuk dependensi Hardhat dan pemeriksaan PR #13. Keduanya dapat bekerja lokal tanpa layanan eksternal. Pengembang utama sedang istirahat dan tidak masuk rotasi review.
+**Mulai di sini.** Periksa penugasan dan dependensi pada [issue tim](https://github.com/RifkyTirta16/ZakatChain/issues) dan [kartu kerja](TASKS.md). Untuk setup, gunakan basis bersama di bawah dan catat hasil setiap anggota secara terpisah.
 
-[TERVERIFIKASI: TESTING.md T1–T6] Demo lokal dengan data fiktif dapat dijalankan. **Rekomendasi [ASUMSI] — tunda produksi.** Suite API masih gagal, suite antarmuka belum berjalan lengkap dan belum ada bukti pemulihan terpadu maupun validasi provider aktif.
+[ASUMSI] Tunda produksi sampai bukti pemulihan, pengujian provider dan persetujuan rilis tersedia. Hasil historis di [TESTING.md](TESTING.md) perlu dibandingkan dengan SHA yang sedang diuji.
 
 ## Hari pertama
 
@@ -14,18 +14,43 @@
 
 ## Mendapatkan salinan tim
 
-[TERVERIFIKASI: git rev-parse origin/main, git diff --stat origin/main b459f1e] Branch `codex/publish-handover` bertumpu pada `d5b7509`. Hasil awal di [TESTING.md](TESTING.md) berasal dari snapshot lokal `b459f1e`. Perubahan pembersihan pada snapshot lokal tersebut tidak ikut dipublikasikan. Ulangi pengujian pada SHA tim sebelum menyimpulkan status kandidat.
+[TERVERIFIKASI: git fetch origin main, git rev-parse HEAD] Basis DOC1 pada 18 Desember 2026 adalah `1caa21c075e2c02a54b247d4aa8215e5e930f0e3`. Gunakan SHA yang disepakati kedua anggota jika `main` sudah bergerak. Snapshot audit awal `b459f1e` terpisah. Jangan membawa penghapusan dari branch cleanup tanpa keputusan tim.
 
 Untuk checkout baru, gunakan perintah berikut dari direktori induk yang belum memiliki folder `ZakatChain-tim`.
 
 ```bash
-git clone --branch codex/publish-handover https://github.com/RifkyTirta16/ZakatChain.git ZakatChain-tim
+git clone --branch main https://github.com/RifkyTirta16/ZakatChain.git ZakatChain-tim
 cd ZakatChain-tim
 git status -sb
 git rev-parse HEAD
 ```
 
+Sebelum membuat konfigurasi, jalankan pemeriksaan berikut dengan Bash dari root checkout. Perintah pertama harus mencantumkan tiga contoh. Perintah kedua harus mencantumkan semua path privat, termasuk saat file belum dibuat.
+
+```bash
+git ls-files --error-unmatch -- backend/.env.example frontend/.env.example blockchain/.env.example
+git check-ignore --no-index -- {backend,frontend,blockchain}/.env{,.local,.production} backend/database.sqlite{,-wal,-shm} backend/uploads/test
+git ls-files -- '.env*' '*/.env*'
+```
+
+Perintah terakhir hanya boleh menampilkan tiga contoh tadi. Jika ada file aktif yang terlacak, hentikan setup dan laporkan path tanpa isinya. Jalankan [T0](TESTING.md) untuk instalasi bersih lalu [demo](README.md#jalankan-demo-dari-salinan-bersih) dan T5 di salinan sementara. Jangan mengulang instalasi dalam salinan yang sama.
+
 Cocokkan ID di [TASKS.md](TASKS.md) dengan [issue tim](https://github.com/RifkyTirta16/ZakatChain/issues). Gunakan status terkini di GitHub saat memilih pekerjaan. Jangan membagikan konfigurasi aktif, log, DB atau lampiran.
+
+### DOC1 #30 · Bukti setup dari salinan bersih
+
+[TERVERIFIKASI: basis `1caa21c`, Linux, Node 24.19.0, npm 11.17.0, 18 Desember 2026] Catatan Anggota A dari arsip Git tanpa konfigurasi aktif. Percobaan awal T5 menghasilkan 503 karena mode tes melewati konfigurasi bawaan. Pengulangan memakai DB baru, `ENV_FILE` eksplisit, Express di loopback dan proksi Vite. RPC dinonaktifkan.
+
+| Pemeriksaan | Hasil lokal tersensor |
+|---|---|
+| Git | Tiga contoh dilacak, 13 path privat diabaikan. Tidak ada penghapusan di diff DOC1. |
+| T0 | npm ci lulus di ketiga paket. Modul SQLite berhasil dimuat. |
+| T5 · Data demo | 4 akun, masing-masing 3 kampanye, mustahik, donasi dan laporan, 552 wilayah. |
+| T5 · HTTP | Health 200, kampanye 200, draf anonim 401, login kosong 400, origin asing 403. Login, identitas dan logout USER serta AMIL 200, identitas setelah logout 401. |
+| T5 · Akses | Draf USER 403 dan AMIL 200. Simpan draf AMIL 201, isi terbaca kembali. Finalisasi tanpa bukti 400. Peta kota 514 wilayah. |
+| T5 · Chrome headless | Lima halaman publik tampil pada 390 dan 1366 px. Akses anonim ke /new-record menuju /login. Lebar dokumen /transparency sama dengan viewport pada 360, 390 dan 412 px. |
+
+**Pengulangan Anggota B masih tertunda.** Ikuti README dari checkout bersih secara mandiri. Catat SHA, sistem operasi, versi Node dan npm, hasil Git, T0 dan T5, serta perbedaan dan keputusan review. Jangan salin konfigurasi atau kredensial Anggota A.
 
 ## Cara bekerja saat pengembang utama istirahat
 
@@ -104,3 +129,32 @@ Catatan akhir giliran cukup memuat ID, commit lokal, langkah reproduksi, hasil t
 - [ ] T6 mencakup SQLite, objek dan kunci. Target waktu dan kehilangan data terpenuhi. Pemulihan versi aplikasi tidak membatalkan histori hash.
 - [ ] Proxy HTTPS, CORS, cookie, pemantauan, respons insiden, jaringan, bytecode, signer, kewenangan pencabutan dan batas kapasitas telah disetujui. Berhenti saat saldo menyimpang, sesi bocor atau bukti hilang.
 - [ ] A dan B mampu menjalankan demo dan pemulihan mandiri. Klaim presentasi membedakan bukti pencatatan hash, pemeriksaan manusia dan verifikasi statistik parsial.
+
+## Kesiapan, pemantauan & ambang alarm (`OP2` #31)
+
+[TERVERIFIKASI: backend/blockchain/index.ts, backend/blockchain/utils/readiness.ts, backend/blockchain/tests/op2ReadinessMonitoring.test.ts, frontend/vite.config.ts]
+
+### Topologi aman satu proses
+- **Backend (`index.ts`):** Jalankan **satu proses Node** per SQLite (karena antrean transaksi SQLite, rate limiter, refresh token, dan antrean nonce RPC berada di memori proses). Default bind kini **`127.0.0.1`** (`HOST=127.0.0.1`); letakkan di belakang reverse proxy TLS (Nginx/Caddy) dengan `TRUST_PROXY=1` (atau `loopback`) dan `CORS_ORIGIN` eksplisit. Tangani restart dengan `SIGTERM` agar server menutup koneksi dan handle SQLite WAL secara bersih (`exit 0`).
+- **Frontend dev (`vite.config.ts`):** Default bind kini **`127.0.0.1`** (tidak lagi terbuka ke LAN/internet secara bawaan). Gunakan `VITE_LAN_PREVIEW=true` atau `VITE_DEV_HOST=<ip>` hanya saat latihan LAN lokal berizin.
+
+### Liveness vs Readiness (tanpa PII / rahasia)
+| Endpoint | Makna | Respons normal | Kondisi berhenti / alarm |
+|---|---|---|---|
+| `GET /health` | Proses Node hidup (*liveness*) | `200` (`{ "status": "ok" }`, `Cache-Control: no-store`) | Non-200 atau timeout -> proses mati/hang; restart terkendali. |
+| `GET /health/ready` | Layanan siap melayani trafik (*readiness*) | `200` (`status: ready` atau `degraded` bila RPC putus namun DB/config/storage sehat) | **`503` (`status: not_ready`)** bila `database=unavailable`, `config=incomplete`, atau `storage=misconfigured` -> **hentikan pengalihan trafik**, jangan izinkan penulisan baru. |
+
+### Ambang alarm, pemilik & respons awal (tanpa membuka PII)
+| Sinyal | Ambang `[ASUMSI]` | Pemilik awal | Tindakan aman (tanpa mencetak PII/secret) |
+|---|---|---|---|
+| `GET /health/ready` = `503` | ≥ 2 probe gagal berturut-turut (30 dtk) | Anggota B (cadangan A) | Cek `checks.{database,config,storage}`, ruang disk/WAL, dan log error generik server; tahan rilis/trafik sampai `200`. |
+| `checks.blockchain = degraded` / `queues.pendingBlockchain` | `pendingBlockchain > 10` atau `degraded > 15 menit` | Anggota B | Cek `GET /api/admin/blockchain/telemetry` (sesi Admin/Auditor), verifikasi RPC/saldo gas/signer; jangan retry sebelum memenuhi kondisi berhenti `CH2`. |
+| Kegagalan callback pembayaran / selisih rekonsiliasi | ≥ 1 selisih saldo atau 3 webhook error/15 mnt | Anggota A | Bandingkan `GET /api/reconciliation/three-way` & `payment_events` tanpa mengubah status manual; hentikan promo/pembayaran bila saldo menyimpang. |
+| Ruang disk & ukuran `-wal` | Disk terpakai ≥ 80% atau `-wal > 100 MiB` | Anggota A | Hentikan proses berlebih, verifikasi backup `.backup` di luar repo (`T6`), lalu restart bersih (`SIGTERM`) agar WAL checkpoint. |
+| Kegagalan Storage bukti (`storage=misconfigured` / upload `503`) | ≥ 1 kegagalan berulang | Anggota B | Verifikasi driver (`local` vs `supabase`) & ketersediaan bucket; draf tetap aman terenkripsi sampai masalah teratasi. |
+
+### Prosedur rollback operasional
+1. Ambil snapshot SQLite konsisten (`.backup`) + manifest bukti di luar repo (`TESTING.md` T6).
+2. Hentikan proses API dengan `SIGTERM` (verifikasi keluar bersih).
+3. Kembalikan kode/lockfile ke SHA rilis sebelumnya (`git checkout <sha-sebelumnya>` + `npm ci` bila lockfile berubah; migrasi SQLite bersifat aditif).
+4. Nyalakan ulang satu proses, verifikasi `GET /health` (`200`) dan `GET /health/ready` (`200`), lalu uji asap non-destruktif (`T5`).

@@ -83,6 +83,8 @@ Backend (Express 5 + TS via tsx, port 5000, prefix /api, ESM "type: module"):
 - backend/blockchain/utils/recordIntegrity.ts  hitung ulang hash, verifikasi berkas dan kompatibilitas arsip
 - backend/blockchain/utils/runtimeEnv.ts  loader dotenv awal, resolusi path DB/upload konsisten dan guard target CLI
 - backend/blockchain/utils/loadEnv.ts     bootstrap impor pertama untuk memuat konfigurasi sebelum middleware/rute
+- backend/blockchain/utils/readiness.ts   pemeriksaan kesiapan `/health/ready` (DB, config, storage, RPC, antrean) tanpa PII/rahasia
+- backend/blockchain/tests/op2ReadinessMonitoring.test.ts  regresi liveness vs readiness, simulasi kegagalan dependensi, loopback bind & restart bersih
 - backend/blockchain/tests/op1ConfigGuards.test.ts  regresi urutan dotenv, guard produksi/ambigu, tanpa RPC implisit dan konsistensi 2 lokasi
 - backend/blockchain/tests/dbRecoveryDrill.test.ts  latihan pemulihan terkoordinasi DB1 (WAL, restore terisolasi, initDb 2x, hash, draf terenkripsi & simulasi gagal)
 - backend/blockchain/tests/phaseOne.test.ts  regresi konkurensi SQLite, audit dan verifikasi laporan
@@ -137,7 +139,7 @@ Pendaftaran email melalui aplikasi mewajibkan nama lengkap dan nomor HP. Perubah
 - ADMIN+AMIL: POST /campaigns, PATCH /campaigns/:id, POST /mapping/import, POST /mustahik, PATCH /mustahik/:id
 - ADMIN+AUDITOR: GET /admin/overview, GET /admin/blockchain/telemetry, GET /reconciliation/three-way,
   GET /payments, GET /payments/:sessionId/events, anomalies (GET, scan, resolve), audit logs,
-  proofs/verify/:id, reconciliation/history, export/csv
+  proofs/verify/:id, GET /proofs/orphans (baca-saja audit objek yatim lokal/Storage), reconciliation/history, export/csv
 - ADMIN: reconciliation/run, transactions/:id/reconcile, POST /transactions/reconcile-batch,
   transactions/:id/revoke, GET /users, PATCH /users/:id/role, PATCH /users/:id/unlock
 - AMIL+ADMIN: GET dan POST /transactions/drafts (hanya milik sendiri), POST /transactions (finalisasi wajib bukti)
