@@ -1,5 +1,7 @@
 # Active Task / Recovery Checkpoint
 
+**2026-12-18 · BE2 #20 · fix/be2-api-integration-tests** — [TERVERIFIKASI: origin/main 870fa58, npx tsc --noEmit, apiIntegration.test.ts 13/13, npm test 141/141] Memulihkan 10 kasus gagal terakhir pada `backend/blockchain/tests/apiIntegration.test.ts` ke alur autentikasi Express nyata (cookie `HttpOnly` `zakat_session`, enrollment & verifikasi TOTP MFA dua langkah `zakat_mfa_pending` untuk `ADMIN`/`AUDITOR`, kata sandi kuat sesuai validasi, pembuatan transaksi multipart autentik, nominal webhook, dan penyegelan `audit_hash` setelah alokasi) tanpa mengubah kode produksi Express/auth/MFA/controller. Suite `apiIntegration.test.ts` lulus 13/13; suite backend penuh lulus **141/141 (0 gagal, 0 dilewati)**. Commit lokal di `fix/be2-api-integration-tests` menunggu review silang dan izin push; setelah merge, `QA2` (#23) dapat mengaktifkan `npm test` backend & frontend di CI.
+
 **2026-12-18 · PR #37 · integrasi dan perbaikan CI** — [TERVERIFIKASI: git merge-base, git diff dce57f5] Kandidat 274b897 mempertahankan main dce57f5 dan commit #35, #36, #38, #40, #41, #42. Instalasi dan tes kontrak lokal lulus. Tunggu CI gabungan dan review pemilik sebelum merge atau menutup #1. Sepuluh tes BE2 masih gagal.
 
 **2026-12-18 · QA1 #21 · codex/qa1-endpoints** — [TERVERIFIKASI: npx tsc --noEmit, node --import tsx --test] Basis 4566a39. Tes endpoints dan phaseOne lulus 32/32 di salinan terisolasi. Hanya tes dan memori. Menunggu review silang dan izin PR. AU1, BE1 dan BE2 belum tercakup pada basis ini.
