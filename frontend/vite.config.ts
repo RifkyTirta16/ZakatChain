@@ -5,7 +5,9 @@ import { defineConfig } from 'vite'
 export default defineConfig({
   plugins: [react()],
   server: {
-    host: true,
+    // Bind loopback by default so dev server is never exposed to LAN/internet unintentionally.
+    // Opt in explicitly with VITE_LAN_PREVIEW=true or VITE_DEV_HOST=<ip> when testing on a device.
+    host: process.env.VITE_LAN_PREVIEW === 'true' ? true : (process.env.VITE_DEV_HOST?.trim() || '127.0.0.1'),
     proxy: {
       '/api': {
         target: 'http://127.0.0.1:5000',

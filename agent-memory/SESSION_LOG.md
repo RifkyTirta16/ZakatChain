@@ -5,6 +5,32 @@
 - [TERVERIFIKASI: backend/blockchain/tests/supabaseAuth.test.ts, T1] Regresi awal 200 vs 503, lalu fokus 22/22, TypeScript lulus, npm test 148/148 menjadi 149/149.
 - TESTING.md memuat bukti tersensor dan draf dua petugas. T7 dan review B tertunda.
 
+## 2026-12-19 — CH1 · Dependabot #80 (1371d40)
+- [TERVERIFIKASI: GitHub Project 2, PR #1 dan #55] Sudah ada 14 kartu Done sesuai issue completed. PR #1 ditutup tanpa merge dengan persetujuan pemilik. PR #55 sudah masuk main.
+- [TERVERIFIKASI: git diff, npm ci, npm ls --all] blockchain/hardhat.config.cjs memuat plugin langsung. blockchain/package.json dan blockchain/package-lock.json memakai hardhat-gas-reporter 2.3.0 dan glob 14.0.9. Toolbox, tugas TypeChain dan coverage dilepas.
+- [TERVERIFIKASI: npx hardhat compile --force, npm test, npm run test:gas] Solidity 0.8.24, optimizer 200. Kedua mode 27/27. ABI dan kedua bytecode cocok dengan keluaran 0f19664 yang pohonnya sama dengan 1371d40. Bantuan verify dan ignition tersedia.
+- [TERVERIFIKASI: npm audit --json, npm audit --omit=dev --json] Perkakas blockchain 36 → 18 paket terdampak. Sisa satu advisory Low GHSA-848j-6mx2-7j84 melalui network-helpers dan @ethersproject/signing-key. Runtime 0.
+- [TERVERIFIKASI: git diff, git merge-tree] Sinkronisasi PR #57 dengan main 9c441d1 mempertahankan catatan SE3 dan CH1 serta isi blockchain dari 45d6a54.
+
+## 2026-12-19 — SE3 #27 · Privasi Storage, audit objek yatim baca-saja & latihan fallback lokal (`feat/se3-storage-privacy-orphan-audit`)
+- [TERVERIFIKASI: origin/main 1371d40, backend/blockchain/utils/proofStorage.ts, controllers/proofController.ts, routes/proofRoutes.ts, tests/proofStorage.test.ts] Menambahkan `inspectOrphanProofs` (baca-saja, 0 penghapusan, paginasi `POST /object/list/<bucket>`, wajib `public: false`) dan endpoint `GET /api/proofs/orphans` khusus `ADMIN`+`AUDITOR` (`Cache-Control: private, no-store`, membungkus kegagalan jaringan/outage menjadi `503` generik).
+- [TERVERIFIKASI: npx tsc --noEmit, proofStorage+upload 17/17, npm test 153/153] Matriks 5 peran lulus (Anonim `401`, `USER` `403`, `AMIL` `200`/`403`, `AUDITOR` & `ADMIN` `200`/`200`), objek remote rusak ditolak `409`, deteksi objek yatim lokal+remote + missing berjalan tanpa hapus (`deletes=0`), dan latihan fallback `supabase -> local` mempertahankan arsip lokal lama, remote historis, dan unggahan baru tanpa mengubah `proof_url`. Uji bucket staging Supabase nyata tetap tertunda sesuai syarat izin `SE3`. Commit lokal tanpa push.
+
+## 2026-12-19 — Tindak lanjut CH1 dan SE1 (450308d)
+- [TERVERIFIKASI: npm explain, npm ls --all] Override terarah di backend/package.json dan blockchain/package.json beserta kedua lockfile. ws 7.5.14 untuk Hardhat dan 8.23.3 untuk ethers, viem, providers. Tidak ada dependensi langsung baru.
+- [TERVERIFIKASI: npm audit --json, npm audit --omit=dev --json] Backend 2 → 0, frontend tetap 0. Blockchain 50 → 36 paket terdampak (High 12 → 0, Moderate 16 → 19, Low 22 → 17), advisory unik 16 → 2. Semua runtime 0. Sisa dev GHSA-c6wh-w8c3-cv3g pada glob lama dan GHSA-848j-6mx2-7j84 pada elliptic.
+- [TERVERIFIKASI: npm ci, npx tsc --noEmit, npm test, curl] Backend 150/150, HTTP lokal 200/200/401/400/403. Pengamatan awal event Nodemon tidak meyakinkan. Uji proses terpisah membuktikan skrip baru dijalankan saat berkas berubah.
+- [TERVERIFIKASI: hardhat compile --force, npm test, npm run test:gas, hardhat test --parallel] 27/27 pada ketiga mode. ABI dan bytecode identik untuk Solidity 0.8.24. API glob lama berupa fungsi sementara glob 14 mengekspor objek. Tinjau pembaruan paket induk secara terpisah.
+
+## 2026-12-19 — OP2 #31 · Tetapkan pemeriksaan kesiapan, loopback bind & pemantauan (`feat/op2-readiness-monitoring`)
+- [TERVERIFIKASI: origin/main b85b255, backend/blockchain/utils/readiness.ts, index.ts, frontend/vite.config.ts, HANDOVER.md] Menambahkan `GET /health/ready` non-PII/non-secret (`200 ready`/`degraded` vs `503 not_ready`) dengan `GET /health` tetap kompatibel `{ status: 'ok' }`, graceful shutdown `SIGTERM`/`SIGINT` yang menutup server & SQLite, pembatasan default host bind ke `127.0.0.1` pada Express (`HOST`) & Vite dev (`VITE_LAN_PREVIEW`), serta runbook ambang alarm, pemilik, dan rollback di `HANDOVER.md`.
+- [TERVERIFIKASI: backend tsc --noEmit, op2ReadinessMonitoring.test.ts 2/2, npm test 150/150, frontend T2 17/17] Semua skenario simulasi dependensi gagal (config, storage, DB, RPC), restart bersih pasca `SIGTERM`, full backend suite, serta build/lint/test frontend lulus tanpa regresi. Commit lokal tanpa push.
+
+## 2026-12-18 · DOC1 #30
+- [TERVERIFIKASI: git rev-parse HEAD pada basis 1caa21c, README.md, HANDOVER.md] Checkout main, petunjuk konfigurasi dan pemeriksaan Git. Tiga contoh dilacak dan 13 path privat diabaikan.
+- [TERVERIFIKASI: T0, T5] Node 24.19.0, npm 11.17.0, tiga instalasi dan SQLite lulus. Login awal 503 di mode test tanpa ENV_FILE, pengulangan eksplisit lulus pada DB baru, Vite dan Chrome headless.
+- Pengulangan Anggota B tertunda. Tidak ada push atau PR.
+
 ## 2026-12-18 — DB1 #24 · Latih pemulihan database WAL, kunci & bukti (`feat/db1-recovery-drill`)
 - [TERVERIFIKASI: origin/main d69534f, backend/blockchain/tests/dbRecoveryDrill.test.ts, TESTING.md] Menambahkan suite latihan pemulihan terisolasi dan memperbarui runbook `TESTING.md` (T6) dengan sasaran RTO (≤15 menit) & RPO (`0` snapshot terkoordinasi / ≤24 jam harian) yang dapat diulang Anggota B tanpa akses data produksi.
 - [TERVERIFIKASI: sqlite3 3.46.1, npx tsc --noEmit, node --import tsx --test, npm test] `tsc --noEmit` 0 error; `dbRecoveryDrill.test.ts` lulus **2/2** (`107.9 ms` drill inti WAL->snapshot->restore->`initDb` 2x->integritas/FK/hash/draf/profil/orphan + simulasi kunci salah & berkas hilang/tampered; `469.4 ms` drill HTTP T7 penuh); full backend `npm test` naik menjadi **148/148 lulus (0 gagal, 0 dilewati)**. Commit lokal tanpa push.
