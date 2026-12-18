@@ -1,5 +1,8 @@
 # Session Log
 
+## 2026-12-19 — AU2 #26 · Verifikasi live `logout?scope=global`, penolakan `otp_expired` & pembersihan URL (`7388a28`)
+- [TERVERIFIKASI: TESTING.md, KNOWN_ISSUES.md, frontend/src/components/auth/PasswordRecovery.tsx:20-22, backend/blockchain/utils/supabaseAuth.ts:138-140] Memverifikasi bahwa `PasswordRecovery.tsx` langsung membersihkan query URL via `window.history.replaceState` dan menolak tautan kedaluwarsa/terpakai (`error_code=otp_expired`) tanpa mengubah sandi, serta panggilan live `logoutEmail(s3, true)` (`POST /auth/v1/logout?scope=global`) menolak `2/2` access token lama, `2/2` refresh token lama, dan refresh token `s3` di tenant Supabase aktif (berkas sementara `/tmp/zakat-au2-global` dihapus bersih).
+
 ## 2026-12-19 — AU2 #26 · Bukti uji live parsial tenant Supabase & penyegaran KNOWN_ISSUES.md (`108bbbf`)
 - [TERVERIFIKASI: TESTING.md, KNOWN_ISSUES.md, agent-memory/ACTIVE_TASK.md] Mendokumentasikan hasil uji live tersensor (`uji_email_1`, DB sementara terisolasi sudah dihapus) terhadap tenant Supabase aktif: `/auth/v1/settings` `200`, `38/38` regresi auth, isolasi peran `USER`/`403`, update profil live tanpa kebocoran PII `audit_logs`, penerimaan email reset sandi nyata, penolakan reset lintas-browser & kode rusak `400`, MFA 4 peran + rotasi kode cadangan, sandi lama `401` vs sandi baru `200`/`202` dengan faktor MFA tetap terjaga, serta catatan terbuka uji `scope=global` melalui `POST /api/auth/reset-password`, origin staging HTTPS, dan SOP MFA 2 petugas.
 - [TERVERIFIKASI: KNOWN_ISSUES.md] Menyegarkan daftar temuan dari basis lama `b459f1e` ke `108bbbf` (17 kartu tertutup, 3 gerbang staging `#26`/`#27`/`#32` dan risiko operasi tersisa dirangkum jelas).
