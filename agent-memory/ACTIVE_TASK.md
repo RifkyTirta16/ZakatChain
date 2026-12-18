@@ -1,5 +1,7 @@
 # Active Task / Recovery Checkpoint
 
+**2026-12-18 · BE1 #16 · fix/be1-payment-webhook-tests** — [TERVERIFIKASI: origin/main ae43c78, npx tsc --noEmit, node --import tsx --test paymentWebhook+paymentIntegrity 18/18, npm test 113/133] Memulihkan 6 kasus gagal di `backend/blockchain/tests/paymentWebhook.test.ts` sesuai kontrak keamanan terbaru (nominal wajib pada `SUCCESS`, kepemilikan sesi & kedaluwarsa atomik `getPaymentStatus`, pasangan `payments`/`donations`, dan jendela replay timestamp 15 menit + nominal DOKU) tanpa mengubah logika keuangan di `paymentController.ts`, `paymentSettlement.ts`, `doku.ts`, maupun `validation.ts`. Suite terarah `paymentWebhook` + `paymentIntegrity` lulus 18/18; total backend naik dari 107/133 ke 113/133 (20 gagal tersisa di AU1, BE2, QA1). Commit lokal pada `fix/be1-payment-webhook-tests` menunggu review silang dan izin push.
+
 **2026-12-16 · codex/publish-handover** — [TERVERIFIKASI: git diff --cached --stat, TESTING.md T1–T6] Handover tim di atas main d5b7509, terpisah dari cleanup. Publikasi branch, issue dan Project diizinkan. Mulai dari AU1 dan CH1. Identitas A/B perlu diverifikasi sebelum assignment. Lihat [HANDOVER.md](../HANDOVER.md).
 
 **2026-12-15 · Publikasi GitHub** — [TERVERIFIKASI: git push --atomic] Enam branch fitur terkirim ke origin, termasuk codex/distribution-drafts dengan implementasi 6524b62. Main tidak berubah. Tinjauan dua arsip tanpa bukti tetap terpisah.
