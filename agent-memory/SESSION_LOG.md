@@ -1,5 +1,10 @@
 # Session Log
 
+## 2026-12-18 · DB2 #28
+- [TERVERIFIKASI: basis 1caa21c, TESTING.md bagian DB2] Metadata sumber per baris, validasi seed dan penanda simulasi pada API peta. Angka asli 552 wilayah tetap.
+- [TERVERIFIKASI: Decimal dan SQLite sementara] Provinsi 22.929.690 jiwa, kabupaten/kota 22.930.120 jiwa. Selisih +430 belum dapat dijelaskan.
+- [TERVERIFIKASI: T1 dan T7 backend] TypeScript lulus, peta 7/7, backend 152/152. Review B tertunda. Tidak ada push atau PR.
+
 ## 2026-12-18 — DB1 #24 · Latih pemulihan database WAL, kunci & bukti (`feat/db1-recovery-drill`)
 - [TERVERIFIKASI: origin/main d69534f, backend/blockchain/tests/dbRecoveryDrill.test.ts, TESTING.md] Menambahkan suite latihan pemulihan terisolasi dan memperbarui runbook `TESTING.md` (T6) dengan sasaran RTO (≤15 menit) & RPO (`0` snapshot terkoordinasi / ≤24 jam harian) yang dapat diulang Anggota B tanpa akses data produksi.
 - [TERVERIFIKASI: sqlite3 3.46.1, npx tsc --noEmit, node --import tsx --test, npm test] `tsc --noEmit` 0 error; `dbRecoveryDrill.test.ts` lulus **2/2** (`107.9 ms` drill inti WAL->snapshot->restore->`initDb` 2x->integritas/FK/hash/draf/profil/orphan + simulasi kunci salah & berkas hilang/tampered; `469.4 ms` drill HTTP T7 penuh); full backend `npm test` naik menjadi **148/148 lulus (0 gagal, 0 dilewati)**. Commit lokal tanpa push.
