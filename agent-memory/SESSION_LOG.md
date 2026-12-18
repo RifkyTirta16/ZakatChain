@@ -1,5 +1,9 @@
 # Session Log
 
+## 2026-12-19 — AU2 #26 · Bukti uji live parsial tenant Supabase & penyegaran KNOWN_ISSUES.md (`108bbbf`)
+- [TERVERIFIKASI: TESTING.md, KNOWN_ISSUES.md, agent-memory/ACTIVE_TASK.md] Mendokumentasikan hasil uji live tersensor (`uji_email_1`, DB sementara terisolasi sudah dihapus) terhadap tenant Supabase aktif: `/auth/v1/settings` `200`, `38/38` regresi auth, isolasi peran `USER`/`403`, update profil live tanpa kebocoran PII `audit_logs`, penerimaan email reset sandi nyata, penolakan reset lintas-browser & kode rusak `400`, MFA 4 peran + rotasi kode cadangan, sandi lama `401` vs sandi baru `200`/`202` dengan faktor MFA tetap terjaga, serta catatan terbuka uji `scope=global` melalui `POST /api/auth/reset-password`, origin staging HTTPS, dan SOP MFA 2 petugas.
+- [TERVERIFIKASI: KNOWN_ISSUES.md] Menyegarkan daftar temuan dari basis lama `b459f1e` ke `108bbbf` (17 kartu tertutup, 3 gerbang staging `#26`/`#27`/`#32` dan risiko operasi tersisa dirangkum jelas).
+
 ## 2026-12-19 — CH2 #25 · Pencabutan dan replay lokal
 - [TERVERIFIKASI: backend/blockchain/controllers/transactionController.ts] Gagal membaca owner menghasilkan 503 sebelum antrean transaksi. Sinkronisasi status yang sudah dicabut tetap berjalan.
 - [TERVERIFIKASI: backend/blockchain/sync_local_chain.ts] Hash REVOKED yang hilang dilewati agar tidak pernah aktif lagi saat replay. Laporan lain tetap diproses, lalu status keluar 1. Riwayat tersebut tidak muncul di node baru.
