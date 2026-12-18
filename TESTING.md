@@ -154,3 +154,31 @@ sqlite3 -readonly "$out/recovered.sqlite" 'PRAGMA integrity_check; PRAGMA foreig
 | Operasi dan UI | Uji deep link, kosong, lambat, error, keyboard, modal, refresh dan layar 360–1366 px tiap peran. Uji proksi HTTPS, hilangnya DB/Storage dan restart hanya di staging terisolasi. |
 
 Catat SHA, lingkungan, role, langkah, harapan, aktual, jumlah lulus/gagal dan bukti tersensor pada PR. Tandai skenario yang belum dijalankan. Lihat [kriteria rilis](HANDOVER.md).
+
+### AU2 #26 · Bukti lokal dan rencana T7 autentikasi
+
+[TERVERIFIKASI: git archive 1caa21c075e2c02a54b247d4aa8215e5e930f0e3 backend, T1, 18 Desember 2026] Node 26.15.0, SQLite sementara, Express loopback, Supabase simulasi. Cache offline tidak lengkap dan instalasi pertama belum memuat modul native. Setelah npm ci dan pembangunan ulang sqlite3 di salinan sementara, manifest dikembalikan ke versi Git. Tidak ada perubahan dependensi di repo.
+
+| Pemeriksaan | Hasil tersensor |
+|---|---|
+| npm test pada basis | 148/148 lulus |
+| Regresi sebelum perbaikan | 21/22 lulus. Provider gagal logout global setelah reset, API menjawab 200 padahal diharapkan 503. |
+| Kandidat AU2, npx tsc --noEmit dan npm test | Kompilasi lulus, 149/149 lulus, 0 dilewati |
+| node --import tsx --test blockchain/tests/{phaseTwo,supabaseAuth,profile}.test.ts (Bash dari backend) | 22/22 lulus. Reset normal 200, kegagalan logout global 503, sesi lokal lama 401 pada keduanya. PKCE salah dan pemakaian ulang ditolak. MFA, pemasangan ulang dan profil diuji dengan simulasi. |
+
+Jika logout global gagal setelah sandi berubah, jangan ulangi reset otomatis. Eskalasikan ke operator untuk memeriksa pencabutan di provider. Respons lokal tidak membuktikan semua token provider telah berakhir.
+
+**T7 tertunda.** Anggota A perlu izin staging dan pengiriman email khusus. Reviewer B memeriksa bukti berikut sebelum D0.
+
+1. Cocokkan akun fiktif, kotak masuk yang disetujui, domain pengirim, SMTP, templat aktif, Site URL dan daftar redirect dengan origin staging. Hentikan jika ada tujuan produksi atau tujuan yang belum disetujui.
+2. Daftar dan konfirmasi melalui kotak masuk uji. Catat penerimaan dan kecocokan tujuan akhir. Login baru harus mendapat USER. Ubah kontak sendiri, pastikan role tetap dan akses staf ditolak.
+3. Pertahankan dua sesi uji. Coba pemulihan di browser berbeda, tautan rusak, kedaluwarsa dan sudah dipakai. Pastikan sandi tidak berubah pada penolakan. Gunakan permintaan baru untuk reset sah di browser asal. Periksa sesi lama dan tiket lama ditolak, refresh provider gagal dan reset tidak membuat sesi aplikasi.
+4. Ulangi untuk ADMIN dan AUDITOR lokal serta email sesuai jenis login. Uji MFA salah, benar dan pemakaian ulang. Setelah reset email, login tetap meminta MFA. Periksa kontak tidak mengubah wewenang.
+5. Simpan hanya SHA, waktu, alias akun, role, skenario, hasil harapan dan aktual, status HTTP, keputusan petugas dan review. Jangan lampirkan pesan email, alamat, tautan, kode, token, cookie, QR atau log mentah.
+
+#### Draf pemulihan MFA · menunggu persetujuan dua petugas
+
+- Jika cadangan tersedia, pemilik memasangkannya melalui tantangan MFA dan membuktikan penguasaan autentikator baru. Pastikan cadangan lama tidak dapat digunakan kembali.
+- Jika autentikator dan cadangan hilang, petugas pertama membuka insiden terbatas, memverifikasi identitas melalui prosedur organisasi yang sudah disetujui dan mencatat permintaan tanpa rahasia. Kontak profil dan keberhasilan reset sandi tidak cukup untuk memberi akses.
+- Petugas kedua secara independen memeriksa identitas, akun, mandat serta risiko pengambilalihan. Catat dua keputusan terpisah. Bila bukti kurang atau tidak ada mekanisme pemulihan resmi yang diaudit, hentikan pemulihan dan eskalasikan ke penanggung jawab keamanan. Jangan menghapus faktor lewat SQL, menurunkan role atau menonaktifkan MFA.
+- Hanya setelah mekanisme dan izin tersedia, uji pencabutan sesi serta tiket, pemasangan ulang oleh pemilik dan penolakan faktor lama di staging. Kedua petugas memeriksa audit, role tetap, login baru wajib MFA dan pemberitahuan lewat kanal tepercaya sebelum menutup insiden. Jika pemeriksaan gagal, pertahankan status terblokir.
