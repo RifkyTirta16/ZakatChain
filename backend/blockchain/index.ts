@@ -5,6 +5,7 @@ import cors from 'cors';
 import multer from 'multer';
 import { initDb } from './models/db.js';
 import { resolveDatabasePath } from './utils/runtimeEnv.js';
+import { evaluateReadiness } from './utils/readiness.js';
 import transactionRoutes from './routes/transactionRoutes.js';
 import authRoutes from './routes/authRoutes.js';
 import anomalyRoutes from './routes/anomalyRoutes.js';
@@ -29,7 +30,8 @@ import { rateLimit, AUTH_LIMIT } from './middleware/rateLimit.js';
 import { downloadProof } from './utils/proofStorage.js';
 
 const app = express();
-const PORT = process.env.PORT || 5000;
+const PORT = Number(process.env.PORT || 5000);
+const resolveListenHost = (): string => process.env.HOST?.trim() || '127.0.0.1';
 
 // Default 'loopback' safely reads X-Forwarded-For from a local reverse proxy
 // without trusting spoofed headers from untrusted external clients.
@@ -127,11 +129,27 @@ app.use(express.json({
   }
 }));
 
-app.get('/health', (req, res) => {
+let dbInstance: ReturnType<typeof initDb> | undefined;
+
+const getSharedDb = () => {
+  // Concurrent first requests must share the same migration and connection.
+  dbInstance ??= initDb(resolveDatabasePath()).catch(error => {
+    dbInstance = undefined;
+    throw error;
+  });
+  return dbInstance;
+};
+
+app.get('/health', (_req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
   res.json({ status: 'ok' });
 });
 
-let dbInstance: ReturnType<typeof initDb> | undefined;
+app.get('/health/ready', async (_req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const snapshot = await evaluateReadiness(getSharedDb);
+  res.status(snapshot.ready ? 200 : 503).json(snapshot);
+});
 
 /** Close the cached database between HTTP integration tests using temp files. */
 export const resetDbForTests = async () => {
@@ -146,12 +164,7 @@ export const resetDbForTests = async () => {
 
 app.use(async (req, res, next) => {
   try {
-    // Concurrent first requests must share the same migration and connection.
-    dbInstance ??= initDb(resolveDatabasePath()).catch(error => {
-      dbInstance = undefined;
-      throw error;
-    });
-    req.db = await dbInstance;
+    req.db = await getSharedDb();
     next();
   } catch (error: any) {
     console.error('[DATABASE INITIALIZATION ERROR]', error);
@@ -230,12 +243,33 @@ if (process.env.NODE_ENV !== 'test') {
   if (process.env.NODE_ENV === 'production' && !process.env.ZAKAT_CONTRACT_ADDRESS?.trim()) {
     console.warn('[CONFIG WARNING] ZAKAT_CONTRACT_ADDRESS is not configured in production; on-chain verification will report Degraded.');
   }
-  app.listen(PORT, (err?: Error) => {
+  const listenHost = resolveListenHost();
+  const server = app.listen(PORT, listenHost, (err?: Error) => {
     if (err) {
       console.error('[SERVER START ERROR]', err.message);
       process.exitCode = 1;
       return;
     }
-    console.log(`Server running on port ${PORT}`);
+    console.log(`Server running on http://${listenHost}:${PORT}`);
   });
+
+  const shutdown = (signal: string) => {
+    console.log(`[SHUTDOWN] Received ${signal}, closing HTTP server and SQLite handle...`);
+    server.close(async () => {
+      try {
+        if (dbInstance) {
+          const db = await dbInstance;
+          await db.close();
+          dbInstance = undefined;
+        }
+      } catch {
+        // Ignore close error on shutdown.
+      }
+      process.exit(0);
+    });
+    setTimeout(() => process.exit(1), 5000).unref();
+  };
+
+  process.once('SIGTERM', () => shutdown('SIGTERM'));
+  process.once('SIGINT', () => shutdown('SIGINT'));
 }
