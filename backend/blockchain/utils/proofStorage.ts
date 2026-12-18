@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { constants } from 'node:fs';
-import { open } from 'node:fs/promises';
+import { open, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { Request, Response } from 'express';
 import { z } from 'zod';
@@ -17,7 +17,23 @@ const storageConfig = z.object({
   SUPABASE_PROOF_BUCKET: z.string().trim().regex(/^[a-z0-9][a-z0-9_-]{0,62}$/),
 });
 const bucketResponse = z.object({ id: z.string(), public: z.literal(false) });
+const listObjectItem = z.object({ name: z.string() });
 const STORAGE_TIMEOUT_MS = 10_000;
+const LIST_PAGE_LIMIT = 1000;
+
+export interface ProofOrphanSummary {
+  totalStored: number;
+  referencedCount: number;
+  orphans: string[];
+  missing: string[];
+}
+
+export interface ProofOrphanReport {
+  readOnly: true;
+  driver: string;
+  local: ProofOrphanSummary;
+  remote: (ProofOrphanSummary & { checked: true }) | null;
+}
 
 export class ProofStorageError extends Error {}
 
@@ -166,4 +182,85 @@ export async function downloadProof(req: Request, res: Response) {
   } catch {
     return res.status(503).json({ error: 'Berkas bukti belum dapat diakses.' });
   }
+}
+
+async function listLocalProofNames(): Promise<string[]> {
+  try {
+    const entries = await readdir(resolveUploadDirectory(), { withFileTypes: true });
+    return entries
+      .filter((entry) => entry.isFile() && fileName.safeParse(entry.name).success && !remoteName.test(entry.name))
+      .map((entry) => entry.name)
+      .sort();
+  } catch (err: unknown) {
+    if ((err as NodeJS.ErrnoException)?.code === 'ENOENT') return [];
+    throw new ProofStorageError();
+  }
+}
+
+async function listRemoteProofNames(): Promise<string[]> {
+  try {
+    const { request, bucket } = await privateBucket();
+    const names: string[] = [];
+    for (let offset = 0; offset < 50_000; offset += LIST_PAGE_LIMIT) {
+      const response = await request('/object/list/' + bucket, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ prefix: '', limit: LIST_PAGE_LIMIT, offset }),
+      });
+      const parsed = z.array(listObjectItem).safeParse(await response.json().catch(() => null));
+      if (!parsed.success) throw new ProofStorageError();
+      for (const item of parsed.data) {
+        if (remoteName.test(item.name)) names.push(item.name);
+      }
+      if (parsed.data.length < LIST_PAGE_LIMIT) break;
+    }
+    return Array.from(new Set(names)).sort();
+  } catch {
+    throw new ProofStorageError();
+  }
+}
+
+function diffProofInventory(storedNames: string[], referencedSet: Set<string>): ProofOrphanSummary {
+  const storedSet = new Set(storedNames);
+  const orphans = storedNames.filter((name) => !referencedSet.has(name));
+  const missing = Array.from(referencedSet).filter((name) => !storedSet.has(name)).sort();
+  return {
+    totalStored: storedNames.length,
+    referencedCount: referencedSet.size,
+    orphans,
+    missing,
+  };
+}
+
+/**
+ * Strictly read-only audit comparing stored local/remote proof objects against
+ * `transactions.proof_url`. Never deletes files or bucket objects and never
+ * alters historical URLs.
+ */
+export async function inspectOrphanProofs(
+  db: Database,
+  options: { includeRemote?: boolean } = {}
+): Promise<ProofOrphanReport> {
+  const driver = process.env.PROOF_STORAGE_DRIVER?.trim() || 'local';
+  const rows = await db.all<Array<{ proof_url: string | null }>>(
+    "SELECT proof_url FROM transactions WHERE proof_url LIKE '/uploads/%'"
+  );
+  const referencedLocal = new Set<string>();
+  const referencedRemote = new Set<string>();
+  for (const row of rows) {
+    const name = proofName(row.proof_url);
+    if (!name) continue;
+    if (remoteName.test(name)) referencedRemote.add(name);
+    else referencedLocal.add(name);
+  }
+
+  const localNames = await listLocalProofNames();
+  const local = diffProofInventory(localNames, referencedLocal);
+
+  const shouldCheckRemote = options.includeRemote ?? (driver === 'supabase');
+  const remote = shouldCheckRemote
+    ? { checked: true as const, ...diffProofInventory(await listRemoteProofNames(), referencedRemote) }
+    : null;
+
+  return { readOnly: true, driver, local, remote };
 }
