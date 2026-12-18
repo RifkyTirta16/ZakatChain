@@ -1,5 +1,11 @@
 # Session Log
 
+## 2026-12-18 — QA1 #21 (basis 4566a39)
+- [TERVERIFIKASI: backend/blockchain/tests/endpoints.test.ts, node --import tsx --test] endpoints dan phaseOne 26/29 → 32/32. Hash dan path rekaan memicu pemeriksaan integritas lebih awal. Fixture kini memakai bukti sintetis dan hash aplikasi. Bukti berubah/hilang 409 tanpa audit sukses. RPC simulasi membedakan CHAIN_UNAVAILABLE dan NOT_FOUND_ON_CHAIN.
+- [TERVERIFIKASI: SQLite uji] Dengan donasi terkonfirmasi Rp2.000.000, laporan disetujui dan terkonfirmasi Rp1.000.000 serta pending Rp300.000, saldo Rp1.000.000 dan total operasional Rp1.300.000. Ditolak Rp200.000 dan dicabut Rp500.000 dikecualikan. Perubahan bukti setelah pencabutan memicu satu AUDIT_INTEGRITY.
+- [TERVERIFIKASI: audit_logs pada SQLite uji] Dua UPDATE_PROOF_STATUS, tiga SCAN_ANOMALIES (0, 1, 0), satu RECONCILE_TRANSACTION dan satu RUN_RECONCILIATION pada skenario terpisah. Tanpa transaksi jaringan.
+- [TERVERIFIKASI: npx tsc --noEmit, npm test] TypeScript lulus. Backend 113/136 lulus, 0 dilewati. Kegagalan di apiIntegration (10), auth (7) dan paymentWebhook (6) sesuai kelompok lama TESTING.md T1.
+
 ## 2026-12-18 — BE1 #16 · Buktikan penyelesaian pembayaran tepat sekali (`fix/be1-payment-webhook-tests`)
 - [TERVERIFIKASI: git rev-parse origin/main] Bekerja pada worktree terisolasi dari basis `ae43c78` tanpa menyentuh checkout utama maupun worktree Codex.
 - [TERVERIFIKASI: backend/blockchain/tests/paymentWebhook.test.ts] Keenam kegagalan berasal dari fixture lama sebelum hardening keamanan pembayaran (tanpa `amount` wajib pada `SUCCESS`, tanpa `req.user` & baris `donations` pada `getPaymentStatus`, tanpa pasangan `donations` pada sesi kedaluwarsa, dan timestamp DOKU usang `2026-11-21T03:00:00Z`). Tidak ditemukan regresi pada `paymentController.ts`, `paymentSettlement.ts`, maupun `doku.ts`.
