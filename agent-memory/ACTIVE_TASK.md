@@ -1,5 +1,7 @@
 # Active Task / Recovery Checkpoint
 
+**2026-12-18 · QA1 #21 · codex/qa1-endpoints** — [TERVERIFIKASI: npx tsc --noEmit, node --import tsx --test] Basis 4566a39. Tes endpoints dan phaseOne lulus 32/32 di salinan terisolasi. Hanya tes dan memori. Menunggu review silang dan izin PR. AU1, BE1 dan BE2 belum tercakup pada basis ini.
+
 **2026-12-18 · FE1 #17 · fix/fe1-rbac-status-tests** — [TERVERIFIKASI: origin/main ae43c78, npx tsc -b, npm run lint, npm run build, npm test 17/17, Chromium T5 20/20] Memulihkan suite pengujian frontend di `frontend/tests/rbacAndStatus.test.ts` ke `badgeStatus.ts`, menyelaraskan 4 status verifikasi server (`PROOF_PENDING`, `INTEGRITY_MISMATCH`, `INTEGRITY_UNAVAILABLE`, `HASH_ONLY`) di `frontend/src/components/ui/badgeStatus.ts`, dan memperbaiki dead-code rute publik + guard traversal/auth di `canAccessPath()` (`frontend/src/components/layout/navConfig.ts`). 4 berkas tes (`format`, `rbacAndStatus`, `regions`, `zakat`) lulus 17/17; T5 Chromium deep link 20/20 lulus untuk anonim, USER, AMIL, AUDITOR dan ADMIN. Tersimpan lokal pada branch `fix/fe1-rbac-status-tests` menunggu review silang dan izin push.
 
 **2026-12-16 · codex/publish-handover** — [TERVERIFIKASI: git diff --cached --stat, TESTING.md T1–T6] Handover tim di atas main d5b7509, terpisah dari cleanup. Publikasi branch, issue dan Project diizinkan. Mulai dari AU1 dan CH1. Identitas A/B perlu diverifikasi sebelum assignment. Lihat [HANDOVER.md](../HANDOVER.md).
