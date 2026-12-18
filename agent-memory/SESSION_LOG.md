@@ -1,5 +1,10 @@
 # Session Log
 
+## 2026-12-18 — CH1 #15 (basis ae43c78)
+- [TERVERIFIKASI: npm explain cross-spawn, git diff] Hanya entri cross-spawn 7.0.6 → 7.1.2 pada blockchain/package-lock.json dari jalur Hardhat → Mocha → glob → foreground-child. Pembaruan lain di PR #13 tetap terpisah.
+- [TERVERIFIKASI: npm audit --json, npm audit --omit=dev --json] Critical 1 → 0, High 18 → 18 (17 advisory High unik tersisa). Tanpa dev masih dua paket High dari satu advisory ws GHSA-37g9-w4hg-h9qr.
+- [TERVERIFIKASI: npm ci, npm run compile, npm test, npx hardhat compile --force, npm run test:gas] 27/27 sebelum dan sesudah, gas 27/27. Solidity 0.8.24, ABI dan dua bentuk bytecode identik. Uji hanya di Hardhat dalam memori.
+
 ## 2026-12-16 — Persiapan publikasi handover
 - [TERVERIFIKASI: git fetch origin main] Branch codex/publish-handover memakai basis d5b7509 dan mempertahankan kode di main.
 - [TERVERIFIKASI: git diff --cached --stat] Perubahan terbatas pada dokumentasi dan tiga contoh konfigurasi.
