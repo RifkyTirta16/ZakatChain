@@ -1,0 +1,3 @@
+# Combine concurrent append/prepend entries in shared agent memory logs during Git merges.
+agent-memory/ACTIVE_TASK.md merge=union
+agent-memory/SESSION_LOG.md merge=union
