@@ -1,5 +1,7 @@
 # Active Task / Recovery Checkpoint
 
+**2026-12-18 · FE1 #17 · fix/fe1-rbac-status-tests** — [TERVERIFIKASI: origin/main ae43c78, npx tsc -b, npm run lint, npm run build, npm test 17/17, Chromium T5 20/20] Memulihkan suite pengujian frontend di `frontend/tests/rbacAndStatus.test.ts` ke `badgeStatus.ts`, menyelaraskan 4 status verifikasi server (`PROOF_PENDING`, `INTEGRITY_MISMATCH`, `INTEGRITY_UNAVAILABLE`, `HASH_ONLY`) di `frontend/src/components/ui/badgeStatus.ts`, dan memperbaiki dead-code rute publik + guard traversal/auth di `canAccessPath()` (`frontend/src/components/layout/navConfig.ts`). 4 berkas tes (`format`, `rbacAndStatus`, `regions`, `zakat`) lulus 17/17; T5 Chromium deep link 20/20 lulus untuk anonim, USER, AMIL, AUDITOR dan ADMIN. Tersimpan lokal pada branch `fix/fe1-rbac-status-tests` menunggu review silang dan izin push.
+
 **2026-12-18 · Integrasi AU1, CH1 dan Vite #85** — [TERVERIFIKASI: git diff ae43c78, git merge-base] Branch codex/integrate-au1-ch1-vite mempertahankan 08f3e4c, 6154995 dan da2649d. Tunggu CI dan persetujuan pemilik atas review sebelum merge. FE1, BE1 dan sisa SE2 di luar lingkup.
 
 **2026-12-18 · Dependabot #85 · codex/fix-vite-85** — [TERVERIFIKASI: npm ci, npm ls vite rolldown, npm audit] Pada basis ae43c78, Critical frontend 1 → 0 di branch. Menunggu review dan integrasi. Gunakan instalasi yang telah diperbarui sebelum uji LAN. FE1 dan sisa SE2 tetap terpisah.
