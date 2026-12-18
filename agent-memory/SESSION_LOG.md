@@ -1,5 +1,11 @@
 # Session Log
 
+## 2026-12-18 — FE1 #17 · Pulihkan suite navigasi & status UI (`fix/fe1-rbac-status-tests`)
+- [TERVERIFIKASI: git rev-parse origin/main] Bekerja pada worktree terisolasi dari basis `ae43c78` tanpa menyentuh staged files Codex di checkout utama.
+- [TERVERIFIKASI: frontend/tests/rbacAndStatus.test.ts, frontend/src/components/ui/badgeStatus.ts, frontend/src/components/layout/navConfig.ts] Menghapus impor `../src/utils/status` yang usang, menambahkan 4 status verifikasi server (`PROOF_PENDING`, `INTEGRITY_MISMATCH`, `INTEGRITY_UNAVAILABLE`, `HASH_ONLY`) ke `badgeStatus.ts`, dan memperbaiki `canAccessPath()` agar rute publik (`/`, `/transparency`, `/calculator`, `/programs`, `/campaigns/:id`, `/verify`) dievaluasi sebelum `NAV_ITEMS` serta menolak traversal (`..`, `\`) dan rute auth (`/forgot-password`, `/reset-password`).
+- [TERVERIFIKASI: npx tsc -b, npm run lint, npm run build, npm test] T2 penuh lulus: `tsc -b` 0 error, `oxlint` 0 warning / 0 error (92 file), `vite build` sukses (`12.83s`), `npm test` 4 berkas lulus **17/17**.
+- [TERVERIFIKASI: Chromium headless T5] 20/20 skenario deep link dan post-login redirect lulus untuk anonim, `USER`, `AMIL`, `AUDITOR`, dan `ADMIN` (termasuk 403 lintas peran dan redirect `/login`). Commit lokal tanpa push ke GitHub.
+
 ## 2026-12-18 — Integrasi AU1, CH1 dan Vite #85
 - [TERVERIFIKASI: git diff ae43c78] Hanya backend/blockchain/tests/auth.test.ts, blockchain/package-lock.json, frontend/package-lock.json dan dua catatan memori berubah.
 - [TERVERIFIKASI: git rev-parse, git diff] Ketiga berkas teknis identik dengan branch sumber. Semua entri memori dipertahankan.

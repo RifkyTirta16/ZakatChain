@@ -143,21 +143,35 @@ export const itemsForRole = (role: Role | null): NavItem[] => {
 export const rolesForPath = (path: string): Role[] =>
   NAV_ITEMS.find((item) => item.path === path)?.roles ?? [];
 
+const PUBLIC_PATHS = new Set([
+  '/',
+  '/transparency',
+  '/programs',
+  '/campaigns',
+  '/calculator',
+  '/verify',
+]);
+
+const AUTH_REDIRECT_EXCLUDED_PATHS = new Set([
+  '/login',
+  '/register',
+  '/forgot-password',
+  '/reset-password',
+]);
+
+const isPublicPath = (pathname: string): boolean =>
+  PUBLIC_PATHS.has(pathname) || /^\/campaigns\/[^/]+$/.test(pathname);
+
 export const canAccessPath = (role: Role | null, rawTarget: string | null | undefined): boolean => {
-  if (!rawTarget || !rawTarget.startsWith('/') || rawTarget.startsWith('//')) return false;
+  if (!rawTarget || !rawTarget.startsWith('/') || rawTarget.startsWith('//') || rawTarget.includes('\\')) {
+    return false;
+  }
   const pathname = (rawTarget.split(/[?#]/)[0] || '/').trim();
-  if (pathname === '/login' || pathname === '/register') return false;
+  if (pathname.includes('..') || AUTH_REDIRECT_EXCLUDED_PATHS.has(pathname)) return false;
+  if (isPublicPath(pathname)) return true;
   const matched = NAV_ITEMS.find((item) => item.path === pathname);
   if (matched) {
     return matched.roles.length === 0 || (role !== null && matched.roles.includes(role));
   }
-  return (
-    pathname === '/' ||
-    pathname === '/transparency' ||
-    pathname === '/programs' ||
-    pathname === '/campaigns' ||
-    pathname.startsWith('/campaigns/') ||
-    pathname === '/calculator' ||
-    pathname === '/verify'
-  );
+  return false;
 };
