@@ -42,11 +42,11 @@ jobs:
       - run: npm test
         env:
           NODE_ENV: test
-          DATABASE_PATH: :memory:
+          DATABASE_PATH: ':memory:'
           UPLOAD_DIR: ${{ runner.temp }}/zakatchain-ci-uploads
           PROOF_STORAGE_DRIVER: local
           BLOCKCHAIN_PRIVATE_KEY: ''
-          BLOCKCHAIN_RPC_URL: http://127.0.0.1:1
+          BLOCKCHAIN_RPC_URL: 'http://127.0.0.1:1'
 
   frontend:
     name: Frontend (Typecheck, Lint, Build & Tests)
