@@ -87,6 +87,29 @@ Gunakan [prosedur tes](TESTING.md) untuk membedakan pemeriksaan rute statis dari
 
 Untuk pengecekan independen, pastikan alamat dan jaringan benar, lalu gunakan **On-Chain Key (bytes32)** dari rincian `/verify` pada `verifyReport`. Kunci ini hasil `keccak256` atas teks heksadesimal hash audit. Cocokkan juga ID event registrasi. Periksa flag revoked walaupun exists bernilai true. Data fisik penerima, file, salt dan kata sandi tetap di luar kontrak.
 
+## Tata kelola signer, kondisi berhenti retry & pencabutan (`CH2` #25)
+
+[TERVERIFIKASI: blockchain/contracts/ZakatVerify.sol, backend/blockchain/utils/web3.ts, backend/blockchain/controllers/transactionController.ts, backend/blockchain/tests/chainGovernanceAndRetry.test.ts]
+
+### Matriks wewenang on-chain vs aplikasi
+| Peran / Kunci | `registerReport` | `revokeReport` | `setRegistrar` / `transferOwnership` | Aksi API sensitif |
+|---|---|---|---|---|
+| **Contract `owner`** (cold wallet / multisig) | Ya | **Ya (eksklusif)** | **Ya (eksklusif, 2-step)** | Tidak disimpan di server produksi |
+| **Contract `registrar`** (hot-signer server) | Ya | **Tidak** (ditolak `403 OWNER_AUTHORITY_REQUIRED` sebelum kirim tx) | Tidak | Menjalankan `registerReport` & sinkronisasi status `REVOKED` dari chain |
+| **App `ADMIN`** (wajib MFA) | Memicu rekonsiliasi | Memicu `PATCH /transactions/:id/revoke` (sinkron jika sudah dicabut `owner`) | Tidak langsung ke chain | Kelola peran, rekonsiliasi, audit |
+| **App `AMIL` / `AUDITOR` / `USER`** | Hanya `AMIL` finalisasi laporan baru | Ditolak `403` | Tidak | Sesuai matriks rute di atas |
+
+### Kondisi berhenti sebelum retry (`reconcile`)
+1. `verifyReport(key)` mengembalikan `revoked = true` -> sinkronkan `REVOKED` + audit `RECONCILE_SYNC_REVOKED`, kembalikan `409`, **dilarang mengaktifkan ulang**.
+2. `verifyReport(key)` mengembalikan `exists = true, revoked = false` -> pulihkan `tx_hash` lewat event `ReportRegistered`; jika tidak ditemukan hentikan dengan `409` tanpa mengirim ulang `registerReport`.
+3. `tx_hash` sudah tercatat dan `getTransaction` masih pending di mempool (`blockNumber === null`) -> hentikan dengan `409` agar tidak memicu duplikat `nonce+1`.
+4. `getTransactionReceipt` berstatus `1` tetapi hash tidak ditemukan di kontrak -> hentikan dengan `409` untuk investigasi manual.
+5. RPC timeout/tidak terjangkau -> kembalikan `502`, status tetap `PENDING_BLOCKCHAIN` dan provider dihancurkan (`destroy()`).
+
+### Prosedur pencabutan tanpa berbagi kunci `owner` & pemisahan hook lokal
+- **Pencabutan produksi (tanpa kunci `owner` di backend):** (1) Pemegang `owner` (cold wallet / multisig) memanggil `ZakatVerify.revokeReport(ethers.id(audit_hash), "Pencabutan administratif")` langsung di jaringan; (2) `ADMIN` memanggil `PATCH /api/transactions/:id/revoke` dengan alasan audit internal; (3) Backend mendeteksi `reportInfo[2] === true` dan menyinkronkan SQLite ke `REVOKED` + mencatat `REVOKE_ON_CHAIN` memakai signer `registrar` tanpa kunci `owner`.
+- **Hook lokal (`blockchain/hardhat.config.cjs`):** Kegagalan `sync:local-chain` saat `node:local` kini dicatat eksplisit (`[AUTO-DEPLOY REPLAY FAILED]`) dan tetap membutuhkan opt-in eksplisit `ALLOW_LOCAL_CHAIN_REPLAY=1` (`OP1`). Keputusan pemindahan `owner()` ke multisig produksi tetap terpisah dari perubahan hook lokal.
+
 ## Peta modul berisiko & panduan demo tim (`DOC2` #33)
 
 [TERVERIFIKASI: origin/main 450308d, wc -l, git grep, latihan demo terisolasi] Bagian ini memetakan 5 modul berukuran besar tanpa melakukan refactor pada kode sumber, disertai proposal refactor terpisah untuk persetujuan berikutnya serta panduan demo mandiri dengan pergantian presenter.

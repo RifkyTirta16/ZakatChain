@@ -675,6 +675,24 @@ export const revokeTransactionOnChain = async (req: Request, res: Response) => {
       return res.json({ message: 'Status pencabutan disinkronkan dari smart contract', blockchain_status: 'REVOKED' });
     }
 
+    const signerAddress = await wallet.getAddress();
+    try {
+      const contractOwner = await withTimeout(
+        contract.owner(),
+        CHAIN_READ_TIMEOUT_MS,
+        'revoke contract.owner'
+      );
+      if (contractOwner.toLowerCase() !== signerAddress.toLowerCase()) {
+        return res.status(403).json({
+          error:
+            'Signer server bukan owner kontrak ZakatVerify. Lakukan revokeReport melalui dompet owner (cold/multisig), lalu panggil ulang endpoint ini untuk menyinkronkan status REVOKED.',
+          code: 'OWNER_AUTHORITY_REQUIRED',
+        });
+      }
+    } catch {
+      // Older deployed contract instances without owner() fall through to on-chain check.
+    }
+
     const revokeTxHash = await enqueueChainWrite(async () => {
       const writeProvider = getBlockchainProvider();
       try {
