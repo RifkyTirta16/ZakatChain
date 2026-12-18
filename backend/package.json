@@ -35,6 +35,9 @@
   "type": "module",
   "overrides": {
     "ws": "^8.23.3",
-    "tar": "^8.1.9"
+    "tar": "^8.1.9",
+    "nodemon": {
+      "minimatch": "11.0.18"
+    }
   }
 }
