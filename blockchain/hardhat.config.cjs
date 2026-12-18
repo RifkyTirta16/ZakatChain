@@ -38,10 +38,20 @@ subtask(TASK_NODE_SERVER_READY, async (args, hre, runSuper) => {
           ZAKAT_CONTRACT_ADDRESS: deployedAddress,
         },
       });
-      await new Promise((resolve) => {
-        syncProc.on("exit", () => resolve());
-        syncProc.on("error", () => resolve());
+      const exitStatus = await new Promise((resolve) => {
+        syncProc.on("exit", (code, signal) => resolve({ code, signal, error: null }));
+        syncProc.on("error", (err) => resolve({ code: null, signal: null, error: err }));
       });
+      if (exitStatus.error || exitStatus.code !== 0) {
+        const detail = exitStatus.error
+          ? exitStatus.error.message
+          : exitStatus.signal
+            ? `signal ${exitStatus.signal}`
+            : `exit code ${exitStatus.code}`;
+        console.error(
+          `[AUTO-DEPLOY REPLAY FAILED] sync:local-chain berakhir gagal (${detail}). Node Hardhat tetap aktif TANPA replay SQLite; untuk replay uji terisolasi jalankan dengan ALLOW_LOCAL_CHAIN_REPLAY=1 atau --confirm-local-replay.`
+        );
+      }
     }
   } catch (err) {
     console.error("[AUTO-DEPLOY WARNING]", err instanceof Error ? err.message : String(err));
