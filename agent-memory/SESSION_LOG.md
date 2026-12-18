@@ -1,5 +1,9 @@
 # Session Log
 
+## 2026-12-19 — DOC2 #33 · Peta modul berisiko, pembaruan status proyek & panduan demo tim (`docs/doc2-demo-guide-and-module-map`)
+- [TERVERIFIKASI: origin/main 450308d, PROJECT_STATE.md, ARCHITECTURE.md, agent-memory/ARCHITECTURE.md] Menyegarkan `PROJECT_STATE.md` dari snapshot lama `b459f1e` ke basis `450308d` (M1 10/10 + FE2 + DB1 + DOC1 + OP2), memetakan 5 modul besar berisiko lengkap dengan pemanggil (termasuk temuan bahwa UI aktif hanya memanggil `POST /payments/session`), invariant, tes karakterisasi, peninjau A/B, dan proposal refactor terpisah tanpa mengubah kode produksi.
+- [TERVERIFIKASI: simulasi demo T5/T7 terisolasi] Latihan 1 melewati 4 babak end-to-end (`/health/ready` + `/public/distributions` non-PII + `/explorer/verify`, donasi QRIS sandbox `demo_muzakki` -> `/donations/me/overview`, draf + penolakan tanpa bukti `400` + finalisasi PNG `demo_amil`, peta 38 provinsi / 514 kabupaten/kota terpisah + blokir lintas peran `403`). Commit lokal tanpa push.
+
 ## 2026-12-19 — OP2 #31 · Tetapkan pemeriksaan kesiapan, loopback bind & pemantauan (`feat/op2-readiness-monitoring`)
 - [TERVERIFIKASI: origin/main b85b255, backend/blockchain/utils/readiness.ts, index.ts, frontend/vite.config.ts, HANDOVER.md] Menambahkan `GET /health/ready` non-PII/non-secret (`200 ready`/`degraded` vs `503 not_ready`) dengan `GET /health` tetap kompatibel `{ status: 'ok' }`, graceful shutdown `SIGTERM`/`SIGINT` yang menutup server & SQLite, pembatasan default host bind ke `127.0.0.1` pada Express (`HOST`) & Vite dev (`VITE_LAN_PREVIEW`), serta runbook ambang alarm, pemilik, dan rollback di `HANDOVER.md`.
 - [TERVERIFIKASI: backend tsc --noEmit, op2ReadinessMonitoring.test.ts 2/2, npm test 150/150, frontend T2 17/17] Semua skenario simulasi dependensi gagal (config, storage, DB, RPC), restart bersih pasca `SIGTERM`, full backend suite, serta build/lint/test frontend lulus tanpa regresi. Commit lokal tanpa push.
