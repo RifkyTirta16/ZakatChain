@@ -2,7 +2,9 @@
   "scripts": {
     "dev": "nodemon --exec node --import tsx blockchain/index.ts",
     "start": "node --import tsx blockchain/index.ts",
-    "test": "NODE_ENV=test node --import tsx --test blockchain/tests/*.test.ts",
+    "test": "npm run test:ops && npm run test:core",
+    "test:ops": "NODE_ENV=test node --import tsx --test --test-concurrency=1 blockchain/tests/op1ConfigGuards.test.ts blockchain/tests/op2ReadinessMonitoring.test.ts",
+    "test:core": "NODE_ENV=test node --import tsx --test --test-concurrency=2 \"blockchain/tests/!(op1ConfigGuards|op2ReadinessMonitoring).test.ts\"",
     "seed:poverty": "node --import tsx blockchain/seed_poverty.ts",
     "seed:demo": "node --import tsx blockchain/seed_demo.ts",
     "create:admin": "node --import tsx blockchain/seed_admin.ts",
