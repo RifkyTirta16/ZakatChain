@@ -1,42 +1,61 @@
 // Local Hardhat-only utility: replays CONFIRMED and REVOKED distribution audit
 // hashes from SQLite onto a freshly restarted local Hardhat ZakatVerify contract.
-// Refuses to run outside local chainId 31337 / localhost RPC.
-import dotenv from 'dotenv';
+// Refuses production/ambiguous targets and requires explicit opt-in + local RPC/contract.
+// Usage:
+//   npm run sync:local-chain -- --confirm-local-replay --rpc-url http://127.0.0.1:8545 --contract 0x...
+//   ALLOW_LOCAL_CHAIN_REPLAY=1 BLOCKCHAIN_RPC_URL=http://127.0.0.1:8545 ZAKAT_CONTRACT_ADDRESS=0x... npm run sync:local-chain
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { ethers } from 'ethers';
+import { refreshUploadDirectory } from './middleware/upload.js';
 import { checkRecord, matchesRecord, PUBLIC_REVOKE_REASON, type AuditRecord } from './utils/recordIntegrity.js';
 import { initDb } from './models/db.js';
-import { CONTRACT_ABI, getContractAddress, type ZakatContract } from './utils/web3.js';
-
-const isLocalRpc = (url: string): boolean => {
-  try {
-    const parsed = new URL(url);
-    return parsed.hostname === '127.0.0.1' || parsed.hostname === 'localhost';
-  } catch {
-    return false;
-  }
-};
+import {
+  loadBackendEnv,
+  parseCliOption,
+  resolveDatabasePath,
+  validateNonProductionTarget,
+} from './utils/runtimeEnv.js';
+import { CONTRACT_ABI, type ZakatContract } from './utils/web3.js';
 
 async function main() {
-  if (process.env.NODE_ENV === 'production') {
-    console.error('[SYNC LOCAL CHAIN] Ditolak di NODE_ENV=production.');
+  const argv = process.argv.slice(2);
+  const env = loadBackendEnv({ argv });
+
+  const cliDb = parseCliOption(argv, '--db');
+  const cliUploadDir = parseCliOption(argv, '--upload-dir');
+  if (cliDb) process.env.DATABASE_PATH = resolveDatabasePath(cliDb);
+  if (cliUploadDir) process.env.UPLOAD_DIR = path.resolve(cliUploadDir);
+  const uploadDir = refreshUploadDirectory();
+  const dbPath = resolveDatabasePath(cliDb);
+
+  const dryRun = argv.includes('--dry-run');
+  const replayOptIn = argv.includes('--confirm-local-replay')
+    || /^(1|true)$/i.test(process.env.ALLOW_LOCAL_CHAIN_REPLAY?.trim() ?? '');
+  const rpcUrl = parseCliOption(argv, '--rpc-url') ?? process.env.BLOCKCHAIN_RPC_URL?.trim() ?? '';
+  const contractAddress = parseCliOption(argv, '--contract') ?? process.env.ZAKAT_CONTRACT_ADDRESS?.trim() ?? '';
+
+  const check = validateNonProductionTarget({
+    tool: 'SYNC LOCAL CHAIN',
+    dbPath,
+    envFileNodeEnv: env.envFileNodeEnv,
+    requireExplicitReplayOptIn: true,
+    replayOptIn,
+    rpcRequested: true,
+    rpcUrl,
+    contractAddress,
+  });
+  if (!check.ok) {
+    for (const reason of check.reasons) {
+      console.error(`[SYNC LOCAL CHAIN] Ditolak: ${reason}`);
+    }
     process.exit(1);
   }
 
-  const backendEnvPath = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../.env');
-  dotenv.config({ path: backendEnvPath });
-
-  const rpcUrl = process.env.BLOCKCHAIN_RPC_URL?.trim() || 'http://127.0.0.1:8545';
-  const contractAddress = getContractAddress();
-
-  if (!isLocalRpc(rpcUrl)) {
-    console.error(`[SYNC LOCAL CHAIN] Ditolak: RPC bukan localhost (${rpcUrl}).`);
-    process.exit(1);
-  }
-  if (!contractAddress) {
-    console.error('[SYNC LOCAL CHAIN] ZAKAT_CONTRACT_ADDRESS tidak terkonfigurasi.');
-    process.exit(1);
+  if (dryRun) {
+    console.log(
+      `[SYNC LOCAL CHAIN DRY-RUN] Target valid | env=${env.loaded ? env.envPath : 'process/default'} | db=${dbPath} | uploadDir=${uploadDir} | rpc=${rpcUrl} | contract=${contractAddress}`
+    );
+    return;
   }
 
   // Disable ethers' 250ms RPC response cache so sequential automined Hardhat
@@ -68,7 +87,7 @@ async function main() {
       process.exit(1);
     }
 
-    const db = await initDb();
+    const db = await initDb(dbPath);
     try {
       const rows = await db.all<Array<AuditRecord & { blockchain_status: string }>>(
         `SELECT *
