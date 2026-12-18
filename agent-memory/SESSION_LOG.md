@@ -1,5 +1,9 @@
 # Session Log
 
+## 2026-12-18 — DB1 #24 · Latih pemulihan database WAL, kunci & bukti (`feat/db1-recovery-drill`)
+- [TERVERIFIKASI: origin/main d69534f, backend/blockchain/tests/dbRecoveryDrill.test.ts, TESTING.md] Menambahkan suite latihan pemulihan terisolasi dan memperbarui runbook `TESTING.md` (T6) dengan sasaran RTO (≤15 menit) & RPO (`0` snapshot terkoordinasi / ≤24 jam harian) yang dapat diulang Anggota B tanpa akses data produksi.
+- [TERVERIFIKASI: sqlite3 3.46.1, npx tsc --noEmit, node --import tsx --test, npm test] `tsc --noEmit` 0 error; `dbRecoveryDrill.test.ts` lulus **2/2** (`107.9 ms` drill inti WAL->snapshot->restore->`initDb` 2x->integritas/FK/hash/draf/profil/orphan + simulasi kunci salah & berkas hilang/tampered; `469.4 ms` drill HTTP T7 penuh); full backend `npm test` naik menjadi **148/148 lulus (0 gagal, 0 dilewati)**. Commit lokal tanpa push.
+
 ## 2026-12-18 — SE1 #18 & SE2 #19 · Tutup risiko paket runtime API & verifikasi dependensi browser/router (`fix/se1-se2-runtime-advisories`)
 - [TERVERIFIKASI: origin/main c2ef057, npm audit --omit=dev, npm explain] Pada basis `c2ef057` (pasca PR #46), `frontend/` (`SE2`) sudah **0 vulnerabilities** (`--omit=dev` & penuh: `react-router-dom@7.18.7`, `viem@2.58.13`, `ws@8.23.1`, `vite@8.4.4`), sedangkan `backend/` (`SE1`) menyisakan 3 High `--omit=dev` dari `ethers@6.17.0 -> ws@8.21.0` (advisory 1251030) dan `sqlite3@6.0.1`/`node-gyp@12.4.0 -> tar@7.5.22` (<=8.0.1).
 - [TERVERIFIKASI: backend/package.json, backend/package-lock.json, npm ci, npm audit] Menambahkan `overrides` minimal (`ws@^8.23.3`, `tar@^8.1.9`) tanpa paket baru; `backend` `--omit=dev` menjadi **0 vulnerabilities** (full menyisakan 2 Moderate dev-only `nodemon@3.1.14 -> minimatch@10.2.6`, keputusan risiko: diterima tertulis khusus dev karena tidak masuk runtime produksi). Jalur rollback: `git revert <sha>` atau `git checkout c2ef057 -- backend/package.json backend/package-lock.json && npm ci`.

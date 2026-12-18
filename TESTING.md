@@ -120,7 +120,24 @@ sqlite3 -readonly backend/database.sqlite ".backup '$out/recovered.sqlite'"
 sqlite3 -readonly "$out/recovered.sqlite" 'PRAGMA integrity_check; PRAGMA foreign_key_check; SELECT count(*) FROM transactions; SELECT count(*) FROM poverty_stats;'
 ```
 
-**Rencana uji lengkap.** Hentikan penulisan demo, cocokkan snapshot DB dengan manifest hash berkas, versi objek privat dan referensi versi kunci di brankas. Pulihkan ke lokasi baru yang tidak terhubung ke provider aktif. Buka draf dan bukti sintetis, bandingkan hitungan, hash dan hak akses, ukur durasi serta kehilangan maksimum. Uji migrasi dua kali pada salinan. Jangan menyalin hanya file utama saat WAL aktif. Jangan memulihkan ke DB sumber.
+**Runbook pemulihan terkoordinasi (`DB1` #24) — dapat diulang tanpa akses data produksi.**
+
+- **Sasaran pemulihan `[ASUMSI]`:**
+  - **RTO (waktu pulih):** ≤ 15 menit untuk memulihkan SQLite, direktori bukti lokal/manifest, verifikasi `PRAGMA`, dan uji asap API pada target baru.
+  - **RPO (batas kehilangan):** `0` untuk snapshot terkoordinasi sebelum migrasi/rilis; ≤ 24 jam untuk jadwal backup harian otomatis.
+- **Aturan keras:** Jangan menyalin file `.sqlite` mentah saat WAL aktif (wajib `sqlite3 ... ".backup '...'"` atau `VACUUM INTO`). Jangan pernah menyimpan nilai mentah `AUTH_ENCRYPTION_KEY` di manifest atau Git — simpan hanya sidik jari SHA-256 non-reversibel (`keyFingerprint`) untuk pencocokan kunci sebelum boot. Jangan memulihkan langsung menimpa DB sumber dan jangan menghapus berkas yatim secara otomatis.
+- **Latihan otomatis terisolasi (direkomendasikan untuk Anggota B):**
+  ```bash
+  (cd backend && NODE_ENV=test DATABASE_PATH=':memory:' PROOF_STORAGE_DRIVER=local BLOCKCHAIN_PRIVATE_KEY='' BLOCKCHAIN_RPC_URL='http://127.0.0.1:1' node --import tsx --test blockchain/tests/dbRecoveryDrill.test.ts)
+  ```
+- **Latihan manual di luar repo (tanpa data produksi):**
+  1. Siapkan lokasi sumber sementara (`src_db`, `src_uploads`, `AUTH_ENCRYPTION_KEY` acak 64 hex) lalu isi data demo dengan `npm run seed:demo -- --db "$src_db" --upload-dir "$src_uploads"`.
+  2. Ambil snapshot terkoordinasi ke folder `snap` (`umask 077`): `sqlite3 -readonly "$src_db" ".backup '$snap/backup.sqlite'"`, salin `$src_uploads` ke `$snap/uploads`, dan catat SHA-256 tiap berkas (`sha256sum "$snap/uploads/"* > "$snap/proofs.sha256"`).
+  3. Pulihkan ke folder baru `restored` (`DATABASE_PATH=$restored/restored.sqlite`, `UPLOAD_DIR=$restored/uploads`), cocokkan `sha256sum -c "$snap/proofs.sha256"`, lalu jalankan `PRAGMA integrity_check;` (`ok`) dan `PRAGMA foreign_key_check;` (0 baris).
+  4. Jalankan inisialisasi `initDb` dua kali pada DB hasil pulih untuk memastikan migrasi aditif idempoten, lalu cocokkan jumlah baris tabel domain, verifikasi hash bukti (`v2` & arsip lama), keterbacaan draf/profil terenkripsi, RBAC, serta uji simulasi kegagalan (`AUTH_ENCRYPTION_KEY` salah & berkas bukti dihapus/diubah pada salinan).
+- **[TERVERIFIKASI: `backend/blockchain/tests/dbRecoveryDrill.test.ts`, basis `d69534f`, SQLite `3.46.1`]:**
+  - Snapshot online saat WAL aktif (`-wal` ada) + manifest SHA-256 + deteksi berkas yatim baca-saja + restore ke target terisolasi setelah direktori sumber dihapus + `initDb()` 2x berturut-turut: **`PRAGMA integrity_check = ok`**, **`PRAGMA foreign_key_check = 0`**, jumlah baris 11 tabel domain cocok 100% (`RPO = 0`), bukti `v2` (`MATCH`) & arsip `v1` (`LEGACY_MATCH`) lulus, draf & profil terenkripsi terbaca oleh pemilik sah dan tertolak lintas pemilik (`AAD`), durasi latihan otomatis **`< 1` detik** (`107.9 ms` drill inti, `469.4 ms` drill HTTP T7 penuh — jauh di bawah sasaran RTO 15 menit).
+  - Simulasi kegagalan pada salinan: `AUTH_ENCRYPTION_KEY` salah terdeteksi via mismatch sidik jari, `unseal` gagal deterministik, dan HTTP `GET /api/transactions/drafts` mengembalikan `500` generik tanpa membocorkan plaintext/kunci; berkas bukti hilang -> `UNAVAILABLE`, berkas diubah 1 byte -> `MISMATCH`, dan `canRegisterReport` -> `false`.
 
 ## T7 · Matriks penerimaan berikutnya
 
