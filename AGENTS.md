@@ -139,7 +139,7 @@ Pendaftaran email melalui aplikasi mewajibkan nama lengkap dan nomor HP. Perubah
 - ADMIN+AMIL: POST /campaigns, PATCH /campaigns/:id, POST /mapping/import, POST /mustahik, PATCH /mustahik/:id
 - ADMIN+AUDITOR: GET /admin/overview, GET /admin/blockchain/telemetry, GET /reconciliation/three-way,
   GET /payments, GET /payments/:sessionId/events, anomalies (GET, scan, resolve), audit logs,
-  proofs/verify/:id, reconciliation/history, export/csv
+  proofs/verify/:id, GET /proofs/orphans (baca-saja audit objek yatim lokal/Storage), reconciliation/history, export/csv
 - ADMIN: reconciliation/run, transactions/:id/reconcile, POST /transactions/reconcile-batch,
   transactions/:id/revoke, GET /users, PATCH /users/:id/role, PATCH /users/:id/unlock
 - AMIL+ADMIN: GET dan POST /transactions/drafts (hanya milik sendiri), POST /transactions (finalisasi wajib bukti)
