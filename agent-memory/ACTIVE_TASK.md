@@ -1,5 +1,7 @@
 # Active Task / Recovery Checkpoint
 
+**2026-12-18 · CH1 #15 · codex/ch1-cross-spawn** — [TERVERIFIKASI: npm audit, npm ls cross-spawn --all, npm test, npm run test:gas] Pada basis ae43c78, perbaikan lokal #74 lulus 27/27 dengan ABI dan bytecode identik. Tersisa 18 paket High termasuk dua tanpa dev. Tinjau terpisah #85 di frontend sebelum uji LAN. Menunggu review silang dan izin PR, tanpa merge atau deploy.
+
 **2026-12-18 · AU1 · codex/au1-session-tests** — [TERVERIFIKASI: git rev-parse origin/main, node --import tsx --test, npm test, curl] Basis ae43c78. Pengujian sesi lokal diperbarui di backend/blockchain/tests/auth.test.ts. Tes Auth, MFA dan Supabase simulasi lulus 33/33. Masih perlu review rekan sebelum menutup #14. Sebanyak 19 kegagalan tersisa di BE1, BE2 dan QA1. Izin terbatas pada push branch AU1.
 
 **2026-12-16 · codex/publish-handover** — [TERVERIFIKASI: git diff --cached --stat, TESTING.md T1–T6] Handover tim di atas main d5b7509, terpisah dari cleanup. Publikasi branch, issue dan Project diizinkan. Mulai dari AU1 dan CH1. Identitas A/B perlu diverifikasi sebelum assignment. Lihat [HANDOVER.md](../HANDOVER.md).
