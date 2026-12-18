@@ -1,5 +1,7 @@
 # Active Task / Recovery Checkpoint
 
+**2026-12-18 · FE2 · fix/fe2-transparency-mobile-width** — [TERVERIFIKASI: origin/main 4566a39, npx tsc -b, npm run lint, vite build, npm test 17/17, Chromium 360/390/412/1366 px] Memperbaiki overflow horizontal pada `frontend/src/pages/public/PublicTransparencyPage.tsx` (sebelumnya `scrollWidth=442 px` pada viewport 360–412 px akibat item grid `lg:col-span-7`/`lg:col-span-5` tanpa `min-w-0` dan `truncate` judul program/label sumbu grafik yang melebarkan track grid). Sesudah perbaikan dengan `grid-cols-1`, `min-w-0`, `minWidth={0}` pada `ResponsiveContainer`, dan pemangkasan label sumbu X tanpa `overflow-hidden` pada kartu grafik, seluruh viewport 360/390/412/1366 px (data penuh maupun kosong) lulus `scrollWidth <= innerWidth` dengan 4 batang grafik terverifikasi tampil.
+
 **2026-12-18 · PR #37 · integrasi dan perbaikan CI** — [TERVERIFIKASI: git merge-base, git diff dce57f5] Kandidat 274b897 mempertahankan main dce57f5 dan commit #35, #36, #38, #40, #41, #42. Instalasi dan tes kontrak lokal lulus. Tunggu CI gabungan dan review pemilik sebelum merge atau menutup #1. Sepuluh tes BE2 masih gagal.
 
 **2026-12-18 · QA1 #21 · codex/qa1-endpoints** — [TERVERIFIKASI: npx tsc --noEmit, node --import tsx --test] Basis 4566a39. Tes endpoints dan phaseOne lulus 32/32 di salinan terisolasi. Hanya tes dan memori. Menunggu review silang dan izin PR. AU1, BE1 dan BE2 belum tercakup pada basis ini.
