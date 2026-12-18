@@ -1,5 +1,10 @@
 # Session Log
 
+## 2026-12-18 — OP1 #22 · Amankan konfigurasi CLI, upload & demo terhadap salah target (`fix/op1-cli-config-guards`)
+- [TERVERIFIKASI: git rev-parse origin/main] Bekerja pada worktree terisolasi dari basis `870fa58` tanpa menyentuh checkout utama maupun worktree Codex.
+- [TERVERIFIKASI: backend/blockchain/utils/runtimeEnv.ts, loadEnv.ts, index.ts, middleware/upload.ts, utils/proofStorage.ts, seed_demo.ts, sync_local_chain.ts, seed_poverty.ts] Memindahkan pemuatan `.env` ke impor pertama `index.ts` dan awal semua CLI (`seed_demo`, `sync_local_chain`, `seed_poverty`), menyelesaikan `UPLOAD_DIR` secara dinamis tanpa pembuatan direktori prematur saat impor, mewajibkan opt-in eksplisit untuk RPC lokal (`--anchor-local-chain` di `seed_demo`, `--confirm-local-replay`/`ALLOW_LOCAL_CHAIN_REPLAY=1` di `sync_local_chain`), dan menolak target produksi/ambigu baik dari proses maupun `.env` serta konflik keduanya.
+- [TERVERIFIKASI: npx tsc --noEmit, op1ConfigGuards.test.ts 5/5, npm test 136/146] `tsc --noEmit` 0 error; suite baru `op1ConfigGuards.test.ts` lulus 5/5 (termasuk 2 lokasi sementara API+upload+CLI, simulasi produksi tanpa jaringan/tulis berkas, dan perangkap HTTP RPC lokal dengan 0 hit tanpa opt-in); full backend `npm test` 136/146 (0 regresi; 10 gagal tersisa adalah baseline `BE2` pada `870fa58`). `backend/uploads` tidak tercemar.
+
 ## 2026-12-18 — BE2 #20 · Perbarui tes integrasi API ke cookie sesi & MFA (`fix/be2-api-integration-tests`)
 - [TERVERIFIKASI: git rev-parse origin/main] Bekerja pada worktree terisolasi dari basis `870fa58` tanpa menyentuh checkout utama, worktree Codex, maupun satu pun berkas produksi backend.
 - [TERVERIFIKASI: backend/blockchain/tests/apiIntegration.test.ts] Sepuluh kegagalan sebelumnya disebabkan helper tes lama memakai token Bearer, kata sandi lemah (`supersecret1`), tidak menyelesaikan enrollment TOTP MFA `ADMIN`/`AUDITOR`, fixture bukti tanpa multipart/hash autentik, webhook tanpa `amount`, dan sisipan `transaction_allocations` setelah `audit_hash` tersegel (tertolak trigger immutability `DEC-014`).
