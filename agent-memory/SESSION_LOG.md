@@ -5,6 +5,10 @@
 - [TERVERIFIKASI: Decimal dan SQLite sementara] Provinsi 22.929.690 jiwa, kabupaten/kota 22.930.120 jiwa. Selisih +430 belum dapat dijelaskan.
 - [TERVERIFIKASI: T1 dan T7 backend] TypeScript lulus, peta 7/7, backend 152/152. Review B tertunda. Tidak ada push atau PR.
 
+## 2026-12-18 — CH2 #25 · Validasi replay, pencabutan & hak signer (`feat/ch2-chain-governance-and-retry`)
+- [TERVERIFIKASI: origin/main 1caa21c, backend/blockchain/controllers/transactionController.ts, blockchain/hardhat.config.cjs, ARCHITECTURE.md, agent-memory/ARCHITECTURE.md] Menambahkan pemeriksaan `contract.owner()` sebelum `revokeReport` (`403 OWNER_AUTHORITY_REQUIRED` bila server memakai `registrar`, sembari tetap mendukung sinkronisasi `REVOKED` pasca pencabutan `owner` cold/multisig), menampilkan kegagalan exit code `sync:local-chain` pada hook lokal `hardhat.config.cjs`, dan mendokumentasikan matriks hak + kondisi berhenti retry secara sinkron. `ZakatVerify.sol` tidak diubah (ABI/bytecode identik).
+- [TERVERIFIKASI: blockchain npm run compile && npm test 27/27, backend tsc --noEmit, chainGovernanceAndRetry.test.ts 3/3, npm test 151/151] Seluruh tes kontrak (27/27), ABI parity, simulasi outage/duplikat/mempool/receipt/sticky-revoke/registrar-fast-fail/owner-sync/telemetri (3/3), dan full backend suite (151/151) lulus tanpa menyentuh node jaringan luar. Commit lokal tanpa push.
+
 ## 2026-12-19 — CH1 · Dependabot #80 (1371d40)
 - [TERVERIFIKASI: GitHub Project 2, PR #1 dan #55] Sudah ada 14 kartu Done sesuai issue completed. PR #1 ditutup tanpa merge dengan persetujuan pemilik. PR #55 sudah masuk main.
 - [TERVERIFIKASI: git diff, npm ci, npm ls --all] blockchain/hardhat.config.cjs memuat plugin langsung. blockchain/package.json dan blockchain/package-lock.json memakai hardhat-gas-reporter 2.3.0 dan glob 14.0.9. Toolbox, tugas TypeChain dan coverage dilepas.
