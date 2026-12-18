@@ -1,5 +1,9 @@
 # Session Log
 
+## 2026-12-19 — OP2 #31 · Tetapkan pemeriksaan kesiapan, loopback bind & pemantauan (`feat/op2-readiness-monitoring`)
+- [TERVERIFIKASI: origin/main b85b255, backend/blockchain/utils/readiness.ts, index.ts, frontend/vite.config.ts, HANDOVER.md] Menambahkan `GET /health/ready` non-PII/non-secret (`200 ready`/`degraded` vs `503 not_ready`) dengan `GET /health` tetap kompatibel `{ status: 'ok' }`, graceful shutdown `SIGTERM`/`SIGINT` yang menutup server & SQLite, pembatasan default host bind ke `127.0.0.1` pada Express (`HOST`) & Vite dev (`VITE_LAN_PREVIEW`), serta runbook ambang alarm, pemilik, dan rollback di `HANDOVER.md`.
+- [TERVERIFIKASI: backend tsc --noEmit, op2ReadinessMonitoring.test.ts 2/2, npm test 150/150, frontend T2 17/17] Semua skenario simulasi dependensi gagal (config, storage, DB, RPC), restart bersih pasca `SIGTERM`, full backend suite, serta build/lint/test frontend lulus tanpa regresi. Commit lokal tanpa push.
+
 ## 2026-12-18 · DOC1 #30
 - [TERVERIFIKASI: git rev-parse HEAD pada basis 1caa21c, README.md, HANDOVER.md] Checkout main, petunjuk konfigurasi dan pemeriksaan Git. Tiga contoh dilacak dan 13 path privat diabaikan.
 - [TERVERIFIKASI: T0, T5] Node 24.19.0, npm 11.17.0, tiga instalasi dan SQLite lulus. Login awal 503 di mode test tanpa ENV_FILE, pengulangan eksplisit lulus pada DB baru, Vite dan Chrome headless.

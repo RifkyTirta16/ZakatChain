@@ -129,3 +129,32 @@ Catatan akhir giliran cukup memuat ID, commit lokal, langkah reproduksi, hasil t
 - [ ] T6 mencakup SQLite, objek dan kunci. Target waktu dan kehilangan data terpenuhi. Pemulihan versi aplikasi tidak membatalkan histori hash.
 - [ ] Proxy HTTPS, CORS, cookie, pemantauan, respons insiden, jaringan, bytecode, signer, kewenangan pencabutan dan batas kapasitas telah disetujui. Berhenti saat saldo menyimpang, sesi bocor atau bukti hilang.
 - [ ] A dan B mampu menjalankan demo dan pemulihan mandiri. Klaim presentasi membedakan bukti pencatatan hash, pemeriksaan manusia dan verifikasi statistik parsial.
+
+## Kesiapan, pemantauan & ambang alarm (`OP2` #31)
+
+[TERVERIFIKASI: backend/blockchain/index.ts, backend/blockchain/utils/readiness.ts, backend/blockchain/tests/op2ReadinessMonitoring.test.ts, frontend/vite.config.ts]
+
+### Topologi aman satu proses
+- **Backend (`index.ts`):** Jalankan **satu proses Node** per SQLite (karena antrean transaksi SQLite, rate limiter, refresh token, dan antrean nonce RPC berada di memori proses). Default bind kini **`127.0.0.1`** (`HOST=127.0.0.1`); letakkan di belakang reverse proxy TLS (Nginx/Caddy) dengan `TRUST_PROXY=1` (atau `loopback`) dan `CORS_ORIGIN` eksplisit. Tangani restart dengan `SIGTERM` agar server menutup koneksi dan handle SQLite WAL secara bersih (`exit 0`).
+- **Frontend dev (`vite.config.ts`):** Default bind kini **`127.0.0.1`** (tidak lagi terbuka ke LAN/internet secara bawaan). Gunakan `VITE_LAN_PREVIEW=true` atau `VITE_DEV_HOST=<ip>` hanya saat latihan LAN lokal berizin.
+
+### Liveness vs Readiness (tanpa PII / rahasia)
+| Endpoint | Makna | Respons normal | Kondisi berhenti / alarm |
+|---|---|---|---|
+| `GET /health` | Proses Node hidup (*liveness*) | `200` (`{ "status": "ok" }`, `Cache-Control: no-store`) | Non-200 atau timeout -> proses mati/hang; restart terkendali. |
+| `GET /health/ready` | Layanan siap melayani trafik (*readiness*) | `200` (`status: ready` atau `degraded` bila RPC putus namun DB/config/storage sehat) | **`503` (`status: not_ready`)** bila `database=unavailable`, `config=incomplete`, atau `storage=misconfigured` -> **hentikan pengalihan trafik**, jangan izinkan penulisan baru. |
+
+### Ambang alarm, pemilik & respons awal (tanpa membuka PII)
+| Sinyal | Ambang `[ASUMSI]` | Pemilik awal | Tindakan aman (tanpa mencetak PII/secret) |
+|---|---|---|---|
+| `GET /health/ready` = `503` | ≥ 2 probe gagal berturut-turut (30 dtk) | Anggota B (cadangan A) | Cek `checks.{database,config,storage}`, ruang disk/WAL, dan log error generik server; tahan rilis/trafik sampai `200`. |
+| `checks.blockchain = degraded` / `queues.pendingBlockchain` | `pendingBlockchain > 10` atau `degraded > 15 menit` | Anggota B | Cek `GET /api/admin/blockchain/telemetry` (sesi Admin/Auditor), verifikasi RPC/saldo gas/signer; jangan retry sebelum memenuhi kondisi berhenti `CH2`. |
+| Kegagalan callback pembayaran / selisih rekonsiliasi | ≥ 1 selisih saldo atau 3 webhook error/15 mnt | Anggota A | Bandingkan `GET /api/reconciliation/three-way` & `payment_events` tanpa mengubah status manual; hentikan promo/pembayaran bila saldo menyimpang. |
+| Ruang disk & ukuran `-wal` | Disk terpakai ≥ 80% atau `-wal > 100 MiB` | Anggota A | Hentikan proses berlebih, verifikasi backup `.backup` di luar repo (`T6`), lalu restart bersih (`SIGTERM`) agar WAL checkpoint. |
+| Kegagalan Storage bukti (`storage=misconfigured` / upload `503`) | ≥ 1 kegagalan berulang | Anggota B | Verifikasi driver (`local` vs `supabase`) & ketersediaan bucket; draf tetap aman terenkripsi sampai masalah teratasi. |
+
+### Prosedur rollback operasional
+1. Ambil snapshot SQLite konsisten (`.backup`) + manifest bukti di luar repo (`TESTING.md` T6).
+2. Hentikan proses API dengan `SIGTERM` (verifikasi keluar bersih).
+3. Kembalikan kode/lockfile ke SHA rilis sebelumnya (`git checkout <sha-sebelumnya>` + `npm ci` bila lockfile berubah; migrasi SQLite bersifat aditif).
+4. Nyalakan ulang satu proses, verifikasi `GET /health` (`200`) dan `GET /health/ready` (`200`), lalu uji asap non-destruktif (`T5`).
