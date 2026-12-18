@@ -1,5 +1,10 @@
 # Session Log
 
+## 2026-12-18 — OP1 #22 · Amankan konfigurasi CLI, upload & demo terhadap salah target (`fix/op1-cli-config-guards`)
+- [TERVERIFIKASI: git rev-parse origin/main] Bekerja pada worktree terisolasi dari basis `870fa58` tanpa menyentuh checkout utama maupun worktree Codex.
+- [TERVERIFIKASI: backend/blockchain/utils/runtimeEnv.ts, loadEnv.ts, index.ts, middleware/upload.ts, utils/proofStorage.ts, seed_demo.ts, sync_local_chain.ts, seed_poverty.ts] Memindahkan pemuatan `.env` ke impor pertama `index.ts` dan awal semua CLI (`seed_demo`, `sync_local_chain`, `seed_poverty`), menyelesaikan `UPLOAD_DIR` secara dinamis tanpa pembuatan direktori prematur saat impor, mewajibkan opt-in eksplisit untuk RPC lokal (`--anchor-local-chain` di `seed_demo`, `--confirm-local-replay`/`ALLOW_LOCAL_CHAIN_REPLAY=1` di `sync_local_chain`), dan menolak target produksi/ambigu baik dari proses maupun `.env` serta konflik keduanya.
+- [TERVERIFIKASI: npx tsc --noEmit, op1ConfigGuards.test.ts 5/5, npm test 136/146] `tsc --noEmit` 0 error; suite baru `op1ConfigGuards.test.ts` lulus 5/5 (termasuk 2 lokasi sementara API+upload+CLI, simulasi produksi tanpa jaringan/tulis berkas, dan perangkap HTTP RPC lokal dengan 0 hit tanpa opt-in); full backend `npm test` 136/146 (0 regresi; 10 gagal tersisa adalah baseline `BE2` pada `870fa58`). `backend/uploads` tidak tercemar. Commit lokal tanpa push.
+
 ## 2026-12-18 — PR #37, pemulihan CI dan konflik
 - [TERVERIFIKASI: GitHub Actions 50296659222, 50294598461, 50296324938] npm ci menolak Ignition 3 pada Hardhat 2.30.0. blockchain/package.json dan blockchain/package-lock.json memakai Toolbox 5, Ignition Ethers 0.15.17 dan Lodash 4.18.1 khusus ignition-core 0.15.15.
 - [TERVERIFIKASI: npm ci, npm ls --all, npm test, npm run test:gas] Kontrak 27/27 dan gas 27/27. Solidity 0.8.24, ABI dan bytecode sama. Pembaruan semver dan Vite 8.4.4 dari #40 dipertahankan. Frontend 17/17, lint, tipe dan build lulus.

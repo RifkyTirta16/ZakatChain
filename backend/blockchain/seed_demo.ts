@@ -1,23 +1,30 @@
 // Populates a clean local development database with non-PII fictional demo data
-// (38 provinces + 114 cities poverty reference, sample campaigns, fictional mustahik,
+// (38 provinces + 514 cities poverty reference, sample campaigns, fictional mustahik,
 // donations, distribution reports with valid demo PNG proofs, and optional non-admin users).
-// Refuses to run when NODE_ENV=production and never overwrites populated domain tables.
+// Refuses production or ambiguous targets and never contacts RPC unless --anchor-local-chain is passed.
 // Usage:
 //   npm run seed:demo
 //   DEMO_PASSWORD=... npm run seed:demo -- --with-users
+//   npm run seed:demo -- --db /tmp/demo.sqlite --upload-dir /tmp/uploads --dry-run
+//   npm run seed:demo -- --anchor-local-chain --rpc-url http://127.0.0.1:8545 --contract 0x...
 import bcrypt from 'bcrypt';
 import crypto from 'node:crypto';
-import dotenv from 'dotenv';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { upsertPovertyRows } from './controllers/mappingController.js';
-import { uploadDirectory } from './middleware/upload.js';
+import { ensureUploadDirectory, refreshUploadDirectory } from './middleware/upload.js';
 import { initDb, runInTransaction } from './models/db.js';
 import { canRegisterReport, type AuditRecord } from './utils/recordIntegrity.js';
 import { generateRecordAuditHash } from './utils/crypto.js';
+import {
+  loadBackendEnv,
+  parseCliOption,
+  resolveDatabasePath,
+  validateNonProductionTarget,
+} from './utils/runtimeEnv.js';
 import { PovertyImportSchema, RegisterSchema, formatIssues } from './utils/validation.js';
-import { getBlockchainWallet, getContractAddress, getZakatContract } from './utils/web3.js';
+import { CONTRACT_ABI, getBlockchainWallet, type ZakatContract } from './utils/web3.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PROVINCES_FILE = path.join(__dirname, 'data', 'poverty_provinces_38.json');
@@ -41,8 +48,8 @@ function loadPovertyDataset(filePath: string) {
 }
 
 function writeDemoProofFile(filename: string): { proofUrl: string; sha256: string } {
-  fs.mkdirSync(uploadDirectory, { recursive: true });
-  const destination = path.join(uploadDirectory, filename);
+  const dir = ensureUploadDirectory();
+  const destination = path.join(dir, filename);
   if (!fs.existsSync(destination)) {
     fs.writeFileSync(destination, DEMO_PNG_BYTES, { mode: 0o640 });
   }
@@ -83,19 +90,7 @@ async function seedOptionalUsers(db: Db) {
   console.log(`Demo non-admin users checked (${created} created).`);
 }
 
-async function tryAnchorLocalChain(db: Db, txIds: number[]) {
-  const rpcUrl = process.env.BLOCKCHAIN_RPC_URL?.trim() || 'http://127.0.0.1:8545';
-  const contractAddress = getContractAddress();
-  if (!contractAddress) return;
-
-  let host = '';
-  try {
-    host = new URL(rpcUrl).hostname;
-  } catch {
-    return;
-  }
-  if (host !== '127.0.0.1' && host !== 'localhost') return;
-
+async function tryAnchorLocalChain(db: Db, txIds: number[], rpcUrl: string, contractAddress: string) {
   const ping = await fetch(rpcUrl, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -103,13 +98,17 @@ async function tryAnchorLocalChain(db: Db, txIds: number[]) {
     signal: AbortSignal.timeout(800),
   }).catch(() => null);
   if (!ping?.ok) {
-    console.log('Local Hardhat node offline or skipped; demo transactions stored as PENDING_BLOCKCHAIN.');
+    console.log('Local Hardhat node offline or unreachable; demo transactions stored as PENDING_BLOCKCHAIN.');
     return;
   }
 
   const { ethers } = await import('ethers');
   const provider = new ethers.JsonRpcProvider(rpcUrl, undefined, { cacheTimeout: -1 });
   try {
+    const network = await provider.getNetwork();
+    if (network.chainId !== 31337n) {
+      throw new Error(`Ditolak: anchor demo hanya untuk Hardhat chainId 31337 (terdeteksi ${network.chainId}).`);
+    }
     const code = await provider.getCode(contractAddress);
     if (!code || code === '0x') {
       console.log('Local ZakatVerify contract not deployed yet; demo transactions stored as PENDING_BLOCKCHAIN.');
@@ -117,7 +116,7 @@ async function tryAnchorLocalChain(db: Db, txIds: number[]) {
     }
 
     const wallet = getBlockchainWallet(provider) ?? (await provider.getSigner(0));
-    const contract = getZakatContract(provider).connect(wallet) as ReturnType<typeof getZakatContract>;
+    const contract = new ethers.Contract(contractAddress, CONTRACT_ABI, wallet) as unknown as ZakatContract;
     const signerAddress = await wallet.getAddress();
 
     for (const id of txIds) {
@@ -142,23 +141,52 @@ async function tryAnchorLocalChain(db: Db, txIds: number[]) {
       }
     }
     console.log('Local Hardhat chain detected: confirmed demo transactions anchored on-chain.');
-  } catch {
-    console.log('Local Hardhat node offline or skipped; demo transactions stored as PENDING_BLOCKCHAIN.');
   } finally {
     provider.destroy();
   }
 }
 
 async function main() {
-  if (process.env.NODE_ENV === 'production') {
-    console.error('[SEED DEMO] Ditolak di NODE_ENV=production.');
+  const argv = process.argv.slice(2);
+  const env = loadBackendEnv({ argv });
+
+  const cliDb = parseCliOption(argv, '--db');
+  const cliUploadDir = parseCliOption(argv, '--upload-dir');
+  if (cliDb) process.env.DATABASE_PATH = resolveDatabasePath(cliDb);
+  if (cliUploadDir) process.env.UPLOAD_DIR = path.resolve(cliUploadDir);
+  const uploadDir = refreshUploadDirectory();
+  const dbPath = resolveDatabasePath(cliDb);
+
+  const anchorLocalChain = argv.includes('--anchor-local-chain');
+  const dryRun = argv.includes('--dry-run');
+  const withUsers = argv.includes('--with-users');
+  const rpcUrl = parseCliOption(argv, '--rpc-url') ?? process.env.BLOCKCHAIN_RPC_URL?.trim();
+  const contractAddress = parseCliOption(argv, '--contract') ?? process.env.ZAKAT_CONTRACT_ADDRESS?.trim();
+
+  const check = validateNonProductionTarget({
+    tool: 'SEED DEMO',
+    dbPath,
+    envFileNodeEnv: env.envFileNodeEnv,
+    forbidRemoteProofDriver: true,
+    rpcRequested: anchorLocalChain,
+    rpcUrl,
+    contractAddress,
+  });
+  if (!check.ok) {
+    for (const reason of check.reasons) {
+      console.error(`[SEED DEMO] Ditolak: ${reason}`);
+    }
     process.exit(1);
   }
 
-  dotenv.config({ path: path.resolve(__dirname, '../.env'), quiet: true });
-  const withUsers = process.argv.includes('--with-users');
+  if (dryRun) {
+    console.log(
+      `[SEED DEMO DRY-RUN] Target valid | env=${env.loaded ? env.envPath : 'process/default'} | db=${dbPath} | uploadDir=${uploadDir} | anchorLocalChain=${anchorLocalChain}`
+    );
+    return;
+  }
 
-  const db = await initDb();
+  const db = await initDb(dbPath);
   try {
     if (withUsers) {
       await seedOptionalUsers(db);
@@ -366,7 +394,11 @@ async function main() {
       anchoredTxIds.push(tx1, tx2);
     });
 
-    await tryAnchorLocalChain(db, anchoredTxIds);
+    if (anchorLocalChain && rpcUrl && contractAddress) {
+      await tryAnchorLocalChain(db, anchoredTxIds, rpcUrl, contractAddress);
+    } else {
+      console.log('No RPC contacted (pass --anchor-local-chain with explicit local RPC & contract to anchor); demo transactions stored as PENDING_BLOCKCHAIN.');
+    }
 
     const totals = await db.get<{ don: number; dist: number }>(
       `SELECT

@@ -3,6 +3,12 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { initDb } from './models/db.js';
 import { upsertPovertyRows } from './controllers/mappingController.js';
+import {
+  loadBackendEnv,
+  parseCliOption,
+  resolveDatabasePath,
+  validatePovertyTarget,
+} from './utils/runtimeEnv.js';
 import { PovertyImportSchema } from './utils/validation.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -22,6 +28,30 @@ function loadAndValidate(filePath: string) {
 }
 
 async function seedPovertyData() {
+  const argv = process.argv.slice(2);
+  const env = loadBackendEnv({ argv });
+
+  const cliDb = parseCliOption(argv, '--db');
+  const explicitDb = Boolean(cliDb || process.env.DATABASE_PATH?.trim());
+  if (cliDb) process.env.DATABASE_PATH = resolveDatabasePath(cliDb);
+  const dbPath = resolveDatabasePath(cliDb);
+
+  const confirmProduction = argv.includes('--confirm-production');
+  const dryRun = argv.includes('--dry-run');
+
+  const check = validatePovertyTarget({
+    dbPath,
+    explicitDb,
+    envFileNodeEnv: env.envFileNodeEnv,
+    confirmProduction,
+  });
+  if (!check.ok) {
+    for (const reason of check.reasons) {
+      console.error(`[SEED POVERTY] Ditolak: ${reason}`);
+    }
+    process.exit(1);
+  }
+
   const provinceRows = loadAndValidate(PROVINCES_FILE);
   const cityRows = loadAndValidate(CITIES_FILE);
 
@@ -33,10 +63,18 @@ async function seedPovertyData() {
       cityRows.some(row => row.level !== 'Kota/Kabupaten' || !provinces.has(row.province_name))) {
     throw new Error('Incomplete or inconsistent poverty dataset');
   }
-  const db = await initDb();
+
+  if (dryRun) {
+    console.log(
+      `[SEED POVERTY DRY-RUN] Target valid | env=${env.loaded ? env.envPath : 'process/default'} | db=${dbPath} | rows=${provinceRows.length} provinces + ${cityRows.length} districts`
+    );
+    return;
+  }
+
+  const db = await initDb(dbPath);
   try {
     await upsertPovertyRows(db, rows, { replaceLegacySnapshot: true });
-    console.log(`Imported ${provinceRows.length} provinces and ${cityRows.length} districts.`);
+    console.log(`Imported ${provinceRows.length} provinces and ${cityRows.length} districts into ${dbPath}.`);
   } finally {
     await db.close();
   }
