@@ -53,6 +53,7 @@ Root:
 - frontend/.env.example                contoh konfigurasi publik Vite
 - blockchain/.env.example              contoh Hardhat tanpa signer
 - README.md                            panduan setup tim, env, blockchain lokal, & seeder
+- .gitattributes                       aturan `merge=union` untuk log `agent-memory/ACTIVE_TASK.md` & `SESSION_LOG.md`
 
 Backend (Express 5 + TS via tsx, port 5000, prefix /api, ESM "type: module"):
 - backend/confirmSignup.html           templat konfirmasi email Supabase

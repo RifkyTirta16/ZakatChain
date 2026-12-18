@@ -1,5 +1,10 @@
 # Session Log
 
+## 2026-12-18 — Integrasi FE2 + BE2 (#20) + OP1 (#22) + QA2 (#23) & `.gitattributes` (`chore/integrate-fe2-be2-op1-qa2`)
+- [TERVERIFIKASI: git merge-base origin/main 870fa58] Menggabungkan `fix/fe2-transparency-mobile-width` (`c1df7f0`), `fix/be2-api-integration-tests` (`195d179`), dan `fix/op1-cli-config-guards` (`73b8fb1`) ke satu branch integrasi tanpa konflik kode, dengan seluruh entri `agent-memory/` dipertahankan utuh.
+- [TERVERIFIKASI: .github/workflows/ci.yml, .gitattributes] Mengaktifkan `npm test` pada job `backend` (terisolasi `:memory:`, `PROOF_STORAGE_DRIVER=local`, `BLOCKCHAIN_PRIVATE_KEY=''`, `BLOCKCHAIN_RPC_URL=http://127.0.0.1:1`, `UPLOAD_DIR` temp) dan job `frontend` di CI (`QA2` #23), serta menambahkan `.gitattributes` (`merge=union` untuk `ACTIVE_TASK.md` dan `SESSION_LOG.md`).
+- [TERVERIFIKASI: T0–T3 tanpa backend/.env] Backend `tsc --noEmit` 0 error & `npm test` **146/146**; Frontend `tsc -b` 0 error, `oxlint` 0/0 (92 file), `vite build` 1.26s & `npm test` **17/17**; Blockchain `hardhat compile` & `npm test` **27/27** (total **190/190**); simulasi kegagalan `node --test` mengembalikan exit code `9` (non-zero). Menunggu review PR dan log run GitHub Actions.
+
 ## 2026-12-18 — OP1 #22 · Amankan konfigurasi CLI, upload & demo terhadap salah target (`fix/op1-cli-config-guards`)
 - [TERVERIFIKASI: git rev-parse origin/main] Bekerja pada worktree terisolasi dari basis `870fa58` tanpa menyentuh checkout utama maupun worktree Codex.
 - [TERVERIFIKASI: backend/blockchain/utils/runtimeEnv.ts, loadEnv.ts, index.ts, middleware/upload.ts, utils/proofStorage.ts, seed_demo.ts, sync_local_chain.ts, seed_poverty.ts] Memindahkan pemuatan `.env` ke impor pertama `index.ts` dan awal semua CLI (`seed_demo`, `sync_local_chain`, `seed_poverty`), menyelesaikan `UPLOAD_DIR` secara dinamis tanpa pembuatan direktori prematur saat impor, mewajibkan opt-in eksplisit untuk RPC lokal (`--anchor-local-chain` di `seed_demo`, `--confirm-local-replay`/`ALLOW_LOCAL_CHAIN_REPLAY=1` di `sync_local_chain`), dan menolak target produksi/ambigu baik dari proses maupun `.env` serta konflik keduanya.

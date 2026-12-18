@@ -25,7 +25,7 @@ jobs:
       - run: npm test
 
   backend:
-    name: Backend (Typecheck)
+    name: Backend (Typecheck & Tests)
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -39,9 +39,17 @@ jobs:
           cache-dependency-path: backend/package-lock.json
       - run: npm ci
       - run: npx tsc --noEmit
+      - run: npm test
+        env:
+          NODE_ENV: test
+          DATABASE_PATH: :memory:
+          UPLOAD_DIR: ${{ runner.temp }}/zakatchain-ci-uploads
+          PROOF_STORAGE_DRIVER: local
+          BLOCKCHAIN_PRIVATE_KEY: ''
+          BLOCKCHAIN_RPC_URL: http://127.0.0.1:1
 
   frontend:
-    name: Frontend (Typecheck, Lint & Build)
+    name: Frontend (Typecheck, Lint, Build & Tests)
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -57,3 +65,4 @@ jobs:
       - run: npx tsc -b
       - run: npm run lint
       - run: npm run build
+      - run: npm test
