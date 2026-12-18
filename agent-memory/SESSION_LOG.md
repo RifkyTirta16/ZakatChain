@@ -1,5 +1,11 @@
 # Session Log
 
+## 2026-12-18 — AU1, pengujian sesi dan MFA (#14)
+- [TERVERIFIKASI: git rev-parse origin/main, node --import tsx --test] Sebelum perubahan di ae43c78, backend/blockchain/tests/auth.test.ts lulus 5/12. Sesudah perubahan 16/16, bersama phaseTwo dan supabaseAuth 33/33 pada SQLite sementara.
+- [TERVERIFIKASI: backend/blockchain/tests/auth.test.ts] Rute Express memeriksa cookie HttpOnly, token Bearer, tiket MFA kedua peran, kedaluwarsa, perubahan role/versi dan logout. Tidak ada perubahan kode aplikasi.
+- [TERVERIFIKASI: npx tsc --noEmit, curl] TypeScript lulus. Login dan sesi valid 200, input salah 400, tanpa sesi atau setelah logout 401, akses daftar donasi sebagai USER 403.
+- [TERVERIFIKASI: npm test] Backend 118/137 lulus. Sisa 19 kegagalan sesuai kelompok sebelumnya di apiIntegration (10), paymentWebhook (6) dan endpoints (3). Lihat BE2, BE1 dan QA1.
+
 ## 2026-12-16 — Persiapan publikasi handover
 - [TERVERIFIKASI: git fetch origin main] Branch codex/publish-handover memakai basis d5b7509 dan mempertahankan kode di main.
 - [TERVERIFIKASI: git diff --cached --stat] Perubahan terbatas pada dokumentasi dan tiga contoh konfigurasi.
