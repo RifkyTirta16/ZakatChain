@@ -1,5 +1,10 @@
 # Session Log
 
+## 2026-12-19 — CH2 #25 · Pencabutan dan replay lokal
+- [TERVERIFIKASI: backend/blockchain/controllers/transactionController.ts] Gagal membaca owner menghasilkan 503 sebelum antrean transaksi. Sinkronisasi status yang sudah dicabut tetap berjalan.
+- [TERVERIFIKASI: backend/blockchain/sync_local_chain.ts] Hash REVOKED yang hilang dilewati agar tidak pernah aktif lagi saat replay. Laporan lain tetap diproses, lalu status keluar 1. Riwayat tersebut tidak muncul di node baru.
+- [TERVERIFIKASI: backend/blockchain/tests/chainGovernanceAndRetry.test.ts, T1, T3] Basis cca3ebc, TypeScript lulus, RPC simulasi CH2 4/4, backend 7+157 lulus dengan paralelisme terbatas, Hardhat test:gas 27/27. Tanpa deploy jaringan.
+
 ## 2026-12-19 — OP3 #32 · Latihan rilis, beban ringan & rollback terisolasi (`feat/op3-isolated-release-rollback-drill`)
 - [TERVERIFIKASI: origin/main f2be023, backend/blockchain/tests/op3ReleaseRollbackDrill.test.ts, op2ReadinessMonitoring.test.ts, TESTING.md, HANDOVER.md, PROJECT_STATE.md, AGENTS.md] Menambahkan suite latihan rilis dan rollback terisolasi (`op3ReleaseRollbackDrill.test.ts`, 2/2 lulus: skenario rilis→beban 30 permintaan + 6 webhook serentak→rollback `v1` dengan paritas tabel/bukti/hash 100% tanpa duplikasi; gerbang kesiapan `503` fail-closed & deteksi korupsi bukti snapshot), memperlonggar batas tunggu start dingin `op2ReadinessMonitoring.test.ts` (12 dtk -> 30 dtk) agar tidak rapuh saat eksekusi paralel di runner padat, menyegarkan `PROJECT_STATE.md`, dan menerbitkan laporan keputusan rilis internal **TUNDA (HOLD)** pada `HANDOVER.md`.
 - [TERVERIFIKASI: batas D0] Simulasi terisolasi tidak dianggap memenuhi kriteria host staging berizin; sisa 3 gerbang staging (`#26 AU2`, `#27 SE3`, `#32 OP3`) dan peninjauan Anggota B tetap tercatat terbuka.

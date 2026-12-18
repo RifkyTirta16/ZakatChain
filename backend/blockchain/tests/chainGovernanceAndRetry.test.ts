@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { execFile } from 'node:child_process';
+import { tmpdir } from 'node:os';
+import { promisify } from 'node:util';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import path from 'node:path';
@@ -41,6 +44,7 @@ interface MockRpcState {
   txByHash?: Record<string, Record<string, unknown> | null>;
   registeredLogs?: Array<{ reportHash: string; reportId: bigint; txHash: string; blockNumber: number }>;
   failCalls?: boolean;
+  failOwner?: boolean;
   delayCallsMs?: number;
 }
 
@@ -114,6 +118,10 @@ async function startSimulatedRpc(state: MockRpcState) {
               const [exists, ts, revoked] = state.verifyResult ?? [false, 0n, false];
               result = iface.encodeFunctionResult('verifyReport', [exists, ts, revoked]);
             } else if (parsed?.name === 'owner') {
+              if (state.failOwner) {
+                replies.push({ jsonrpc: '2.0', id: call.id, error: { code: -32000, message: 'Owner unavailable' } });
+                continue;
+              }
               result = iface.encodeFunctionResult('owner', [state.ownerAddress ?? OWNER_ADDRESS]);
             } else if (parsed?.name === 'registrar') {
               result = iface.encodeFunctionResult('registrar', [state.registrarAddress ?? REGISTRAR_ADDRESS]);
@@ -430,6 +438,24 @@ test('ch2: registrar cannot call revokeReport directly (403 fast-fail), but ADMI
       await rpcActive.close();
     }
 
+    const unavailable = await startSimulatedRpc({ failOwner: true, verifyResult: [true, 1766000000n, false] });
+    try {
+      process.env.BLOCKCHAIN_RPC_URL = unavailable.url;
+      const out = mockRes();
+      await revokeTransactionOnChain(
+        makeReq(db, { id: String(tx1.id) }, { reason: 'Pemeriksaan otoritas gagal' }),
+        out.res
+      );
+      assert.equal(out.getStatus(), 503);
+      assert.equal(out.getBody().code, 'CHAIN_OWNER_UNAVAILABLE');
+      assert.ok(!unavailable.seenMethods.includes('eth_getTransactionCount'));
+      assert.ok(!unavailable.seenMethods.includes('eth_sendRawTransaction'));
+      const row = await db.get<{ blockchain_status: string }>('SELECT blockchain_status FROM transactions WHERE id = ?', [tx1.id]);
+      assert.equal(row?.blockchain_status, 'CONFIRMED');
+    } finally {
+      await unavailable.close();
+    }
+
     // 2. Owner cold/multisig revokes on-chain -> ADMIN re-runs revoke endpoint with registrar key -> syncs REVOKED (200).
     const rpcOwnerRevoked = await startSimulatedRpc({
       ownerAddress: OWNER_ADDRESS,
@@ -498,4 +524,40 @@ test('ch2: registrar cannot call revokeReport directly (403 fast-fail), but ADMI
       else process.env[k] = v;
     }
   }
+});
+
+test('ch2: local replay never registers a missing revoked hash and reports partial recovery', async (t) => {
+  const dir = fs.mkdtempSync(path.join(tmpdir(), 'ch2-replay-'));
+  const dbPath = path.join(dir, 'test.sqlite');
+  const db = await initDb(dbPath);
+  const rpc = await startSimulatedRpc({ verifyResult: [false, 0n, false] });
+  t.after(async () => {
+    await rpc.close();
+    await db.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+  const uploads = resolveUploadDirectory();
+  for (let i = 0; i < 2; i++) {
+    const row = await seedAuthenticPendingTx(db, { status: 'REVOKED' });
+    t.after(() => { removeUpload(path.join(uploads, row.proofFilename)); });
+  }
+  const envFile = path.join(dir, 'test.env');
+  fs.writeFileSync(envFile, 'NODE_ENV=test\n');
+  const args = ['--import', 'tsx', 'blockchain/sync_local_chain.ts', '--env-file', envFile, '--confirm-local-replay'];
+  await assert.rejects(promisify(execFile)(process.execPath, args, {
+    cwd: path.join(REPO_ROOT, 'backend'),
+    env: {
+      NODE_ENV: 'test', DATABASE_PATH: dbPath, UPLOAD_DIR: uploads, PROOF_STORAGE_DRIVER: 'local',
+      BLOCKCHAIN_RPC_URL: rpc.url, BLOCKCHAIN_PRIVATE_KEY: OWNER_KEY, ZAKAT_CONTRACT_ADDRESS: CONTRACT_ADDRESS,
+    },
+  }), (error: { code: number; stderr: string }) => {
+    assert.equal(error.code, 1);
+    assert.match(error.stderr, /Replay tidak lengkap: 2 laporan REVOKED/);
+    assert.equal(error.stderr.match(/tidak didaftarkan ulang/g)?.length, 2);
+    return true;
+  });
+  assert.ok(!rpc.seenMethods.includes('eth_getTransactionCount'));
+  assert.ok(!rpc.seenMethods.includes('eth_sendRawTransaction'));
+  const rows = await db.all("SELECT blockchain_status, tx_hash FROM transactions");
+  assert.deepEqual(rows, Array(2).fill({ blockchain_status: 'REVOKED', tx_hash: null }));
 });
