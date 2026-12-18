@@ -1,5 +1,10 @@
 # Session Log
 
+## 2026-12-18 — BE2 #20 · Perbarui tes integrasi API ke cookie sesi & MFA (`fix/be2-api-integration-tests`)
+- [TERVERIFIKASI: git rev-parse origin/main] Bekerja pada worktree terisolasi dari basis `870fa58` tanpa menyentuh checkout utama, worktree Codex, maupun satu pun berkas produksi backend.
+- [TERVERIFIKASI: backend/blockchain/tests/apiIntegration.test.ts] Sepuluh kegagalan sebelumnya disebabkan helper tes lama memakai token Bearer, kata sandi lemah (`supersecret1`), tidak menyelesaikan enrollment TOTP MFA `ADMIN`/`AUDITOR`, fixture bukti tanpa multipart/hash autentik, webhook tanpa `amount`, dan sisipan `transaction_allocations` setelah `audit_hash` tersegel (tertolak trigger immutability `DEC-014`).
+- [TERVERIFIKASI: npx tsc --noEmit, node --import tsx --test, npm test] `tsc --noEmit` 0 error; `apiIntegration.test.ts` lulus **13/13** (termasuk penolakan tiket MFA tertunda `401`, penolakan lintas akun `/donations/donor/:id` & `/uploads/*` `403`, serta pencabutan cookie sesi lama `401` setelah ubah peran & sandi); full backend `npm test` lulus **141/141 (0 gagal, 0 dilewati)**. Commit lokal tanpa push ke GitHub.
+
 ## 2026-12-18 — PR #37, pemulihan CI dan konflik
 - [TERVERIFIKASI: GitHub Actions 50296659222, 50294598461, 50296324938] npm ci menolak Ignition 3 pada Hardhat 2.30.0. blockchain/package.json dan blockchain/package-lock.json memakai Toolbox 5, Ignition Ethers 0.15.17 dan Lodash 4.18.1 khusus ignition-core 0.15.15.
 - [TERVERIFIKASI: npm ci, npm ls --all, npm test, npm run test:gas] Kontrak 27/27 dan gas 27/27. Solidity 0.8.24, ABI dan bytecode sama. Pembaruan semver dan Vite 8.4.4 dari #40 dipertahankan. Frontend 17/17, lint, tipe dan build lulus.
