@@ -1,5 +1,11 @@
 # Session Log
 
+## 2026-12-18 — FE2 · Perbaiki lebar halaman transparansi pada HP (`fix/fe2-transparency-mobile-width`)
+- [TERVERIFIKASI: git rev-parse origin/main] Bekerja pada worktree terisolasi dari basis `4566a39` tanpa menyentuh checkout utama maupun worktree Codex.
+- [TERVERIFIKASI: Chromium headless sebelum/sesudah] Akar overflow horizontal pada `frontend/src/pages/public/PublicTransparencyPage.tsx` (`scrollWidth=442 px` pada viewport 360/390/412 px dengan data aktif) berasal dari grid 12-kolom (`Kebijakan Dana`, `Distribusi Dana per Kategori`, `Ringkasan Program`) yang tidak memiliki `min-w-0` sehingga judul program `truncate` dan `ResponsiveContainer` mendorong lebar track grid.
+- [TERVERIFIKASI: frontend/src/pages/public/PublicTransparencyPage.tsx] Menambahkan `grid-cols-1`, `min-w-0`, `flex-wrap` header/persentase, `minWidth={0}` pada `ResponsiveContainer`, dan `tickFormatter` label XAxis (tanpa `overflow-hidden` pada kartu grafik sehingga tooltip tidak terpotong).
+- [TERVERIFIKASI: npx tsc -b, npm run lint, vite build, npm test, Chromium] T2 penuh lulus (`tsc -b` 0 error, `oxlint` 0/0 pada 92 file, `vite build` 1.69s, `npm test` 17/17). Pengukuran Chromium 360/390/412/1366 px (mode data penuh & kosong) semuanya `overflow=false` (`353/383/405/1359 px`) dengan 4 batang grafik tampil utuh. Commit lokal tanpa push ke GitHub.
+
 ## 2026-12-18 — FE1 #17 · Pulihkan suite navigasi & status UI (`fix/fe1-rbac-status-tests`)
 - [TERVERIFIKASI: git rev-parse origin/main] Bekerja pada worktree terisolasi dari basis `ae43c78` tanpa menyentuh staged files Codex di checkout utama.
 - [TERVERIFIKASI: frontend/tests/rbacAndStatus.test.ts, frontend/src/components/ui/badgeStatus.ts, frontend/src/components/layout/navConfig.ts] Menghapus impor `../src/utils/status` yang usang, menambahkan 4 status verifikasi server (`PROOF_PENDING`, `INTEGRITY_MISMATCH`, `INTEGRITY_UNAVAILABLE`, `HASH_ONLY`) ke `badgeStatus.ts`, dan memperbaiki `canAccessPath()` agar rute publik (`/`, `/transparency`, `/calculator`, `/programs`, `/campaigns/:id`, `/verify`) dievaluasi sebelum `NAV_ITEMS` serta menolak traversal (`..`, `\`) dan rute auth (`/forgot-password`, `/reset-password`).

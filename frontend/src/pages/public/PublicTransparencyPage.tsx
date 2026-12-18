@@ -193,22 +193,22 @@ const PublicTransparencyPage = () => {
       </div>
 
       {/* Kebijakan Dana & Skor Integritas */}
-      <div className="grid gap-6 lg:grid-cols-12">
-        <Card className="lg:col-span-6 space-y-4">
-          <div className="flex items-start justify-between gap-3">
-            <div>
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+        <Card className="lg:col-span-6 min-w-0 space-y-4">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="min-w-0">
               <h2 className="text-base sm:text-lg font-bold text-forest-dark flex items-center gap-2">
-                <Scale size={18} className="text-primary" /> Kebijakan Dana &amp; Hak Amil
+                <Scale size={18} className="text-primary shrink-0" /> Kebijakan Dana &amp; Hak Amil
               </h2>
               <p className="text-xs text-slate-500 mt-0.5">
                 {governancePolicy?.shariaReference || 'QS. At-Taubah: 60 & Pedoman Tata Kelola Zakat'}
               </p>
             </div>
-            <Badge tone="primary">Transparansi Penuh</Badge>
+            <Badge tone="primary" className="shrink-0">Transparansi Penuh</Badge>
           </div>
 
           <div className="space-y-2">
-            <div className="flex justify-between text-xs font-semibold tabular-nums">
+            <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs font-semibold tabular-nums">
               <span className="text-forest-dark">Minimal {formatPercent(netPct, 1)} Hak Mustahik</span>
               <span className="text-amber-800">Maks. {formatPercent(amilPct, 1)} Hak Kelola Amil</span>
             </div>
@@ -226,18 +226,18 @@ const PublicTransparencyPage = () => {
           </p>
         </Card>
 
-        <Card className="lg:col-span-6 space-y-4">
-          <div className="flex items-start justify-between gap-3">
-            <div>
+        <Card className="lg:col-span-6 min-w-0 space-y-4">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="min-w-0">
               <h2 className="text-base sm:text-lg font-bold text-forest-dark flex items-center gap-2">
-                <ShieldCheck size={18} className="text-primary" /> Skor Integritas &amp; Tata Kelola
+                <ShieldCheck size={18} className="text-primary shrink-0" /> Skor Integritas &amp; Tata Kelola
               </h2>
               <p className="text-xs text-slate-500 mt-0.5">
                 Ringkasan terbuka pemeriksaan bukti, penanganan anomali, dan rekonsiliasi saldo.
               </p>
             </div>
             {integrityScorecard && (
-              <Badge tone={statusBadge(integrityScorecard.lastReconciliationStatus).tone}>
+              <Badge tone={statusBadge(integrityScorecard.lastReconciliationStatus).tone} className="shrink-0">
                 {statusBadge(integrityScorecard.lastReconciliationStatus).label}
               </Badge>
             )}
@@ -282,20 +282,28 @@ const PublicTransparencyPage = () => {
       </div>
 
       {/* Grafik Kategori + Program Aktif */}
-      <div className="grid gap-6 lg:grid-cols-12">
-        <Card className="lg:col-span-7 space-y-4">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+        <Card className="lg:col-span-7 min-w-0 space-y-4">
           <h2 className="text-lg font-bold text-forest-dark">Distribusi Dana per Kategori</h2>
           {categoryDistribution.length === 0 ? (
             <EmptyState title="Belum ada data kategori" description="Kategori akan muncul setelah ada laporan distribusi." />
           ) : (
-            <div className="h-72 w-full">
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={categoryDistribution} margin={{ top: 10, right: 16, left: 8, bottom: 0 }}>
+            <div className="h-72 w-full min-w-0">
+              <ResponsiveContainer width="100%" height="100%" minWidth={0}>
+                <BarChart data={categoryDistribution} margin={{ top: 10, right: 8, left: 0, bottom: 8 }}>
                   <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" vertical={false} />
-                  <XAxis dataKey="category" tick={{ fill: '#334155', fontSize: 12 }} />
+                  <XAxis
+                    dataKey="category"
+                    interval={0}
+                    tick={{ fill: '#334155', fontSize: 10 }}
+                    tickFormatter={(v) => {
+                      const label = String(v ?? '');
+                      return label.length > 10 ? `${label.slice(0, 9)}…` : label;
+                    }}
+                  />
                   <YAxis
-                    width={72}
-                    tick={{ fill: '#64748B', fontSize: 11 }}
+                    width={54}
+                    tick={{ fill: '#64748B', fontSize: 10 }}
                     tickFormatter={(v) => {
                       const n = Number(v);
                       if (n >= 1_000_000) return `Rp${(n / 1_000_000).toFixed(n % 1_000_000 === 0 ? 0 : 1)}jt`;
@@ -313,25 +321,25 @@ const PublicTransparencyPage = () => {
           )}
         </Card>
 
-        <Card className="lg:col-span-5 space-y-4">
-          <div className="flex items-center justify-between">
+        <Card className="lg:col-span-5 min-w-0 space-y-4">
+          <div className="flex items-center justify-between gap-2">
             <h2 className="text-lg font-bold text-forest-dark">Ringkasan Program</h2>
-            <Link to="/campaigns" className="text-xs font-semibold text-primary hover:text-forest">
+            <Link to="/campaigns" className="text-xs font-semibold text-primary hover:text-forest shrink-0">
               Lihat Semua
             </Link>
           </div>
-          <div className="space-y-3">
+          <div className="space-y-3 min-w-0">
             {(campaigns.data ?? []).slice(0, 4).map((c) => {
               const pct = c.target_amount > 0 ? Math.min(100, Math.round((c.current_amount / c.target_amount) * 100)) : 0;
               return (
                 <Link
                   key={c.id}
                   to={`/campaigns/${c.id}`}
-                  className="block rounded-xl border border-slate-200/80 p-3.5 hover:bg-cream transition-colors"
+                  className="block min-w-0 rounded-xl border border-slate-200/80 p-3.5 hover:bg-cream transition-colors"
                 >
-                  <div className="flex items-center justify-between gap-2 mb-1.5">
-                    <span className="text-sm font-semibold text-forest-dark truncate">{c.title}</span>
-                    <span className="text-xs font-bold text-primary tabular-nums">{pct}%</span>
+                  <div className="flex items-center justify-between gap-2 mb-1.5 min-w-0">
+                    <span className="min-w-0 flex-1 text-sm font-semibold text-forest-dark truncate">{c.title}</span>
+                    <span className="text-xs font-bold text-primary tabular-nums shrink-0">{pct}%</span>
                   </div>
                   <div className="h-1.5 rounded-full bg-slate-100 overflow-hidden mb-1.5">
                     <div className="h-full bg-primary rounded-full" style={{ width: `${pct}%` }} />
@@ -350,7 +358,7 @@ const PublicTransparencyPage = () => {
       </div>
 
       {/* Tabel Penyaluran Anonim Terpaginasi + Unduh CSV */}
-      <Card className="p-0 sm:p-0 overflow-hidden">
+      <Card className="min-w-0 p-0 sm:p-0 overflow-hidden">
         <div className="p-5 sm:p-6 border-b border-slate-100 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           <div>
             <h2 className="text-lg font-bold text-forest-dark">Daftar Penyaluran Terverifikasi (Anonim / Non-PII)</h2>
