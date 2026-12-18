@@ -6,7 +6,7 @@ import type { Request, Response } from 'express';
 import { z } from 'zod';
 import type { Database } from '../models/db.js';
 import {
-  detectFileType, MAX_UPLOAD_BYTES, persistUpload, prepareUpload, removeUpload, uploadDirectory,
+  detectFileType, MAX_UPLOAD_BYTES, persistUpload, prepareUpload, removeUpload, resolveUploadDirectory,
 } from '../middleware/upload.js';
 
 const fileName = z.string().max(255).regex(/^[a-zA-Z0-9_-][a-zA-Z0-9_.-]*\.(jpg|jpeg|png|pdf)$/i);
@@ -117,7 +117,7 @@ async function readRemote(name: string) {
 }
 
 async function readLocal(name: string) {
-  const file = await open(join(uploadDirectory, name), constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+  const file = await open(join(resolveUploadDirectory(), name), constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
   try {
     const stat = await file.stat();
     if (!stat.isFile() || stat.size > MAX_UPLOAD_BYTES) throw new ProofStorageError();

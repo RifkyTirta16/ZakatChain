@@ -6,7 +6,7 @@ import os from 'node:os';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 
-const resolveUploadDirectory = () => {
+export const resolveUploadDirectory = () => {
   if (process.env.UPLOAD_DIR?.trim()) {
     return path.resolve(process.env.UPLOAD_DIR.trim());
   }
@@ -16,8 +16,21 @@ const resolveUploadDirectory = () => {
   return path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../uploads');
 };
 
-const uploadDirectory = resolveUploadDirectory();
-fs.mkdirSync(uploadDirectory, { recursive: true });
+let uploadDirectory = resolveUploadDirectory();
+if (process.env.NODE_ENV === 'test') {
+  fs.mkdirSync(uploadDirectory, { recursive: true });
+}
+
+export const refreshUploadDirectory = (): string => {
+  uploadDirectory = resolveUploadDirectory();
+  return uploadDirectory;
+};
+
+export const ensureUploadDirectory = (): string => {
+  const dir = refreshUploadDirectory();
+  fs.mkdirSync(dir, { recursive: true });
+  return dir;
+};
 
 export const MAX_UPLOAD_BYTES = 5 * 1024 * 1024; // 5MB
 
@@ -100,7 +113,7 @@ export function prepareUpload(file: Express.Multer.File) {
 export const persistUpload = (file: Express.Multer.File): PersistedUpload | null => {
   const prepared = prepareUpload(file);
   if (!prepared) return null;
-  const destination = path.join(uploadDirectory, prepared.filename);
+  const destination = path.join(ensureUploadDirectory(), prepared.filename);
   fs.writeFileSync(destination, file.buffer, { mode: 0o640, flag: 'wx' });
   return { ...prepared, path: destination };
 };
