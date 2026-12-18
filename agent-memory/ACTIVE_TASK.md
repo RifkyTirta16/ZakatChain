@@ -1,5 +1,7 @@
 # Active Task / Recovery Checkpoint
 
+**2026-12-19 · CH1 · Dependabot #80 · codex/ch1-glob** — [TERVERIFIKASI: basis 1371d40, npm ls glob, npm audit, npm test, npm run test:gas] Hanya glob 14.0.9. Kedua mode lulus 27/27 dan ABI serta bytecode sama. Sisa #29 elliptic 6.6.1 pada alat pengembangan, belum ada versi perbaikan. Tunggu CI dan review sebelum merge.
+
 **2026-12-19 · SE3 #27 (simulasi & audit yatim) · feat/se3-storage-privacy-orphan-audit** — [TERVERIFIKASI: origin/main 1371d40, npx tsc --noEmit, proofStorage+upload 17/17, backend npm test 153/153] Menambahkan `inspectOrphanProofs()` baca-saja di `backend/blockchain/utils/proofStorage.ts` dan endpoint `GET /api/proofs/orphans` (khusus `ADMIN`+`AUDITOR`, tanpa penghapusan objek/berkas, memverifikasi `public: false` pada bucket Supabase), serta membuktikan matriks akses 5 peran (`/uploads/*` & `/api/proofs/orphans`), penolakan `409` objek remote rusak, `503` saat bucket publik/offline dengan fallback `?includeRemote=false`, dan latihan kembali dari driver `supabase -> local` yang mempertahankan seluruh arsip & URL historis. Status `#27 SE3` tetap tertunda di `In Progress` hingga akses/izin inspeksi bucket Supabase staging nyata diberikan. Commit lokal menunggu review dan izin push.
 
 **2026-12-19 · CH1 dan SE1 · codex/dependency-audit** — [TERVERIFIKASI: npm audit, npm ci, npm test] Basis 450308d. Kandidat tanpa Critical atau High pada tiga paket. Runtime bersih. Perkakas blockchain masih memuat dua advisory unik (glob dan elliptic). Menunggu CI dan review draft PR, tanpa merge.
