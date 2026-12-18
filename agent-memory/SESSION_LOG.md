@@ -1,5 +1,11 @@
 # Session Log
 
+## 2026-12-18 — FE2 · Perbaiki lebar halaman transparansi pada HP (`fix/fe2-transparency-mobile-width`)
+- [TERVERIFIKASI: git rev-parse origin/main] Bekerja pada worktree terisolasi dari basis `4566a39` tanpa menyentuh checkout utama maupun worktree Codex.
+- [TERVERIFIKASI: Chromium headless sebelum/sesudah] Akar overflow horizontal pada `frontend/src/pages/public/PublicTransparencyPage.tsx` (`scrollWidth=442 px` pada viewport 360/390/412 px dengan data aktif) berasal dari grid 12-kolom (`Kebijakan Dana`, `Distribusi Dana per Kategori`, `Ringkasan Program`) yang tidak memiliki `min-w-0` sehingga judul program `truncate` dan `ResponsiveContainer` mendorong lebar track grid.
+- [TERVERIFIKASI: frontend/src/pages/public/PublicTransparencyPage.tsx] Menambahkan `grid-cols-1`, `min-w-0`, `flex-wrap` header/persentase, `minWidth={0}` pada `ResponsiveContainer`, dan `tickFormatter` label XAxis (tanpa `overflow-hidden` pada kartu grafik sehingga tooltip tidak terpotong).
+- [TERVERIFIKASI: npx tsc -b, npm run lint, vite build, npm test, Chromium] T2 penuh lulus (`tsc -b` 0 error, `oxlint` 0/0 pada 92 file, `vite build` 1.69s, `npm test` 17/17). Pengukuran Chromium 360/390/412/1366 px (mode data penuh & kosong) semuanya `overflow=false` (`353/383/405/1359 px`) dengan 4 batang grafik tampil utuh.
+
 ## 2026-12-18 — PR #37, pemulihan CI dan konflik
 - [TERVERIFIKASI: GitHub Actions 50296659222, 50294598461, 50296324938] npm ci menolak Ignition 3 pada Hardhat 2.30.0. blockchain/package.json dan blockchain/package-lock.json memakai Toolbox 5, Ignition Ethers 0.15.17 dan Lodash 4.18.1 khusus ignition-core 0.15.15.
 - [TERVERIFIKASI: npm ci, npm ls --all, npm test, npm run test:gas] Kontrak 27/27 dan gas 27/27. Solidity 0.8.24, ABI dan bytecode sama. Pembaruan semver dan Vite 8.4.4 dari #40 dipertahankan. Frontend 17/17, lint, tipe dan build lulus.
