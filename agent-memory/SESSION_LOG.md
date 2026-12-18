@@ -1,5 +1,11 @@
 # Session Log
 
+## 2026-12-18 — Vite GHSA-p4f5-76q4-ffq7 (basis ae43c78)
+- [TERVERIFIKASI: git diff, npm ls] frontend/package-lock.json memperbarui Vite 8.3.4 → 8.3.7, Rolldown 1.2.14 → 1.2.18 beserta 15 varian, PostCSS 8.5.32 dan @oxc-project/types 0.156.0. Tanpa paket baru dan konfigurasi LAN tetap.
+- [TERVERIFIKASI: npm audit --json, npm audit --omit=dev --json] Critical 1 → 0. Tersisa 4 High dan 1 Moderate, termasuk 4 High tanpa dev.
+- [TERVERIFIKASI: npx tsc -b, npm run lint, npm run build, HTTP loopback] Tipe, lint dan build lulus. Ukuran dist 1.756.309 → 1.756.216 byte. Beranda, /transparency, /src/main.tsx dan /@vite/client HTTP 200.
+- [TERVERIFIKASI: TESTING.md T2, npm test, node --test] Suite penuh berhenti dengan TS2307 di frontend/tests/rbacAndStatus.test.ts:5 sesuai baseline FE1. Tes format, wilayah dan zakat terpisah lulus 12/12.
+
 ## 2026-12-16 — Persiapan publikasi handover
 - [TERVERIFIKASI: git fetch origin main] Branch codex/publish-handover memakai basis d5b7509 dan mempertahankan kode di main.
 - [TERVERIFIKASI: git diff --cached --stat] Perubahan terbatas pada dokumentasi dan tiga contoh konfigurasi.
