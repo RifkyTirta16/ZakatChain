@@ -1,8 +1,8 @@
 # Serah terima ZakatChain · 16 Desember 2026
 
-**Mulai di sini.** Anggota A mengambil **AU1** untuk tes autentikasi. Anggota B mengambil **CH1** untuk dependensi Hardhat dan pemeriksaan PR #13. Keduanya dapat bekerja lokal tanpa layanan eksternal. Pengembang utama sedang istirahat dan tidak masuk rotasi review.
+**Mulai di sini.** Periksa penugasan dan dependensi pada [issue tim](https://github.com/RifkyTirta16/ZakatChain/issues) dan [kartu kerja](TASKS.md). Untuk setup, gunakan basis bersama di bawah dan catat hasil setiap anggota secara terpisah.
 
-[TERVERIFIKASI: TESTING.md T1–T6] Demo lokal dengan data fiktif dapat dijalankan. **Rekomendasi [ASUMSI] — tunda produksi.** Suite API masih gagal, suite antarmuka belum berjalan lengkap dan belum ada bukti pemulihan terpadu maupun validasi provider aktif.
+[ASUMSI] Tunda produksi sampai bukti pemulihan, pengujian provider dan persetujuan rilis tersedia. Hasil historis di [TESTING.md](TESTING.md) perlu dibandingkan dengan SHA yang sedang diuji.
 
 ## Hari pertama
 
@@ -14,18 +14,43 @@
 
 ## Mendapatkan salinan tim
 
-[TERVERIFIKASI: git rev-parse origin/main, git diff --stat origin/main b459f1e] Branch `codex/publish-handover` bertumpu pada `d5b7509`. Hasil awal di [TESTING.md](TESTING.md) berasal dari snapshot lokal `b459f1e`. Perubahan pembersihan pada snapshot lokal tersebut tidak ikut dipublikasikan. Ulangi pengujian pada SHA tim sebelum menyimpulkan status kandidat.
+[TERVERIFIKASI: git fetch origin main, git rev-parse HEAD] Basis DOC1 pada 18 Desember 2026 adalah `1caa21c075e2c02a54b247d4aa8215e5e930f0e3`. Gunakan SHA yang disepakati kedua anggota jika `main` sudah bergerak. Snapshot audit awal `b459f1e` terpisah. Jangan membawa penghapusan dari branch cleanup tanpa keputusan tim.
 
 Untuk checkout baru, gunakan perintah berikut dari direktori induk yang belum memiliki folder `ZakatChain-tim`.
 
 ```bash
-git clone --branch codex/publish-handover https://github.com/RifkyTirta16/ZakatChain.git ZakatChain-tim
+git clone --branch main https://github.com/RifkyTirta16/ZakatChain.git ZakatChain-tim
 cd ZakatChain-tim
 git status -sb
 git rev-parse HEAD
 ```
 
+Sebelum membuat konfigurasi, jalankan pemeriksaan berikut dengan Bash dari root checkout. Perintah pertama harus mencantumkan tiga contoh. Perintah kedua harus mencantumkan semua path privat, termasuk saat file belum dibuat.
+
+```bash
+git ls-files --error-unmatch -- backend/.env.example frontend/.env.example blockchain/.env.example
+git check-ignore --no-index -- {backend,frontend,blockchain}/.env{,.local,.production} backend/database.sqlite{,-wal,-shm} backend/uploads/test
+git ls-files -- '.env*' '*/.env*'
+```
+
+Perintah terakhir hanya boleh menampilkan tiga contoh tadi. Jika ada file aktif yang terlacak, hentikan setup dan laporkan path tanpa isinya. Jalankan [T0](TESTING.md) untuk instalasi bersih lalu [demo](README.md#jalankan-demo-dari-salinan-bersih) dan T5 di salinan sementara. Jangan mengulang instalasi dalam salinan yang sama.
+
 Cocokkan ID di [TASKS.md](TASKS.md) dengan [issue tim](https://github.com/RifkyTirta16/ZakatChain/issues). Gunakan status terkini di GitHub saat memilih pekerjaan. Jangan membagikan konfigurasi aktif, log, DB atau lampiran.
+
+### DOC1 #30 · Bukti setup dari salinan bersih
+
+[TERVERIFIKASI: basis `1caa21c`, Linux, Node 24.19.0, npm 11.17.0, 18 Desember 2026] Catatan Anggota A dari arsip Git tanpa konfigurasi aktif. Percobaan awal T5 menghasilkan 503 karena mode tes melewati konfigurasi bawaan. Pengulangan memakai DB baru, `ENV_FILE` eksplisit, Express di loopback dan proksi Vite. RPC dinonaktifkan.
+
+| Pemeriksaan | Hasil lokal tersensor |
+|---|---|
+| Git | Tiga contoh dilacak, 13 path privat diabaikan. Tidak ada penghapusan di diff DOC1. |
+| T0 | npm ci lulus di ketiga paket. Modul SQLite berhasil dimuat. |
+| T5 · Data demo | 4 akun, masing-masing 3 kampanye, mustahik, donasi dan laporan, 552 wilayah. |
+| T5 · HTTP | Health 200, kampanye 200, draf anonim 401, login kosong 400, origin asing 403. Login, identitas dan logout USER serta AMIL 200, identitas setelah logout 401. |
+| T5 · Akses | Draf USER 403 dan AMIL 200. Simpan draf AMIL 201, isi terbaca kembali. Finalisasi tanpa bukti 400. Peta kota 514 wilayah. |
+| T5 · Chrome headless | Lima halaman publik tampil pada 390 dan 1366 px. Akses anonim ke /new-record menuju /login. Lebar dokumen /transparency sama dengan viewport pada 360, 390 dan 412 px. |
+
+**Pengulangan Anggota B masih tertunda.** Ikuti README dari checkout bersih secara mandiri. Catat SHA, sistem operasi, versi Node dan npm, hasil Git, T0 dan T5, serta perbedaan dan keputusan review. Jangan salin konfigurasi atau kredensial Anggota A.
 
 ## Cara bekerja saat pengembang utama istirahat
 
