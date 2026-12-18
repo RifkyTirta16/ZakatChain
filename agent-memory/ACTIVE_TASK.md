@@ -1,5 +1,7 @@
 # Active Task / Recovery Checkpoint
 
+**2026-12-18 · Dependabot #85 · codex/fix-vite-85** — [TERVERIFIKASI: npm ci, npm ls vite rolldown, npm audit] Pada basis ae43c78, Critical frontend 1 → 0 di branch. Menunggu review dan integrasi. Gunakan instalasi yang telah diperbarui sebelum uji LAN. FE1 dan sisa SE2 tetap terpisah.
+
 **2026-12-16 · codex/publish-handover** — [TERVERIFIKASI: git diff --cached --stat, TESTING.md T1–T6] Handover tim di atas main d5b7509, terpisah dari cleanup. Publikasi branch, issue dan Project diizinkan. Mulai dari AU1 dan CH1. Identitas A/B perlu diverifikasi sebelum assignment. Lihat [HANDOVER.md](../HANDOVER.md).
 
 **2026-12-15 · Publikasi GitHub** — [TERVERIFIKASI: git push --atomic] Enam branch fitur terkirim ke origin, termasuk codex/distribution-drafts dengan implementasi 6524b62. Main tidak berubah. Tinjauan dua arsip tanpa bukti tetap terpisah.
