@@ -1,5 +1,10 @@
 # Session Log
 
+## 2026-12-18 — CH1 #15 (basis ae43c78)
+- [TERVERIFIKASI: npm explain cross-spawn, git diff] Hanya entri cross-spawn 7.0.6 → 7.1.2 pada blockchain/package-lock.json dari jalur Hardhat → Mocha → glob → foreground-child. Pembaruan lain di PR #13 tetap terpisah.
+- [TERVERIFIKASI: npm audit --json, npm audit --omit=dev --json] Critical 1 → 0, High 18 → 18 (17 advisory High unik tersisa). Tanpa dev masih dua paket High dari satu advisory ws GHSA-37g9-w4hg-h9qr.
+- [TERVERIFIKASI: npm ci, npm run compile, npm test, npx hardhat compile --force, npm run test:gas] 27/27 sebelum dan sesudah, gas 27/27. Solidity 0.8.24, ABI dan dua bentuk bytecode identik. Uji hanya di Hardhat dalam memori.
+
 ## 2026-12-18 — AU1, pengujian sesi dan MFA (#14)
 - [TERVERIFIKASI: git rev-parse origin/main, node --import tsx --test] Sebelum perubahan di ae43c78, backend/blockchain/tests/auth.test.ts lulus 5/12. Sesudah perubahan 16/16, bersama phaseTwo dan supabaseAuth 33/33 pada SQLite sementara.
 - [TERVERIFIKASI: backend/blockchain/tests/auth.test.ts] Rute Express memeriksa cookie HttpOnly, token Bearer, tiket MFA kedua peran, kedaluwarsa, perubahan role/versi dan logout. Tidak ada perubahan kode aplikasi.
