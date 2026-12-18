@@ -54,6 +54,14 @@ async function invalidateUser(req: Request, uuid: string, action: string) {
   });
 }
 
+async function revokeProviderSessions(token: string) {
+  try {
+    await logoutEmail(token, true);
+  } catch {
+    throw new AuthFailure(503, 'Kata sandi sudah berubah. Pengakhiran semua sesi belum terkonfirmasi. Hubungi petugas.');
+  }
+}
+
 export async function resetPassword(req: Request, res: Response) {
   const parsed = RecoveryResetSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: 'Periksa tautan dan persyaratan kata sandi.' });
@@ -65,8 +73,12 @@ export async function resetPassword(req: Request, res: Response) {
     // Deny old sessions even if the remote password change succeeds and a later SQL write fails.
     await invalidateUser(req, session.user.id, 'PASSWORD_RECOVERY_AUTHORIZED');
     await resetEmailPassword(session.access_token, parsed.data.password);
-    await invalidateUser(req, session.user.id, 'PASSWORD_RECOVERED');
-    await logoutEmail(session.access_token, true).catch(() => undefined);
+    // Attempt provider revocation even if the final local audit transaction fails.
+    try {
+      await invalidateUser(req, session.user.id, 'PASSWORD_RECOVERED');
+    } finally {
+      await revokeProviderSessions(session.access_token);
+    }
     return res.json({ message: 'Kata sandi diperbarui. Silakan masuk kembali.' });
   } catch (error) {
     if (error instanceof AuthFailure && error.status === 401) return sendAuthFailure(res, invalidLink());

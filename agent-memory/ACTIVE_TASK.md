@@ -4,6 +4,8 @@
 
 **2026-12-18 · DB2 #28 · codex/db2-poverty-source-audit** — [TERVERIFIKASI: TESTING.md bagian DB2] Lokal 152/152. Tiga provinsi cocok sebagian, 549 wilayah belum terverifikasi per baris. Penyebab selisih +430 jiwa belum diketahui. Menunggu review B dan izin publikasi.
 
+**2026-12-18 · AU2 #26 · codex/au2-auth-staging-recovery** — [TERVERIFIKASI: T1, TESTING.md bagian AU2] Lokal 149/149. T7 tertunda hingga izin staging, dua petugas dan review B tersedia.
+
 **2026-12-18 · CH2 #25 · feat/ch2-chain-governance-and-retry** — [TERVERIFIKASI: origin/main 1caa21c, blockchain 27/27, npx tsc --noEmit, chainGovernanceAndRetry.test.ts 3/3, backend 151/151] Memetakan matriks hak `owner`/`registrar`/`ADMIN`, memverifikasi kecocokan ABI 10 fungsi + 6 event `ZakatVerify.sol` vs `web3.ts`, menambahkan fast-fail `403 OWNER_AUTHORITY_REQUIRED` di `transactionController.ts` saat signer server bukan `owner` (dengan tetap menyinkronkan pencabutan yang sudah dilakukan `owner` cold/multisig tanpa kunci `owner` di server), menampilkan kegagalan `sync:local-chain` secara eksplisit di `blockchain/hardhat.config.cjs`, serta membuktikan kondisi berhenti sebelum retry (outage, duplikat, mempool pending, receipt tanpa hash, sticky revoke) dan telemetri signer pada RPC simulasi tanpa mengubah `ZakatVerify.sol` atau melakukan deploy. Commit lokal menunggu review dan izin push.
 
 **2026-12-19 · CH1 · Dependabot #80 · codex/ch1-glob** — [TERVERIFIKASI: basis 1371d40, npm ls glob, npm audit, npm test, npm run test:gas] Hanya glob 14.0.9. Kedua mode lulus 27/27 dan ABI serta bytecode sama. Sisa #29 elliptic 6.6.1 pada alat pengembangan, belum ada versi perbaikan. Tunggu CI dan review sebelum merge.

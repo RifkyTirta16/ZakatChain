@@ -27,7 +27,7 @@ function provider() {
   const refresh = randomUUID();
   const code = randomUUID();
   const state = { user, token, calls, unavailable: false, invalid: false, expires: 3600,
-    challenge: '', code, refresh, wrongUser: false };
+    challenge: '', code, refresh, wrongUser: false, logoutFails: false };
   const session = () => ({ access_token: token, refresh_token: state.refresh, expires_in: state.expires, user });
   const fetchAuth: typeof fetch = async (url, options) => {
     const path = String(url).split('/auth/v1')[1];
@@ -67,6 +67,7 @@ function provider() {
     }
     assert.equal(new Headers(options?.headers).get('authorization'), 'Bearer ' + token);
     if (action === 'GET /user' || action === 'PUT /user') return Response.json(state.user);
+    if (state.logoutFails && path === '/logout?scope=global') return new Response(null, { status: 503 });
     if (path?.startsWith('/logout?')) return new Response(null, { status: 204 });
     throw new Error('Unexpected Auth request');
   };
@@ -233,34 +234,37 @@ test('concurrent requests refresh once and store only encrypted rotated credenti
   assert.equal((await request('/api/auth/me', undefined, next)).status, 401);
 });
 
-test('simulated recovery requires PKCE in the initiating browser and revokes sessions without signing in', async t => {
-  const { state, login, request } = await setup(t);
-  const old = cookieOf(await login());
-  const forgot = () => request('/api/auth/forgot-password', { email: testEmail });
-  const reset = (cookie = '') => request('/api/auth/reset-password', { code: state.code, password: newPassword() }, cookie);
-  assert.equal((await request('/api/auth/forgot-password', { email: 'bad' })).status, 400);
-  state.invalid = true;
-  const unknown = await forgot();
-  assert.equal(unknown.status, 202);
-  state.invalid = false;
-  const accepted = await forgot();
-  assert.equal(accepted.status, 202);
-  assert.deepEqual(await accepted.json(), await unknown.json());
-  assert.equal((await reset()).status, 400);
-  assert.equal((await reset(cookieOf(unknown))).status, 400);
-  state.wrongUser = true;
-  assert.equal((await reset(cookieOf(accepted))).status, 400);
-  assert.ok(!state.calls.includes('PUT /user'));
-  state.wrongUser = false;
-  const cookie = cookieOf(await forgot());
-  const response = await reset(cookie);
-  assert.equal(response.status, 200);
-  assert.ok(!response.headers.get('set-cookie')?.includes('zakat_session='));
-  assert.ok(state.calls.includes('POST /logout?scope=global'));
-  assert.equal((await reset(cookie)).status, 400);
-  assert.equal(state.calls.filter(call => call === 'PUT /user').length, 1);
-  assert.equal((await request('/api/auth/me', undefined, old)).status, 401);
-});
+for (const logoutFails of [false, true]) {
+  test(`PKCE recovery revokes local sessions without login when global logout ${logoutFails ? 'fails' : 'succeeds'}`, async t => {
+    const { state, login, request } = await setup(t);
+    const old = cookieOf(await login());
+    const forgot = () => request('/api/auth/forgot-password', { email: testEmail });
+    const reset = (cookie = '') => request('/api/auth/reset-password', { code: state.code, password: newPassword() }, cookie);
+    assert.equal((await request('/api/auth/forgot-password', { email: 'bad' })).status, 400);
+    state.invalid = true;
+    const unknown = await forgot();
+    assert.equal(unknown.status, 202);
+    state.invalid = false;
+    const accepted = await forgot();
+    assert.equal(accepted.status, 202);
+    assert.deepEqual(await accepted.json(), await unknown.json());
+    assert.equal((await reset()).status, 400);
+    assert.equal((await reset(cookieOf(unknown))).status, 400);
+    state.wrongUser = true;
+    assert.equal((await reset(cookieOf(accepted))).status, 400);
+    assert.ok(!state.calls.includes('PUT /user'));
+    state.wrongUser = false;
+    const cookie = cookieOf(await forgot());
+    state.logoutFails = logoutFails;
+    const response = await reset(cookie);
+    assert.equal(response.status, logoutFails ? 503 : 200);
+    assert.ok(!response.headers.get('set-cookie')?.includes('zakat_session='));
+    assert.ok(state.calls.includes('POST /logout?scope=global'));
+    assert.equal((await reset(cookie)).status, 400);
+    assert.equal(state.calls.filter(call => call === 'PUT /user').length, 1);
+    assert.equal((await request('/api/auth/me', undefined, old)).status, 401);
+  });
+}
 
 test('local revocation on logout survives provider failure', async t => {
   const { login, state, request } = await setup(t);
