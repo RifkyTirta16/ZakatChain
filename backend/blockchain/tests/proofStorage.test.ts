@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test, { type TestContext } from 'node:test';
@@ -30,6 +30,13 @@ function mockStorage(t: TestContext) {
     if (state.offline) throw new Error('simulated outage');
     const path = String(url).slice(prefix.length);
     if (path === 'bucket/' + bucket) return Response.json({ id: bucket, public: state.public });
+    if (options?.method === 'POST' && path === 'object/list/' + bucket) {
+      const parsed = JSON.parse(String(options.body ?? '{}')) as { limit?: number; offset?: number };
+      const offset = Number(parsed.offset ?? 0);
+      const limit = Number(parsed.limit ?? 1000);
+      const names = Array.from(objects.keys()).sort().slice(offset, offset + limit);
+      return Response.json(names.map((name) => ({ name })));
+    }
     const name = path.split('/').at(-1)!;
     assert.match(name, /^sb-[0-9a-f]{32}\.pdf$/);
     if (options?.method === 'POST') {
@@ -96,7 +103,7 @@ async function setup(t: TestContext) {
   const auditor = await session(db, 'AUDITOR');
   const donor = await session(db, 'USER');
   const download = (path: string, headers: Record<string, string> = staff) => http(base + path, { headers });
-  const approve = () => http(base + '/api/proofs/verify/1', {
+  const approve = (id = 1) => http(base + '/api/proofs/verify/' + id, {
     method: 'PATCH', headers: { ...auditor, 'Content-Type': 'application/json' },
     body: JSON.stringify({ status: 'APPROVED' }),
   });
@@ -300,4 +307,132 @@ test('approval rechecks the record after a slow download without blocking databa
   const row = await db.get('SELECT amount, proof_status FROM transactions WHERE id = 1');
   assert.equal(row.amount, 50000);
   assert.equal(row.proof_status, 'PENDING');
+});
+
+test('se3: 5-role access matrix on proof download and orphan audit, plus tampered remote proof 409', async t => {
+  const { db, base, state, upload, download, approve, staff, auditor, donor } = await setup(t);
+  assert.equal((await upload()).status, 201);
+  const row = await db.get<{ proof_url: string }>('SELECT proof_url FROM transactions WHERE id = 1');
+  assert.ok(row);
+  const { proof_url } = row;
+
+  const adminAuth = await session(db, 'ADMIN');
+
+  // Proof download matrix: anonymous 401, USER 403, AMIL/AUDITOR/ADMIN 200 with hardening headers.
+  assert.equal((await http(base + proof_url)).status, 401);
+  assert.equal((await download(proof_url, donor)).status, 403);
+  for (const staffHeaders of [staff, auditor, adminAuth]) {
+    const res = await download(proof_url, staffHeaders);
+    assert.equal(res.status, 200);
+    assert.equal(res.headers.get('cache-control'), 'private, no-store');
+    assert.equal(res.headers.get('content-disposition'), 'attachment');
+    assert.equal(res.headers.get('x-content-type-options'), 'nosniff');
+    assert.equal(res.headers.get('content-security-policy'), "sandbox; default-src 'none'");
+    assert.deepEqual(Buffer.from(await res.arrayBuffer()), evidence);
+  }
+
+  // Orphan audit matrix: anonymous 401, USER 403, AMIL 403, AUDITOR 200, ADMIN 200.
+  assert.equal((await http(base + '/api/proofs/orphans')).status, 401);
+  assert.equal((await http(base + '/api/proofs/orphans', { headers: donor })).status, 403);
+  assert.equal((await http(base + '/api/proofs/orphans', { headers: staff })).status, 403);
+  assert.equal((await http(base + '/api/proofs/orphans', { headers: auditor })).status, 200);
+  const adminAudit = await http(base + '/api/proofs/orphans', { headers: adminAuth });
+  assert.equal(adminAudit.status, 200);
+  assert.equal(adminAudit.headers.get('cache-control'), 'private, no-store');
+
+  // Tampered remote object triggers 409 on both download and auditor approval.
+  const remoteKey = proof_url.slice('/uploads/'.length);
+  state.objects.set(remoteKey, Buffer.from('%PDF-1.7 tampered bytes'));
+  assert.equal((await download(proof_url, auditor)).status, 409);
+  assert.equal((await approve()).status, 409);
+});
+
+test('se3: read-only orphan inspection reports local & remote orphans without deleting anything and enforces private bucket', async t => {
+  const { db, base, state, upload, auditor } = await setup(t);
+  const { resolveUploadDirectory, removeUpload } = await import('../middleware/upload.js');
+
+  assert.equal((await upload()).status, 201);
+  const orphanRemote = 'sb-' + 'a'.repeat(32) + '.pdf';
+  state.objects.set(orphanRemote, evidence);
+
+  const orphanLocal = 'se3-local-orphan-' + randomUUID().slice(0, 8) + '.pdf';
+  const orphanLocalPath = join(resolveUploadDirectory(), orphanLocal);
+  await writeFile(orphanLocalPath, evidence);
+  t.after(() => removeUpload(orphanLocalPath));
+
+  // Add a dangling remote DB reference to verify missing-object detection too.
+  const missingRemote = 'sb-' + 'f'.repeat(32) + '.pdf';
+  await db.run(
+    `INSERT INTO transactions (amount, donor_name, recipient_name, category, region, proof_url, file_hash, proof_status)
+     VALUES (10000, 'Donatur', 'Mustahik', 'Konsumsi', 'Aceh', ?, ?, 'PENDING')`,
+    ['/uploads/' + missingRemote, '0'.repeat(64)]
+  );
+
+  const res = await http(base + '/api/proofs/orphans?includeRemote=true', { headers: auditor });
+  assert.equal(res.status, 200);
+  const report = (await res.json()) as {
+    readOnly: boolean;
+    local: { orphans: string[]; missing: string[] };
+    remote: { checked: boolean; orphans: string[]; missing: string[] };
+  };
+  assert.equal(report.readOnly, true);
+  assert.ok(report.local.orphans.includes(orphanLocal));
+  assert.deepEqual(report.remote.orphans, [orphanRemote]);
+  assert.deepEqual(report.remote.missing, [missingRemote]);
+
+  // Strictly read-only: zero deletions executed and orphan objects still exist.
+  assert.equal(state.deletes, 0);
+  assert.equal(state.objects.has(orphanRemote), true);
+
+  // Public bucket or offline Storage rejects remote audit with 503, while includeRemote=false still serves local audit.
+  state.public = true;
+  assert.equal((await http(base + '/api/proofs/orphans?includeRemote=true', { headers: auditor })).status, 503);
+  state.public = false;
+  state.offline = true;
+  assert.equal((await http(base + '/api/proofs/orphans?includeRemote=true', { headers: auditor })).status, 503);
+  const localOnly = await http(base + '/api/proofs/orphans?includeRemote=false', { headers: auditor });
+  assert.equal(localOnly.status, 200);
+  const localBody = (await localOnly.json()) as { remote: null; local: { orphans: string[] } };
+  assert.equal(localBody.remote, null);
+  assert.ok(localBody.local.orphans.includes(orphanLocal));
+});
+
+test('se3: fallback drill from supabase back to local driver preserves historical remote URLs and local archives', async t => {
+  const { db, state, upload, download, approve } = await setup(t);
+  const { resolveUploadDirectory, removeUpload } = await import('../middleware/upload.js');
+
+  // 1. Pre-existing local archive uploaded under local driver.
+  process.env.PROOF_STORAGE_DRIVER = 'local';
+  assert.equal((await upload()).status, 201);
+  const tx1 = await db.get<{ proof_url: string }>('SELECT proof_url FROM transactions WHERE id = 1');
+  assert.match(tx1!.proof_url, /^\/uploads\/[0-9a-f]{32}\.pdf$/);
+  t.after(() => removeUpload(join(resolveUploadDirectory(), tx1!.proof_url.slice('/uploads/'.length))));
+
+  // 2. Switch to supabase and upload a remote proof.
+  process.env.PROOF_STORAGE_DRIVER = 'supabase';
+  assert.equal((await upload()).status, 201);
+  const tx2 = await db.get<{ proof_url: string }>('SELECT proof_url FROM transactions WHERE id = 2');
+  assert.match(tx2!.proof_url, /^\/uploads\/sb-[0-9a-f]{32}\.pdf$/);
+
+  // 3. Fallback drill: switch back to local driver and upload a new local proof (zero new remote write calls).
+  const callsBeforeFallback = state.calls;
+  process.env.PROOF_STORAGE_DRIVER = 'local';
+  assert.equal((await upload()).status, 201);
+  const tx3 = await db.get<{ proof_url: string }>('SELECT proof_url FROM transactions WHERE id = 3');
+  assert.match(tx3!.proof_url, /^\/uploads\/[0-9a-f]{32}\.pdf$/);
+  t.after(() => removeUpload(join(resolveUploadDirectory(), tx3!.proof_url.slice('/uploads/'.length))));
+  assert.equal(state.calls, callsBeforeFallback, 'fallback write to local driver must not contact remote Storage');
+
+  // 4. All three proofs (pre-existing local, historical remote, post-fallback local) stay readable and approvable.
+  assert.equal((await download(tx1!.proof_url)).status, 200);
+  assert.equal((await download(tx2!.proof_url)).status, 200);
+  assert.equal((await download(tx3!.proof_url)).status, 200);
+  assert.equal((await approve(1)).status, 200);
+  assert.equal((await approve(2)).status, 200);
+  assert.equal((await approve(3)).status, 200);
+
+  // Historical URLs remain untouched.
+  assert.equal((await db.get<{ proof_url: string }>('SELECT proof_url FROM transactions WHERE id = 1'))!.proof_url, tx1!.proof_url);
+  assert.equal((await db.get<{ proof_url: string }>('SELECT proof_url FROM transactions WHERE id = 2'))!.proof_url, tx2!.proof_url);
+  assert.equal((await db.get<{ proof_url: string }>('SELECT proof_url FROM transactions WHERE id = 3'))!.proof_url, tx3!.proof_url);
 });

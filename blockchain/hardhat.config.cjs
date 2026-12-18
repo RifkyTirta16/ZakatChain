@@ -1,4 +1,8 @@
-require("@nomicfoundation/hardhat-toolbox");
+require("@nomicfoundation/hardhat-ethers");
+require("@nomicfoundation/hardhat-chai-matchers");
+require("@nomicfoundation/hardhat-verify");
+require("@nomicfoundation/hardhat-ignition-ethers");
+require("hardhat-gas-reporter");
 const fs = require("node:fs");
 const path = require("node:path");
 const { spawn } = require("node:child_process");
