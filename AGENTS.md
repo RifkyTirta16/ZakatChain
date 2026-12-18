@@ -80,6 +80,9 @@ Backend (Express 5 + TS via tsx, port 5000, prefix /api, ESM "type: module"):
 - backend/blockchain/utils/proofStorage.ts  unggah, baca dan unduh bukti lokal atau Supabase Storage privat
 - backend/blockchain/tests/proofStorage.test.ts  tes Storage simulasi, akses staf dan kompatibilitas arsip
 - backend/blockchain/utils/recordIntegrity.ts  hitung ulang hash, verifikasi berkas dan kompatibilitas arsip
+- backend/blockchain/utils/runtimeEnv.ts  loader dotenv awal, resolusi path DB/upload konsisten dan guard target CLI
+- backend/blockchain/utils/loadEnv.ts     bootstrap impor pertama untuk memuat konfigurasi sebelum middleware/rute
+- backend/blockchain/tests/op1ConfigGuards.test.ts  regresi urutan dotenv, guard produksi/ambigu, tanpa RPC implisit dan konsistensi 2 lokasi
 - backend/blockchain/tests/phaseOne.test.ts  regresi konkurensi SQLite, audit dan verifikasi laporan
 - backend/blockchain/tests/paymentIntegrity.test.ts  regresi nominal, idempotensi dan konsistensi pembayaran
 - backend/blockchain/seed.ts           seed 5 transaksi, TIDAK membuat user
