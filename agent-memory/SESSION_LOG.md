@@ -1,5 +1,10 @@
 # Session Log
 
+## 2026-12-18 — BE2 #20 · Perbarui tes integrasi API ke cookie sesi & MFA (`fix/be2-api-integration-tests`)
+- [TERVERIFIKASI: git rev-parse origin/main] Bekerja pada worktree terisolasi dari basis `870fa58` tanpa menyentuh checkout utama, worktree Codex, maupun satu pun berkas produksi backend.
+- [TERVERIFIKASI: backend/blockchain/tests/apiIntegration.test.ts] Sepuluh kegagalan sebelumnya disebabkan helper tes lama memakai token Bearer, kata sandi lemah (`supersecret1`), tidak menyelesaikan enrollment TOTP MFA `ADMIN`/`AUDITOR`, fixture bukti tanpa multipart/hash autentik, webhook tanpa `amount`, dan sisipan `transaction_allocations` setelah `audit_hash` tersegel (tertolak trigger immutability `DEC-014`).
+- [TERVERIFIKASI: npx tsc --noEmit, node --import tsx --test, npm test] `tsc --noEmit` 0 error; `apiIntegration.test.ts` lulus **13/13** (termasuk penolakan tiket MFA tertunda `401`, penolakan lintas akun `/donations/donor/:id` & `/uploads/*` `403`, serta pencabutan cookie sesi lama `401` setelah ubah peran & sandi); full backend `npm test` lulus **141/141 (0 gagal, 0 dilewati)**.
+
 ## 2026-12-18 — FE2 · Perbaiki lebar halaman transparansi pada HP (`fix/fe2-transparency-mobile-width`)
 - [TERVERIFIKASI: git rev-parse origin/main] Bekerja pada worktree terisolasi dari basis `4566a39` tanpa menyentuh checkout utama maupun worktree Codex.
 - [TERVERIFIKASI: Chromium headless sebelum/sesudah] Akar overflow horizontal pada `frontend/src/pages/public/PublicTransparencyPage.tsx` (`scrollWidth=442 px` pada viewport 360/390/412 px dengan data aktif) berasal dari grid 12-kolom (`Kebijakan Dana`, `Distribusi Dana per Kategori`, `Ringkasan Program`) yang tidak memiliki `min-w-0` sehingga judul program `truncate` dan `ResponsiveContainer` mendorong lebar track grid.
