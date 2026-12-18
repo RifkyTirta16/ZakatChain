@@ -154,3 +154,83 @@ sqlite3 -readonly "$out/recovered.sqlite" 'PRAGMA integrity_check; PRAGMA foreig
 | Operasi dan UI | Uji deep link, kosong, lambat, error, keyboard, modal, refresh dan layar 360–1366 px tiap peran. Uji proksi HTTPS, hilangnya DB/Storage dan restart hanya di staging terisolasi. |
 
 Catat SHA, lingkungan, role, langkah, harapan, aktual, jumlah lulus/gagal dan bukti tersensor pada PR. Tandai skenario yang belum dijalankan. Lihat [kriteria rilis](HANDOVER.md).
+
+### DB2 #28 · Cakupan dan rekonsiliasi Maret 2026
+
+[TERVERIFIKASI: basis 1caa21c075e2c02a54b247d4aa8215e5e930f0e3, T1 dan T7 peta lokal, 18 Desember 2026]
+
+| Tingkat | Kode unik | Cocok sebagian | Belum terverifikasi per wilayah | Penduduk miskin (jiwa) |
+|---|---:|---:|---:|---:|
+| Provinsi | 38 | 3 | 35 | 22.929.690 |
+| Kabupaten/kota | 514 | 0 | 514 | 22.930.120 |
+
+Daftar per baris berada di `backend/blockchain/data/poverty_provinces_38.json` dan `backend/blockchain/data/poverty_cities.json`. Baca kode wilayah sebagai teks. Dua digit awal kode kabupaten/kota menunjuk provinsi induk dalam snapshot ini. Kolom `source_name` mencatat asal olahan, bulan dan status. Kolom `source_url` hanya diisi bila ada publikasi pembanding yang cocok, dan bernilai null di SQLite untuk 549 baris lainnya. Keterangan verifikasi parsial pada olahan awal tidak merinci wilayah mana yang diperiksa.
+
+Jumlah pada `poverty.poor_population_thousand` dalam ribu jiwa dikali 1.000 untuk mendapatkan jiwa di SQLite. Angka kemiskinan dalam persen, garis kemiskinan dalam rupiah per kapita per bulan, P1 dan P2 berupa indeks. Kecocokan berikut hanya berlaku untuk indikator yang disebutkan dalam rilis BPS 5 Agustus 2026. Tidak ada baris yang dinyatakan terverifikasi penuh.
+
+| Kode dan publikasi BPS | Indikator yang cocok | Batas pengecekan jumlah |
+|---|---|---|
+| 12 · [Sumatera Utara](https://sumut.bps.go.id/id/pressrelease/2026/08/05/1442/persentase-penduduk-miskin-provinsi-sumatera-utara-maret-2026-turun-0-14-persen-poin-menjadi-7-10-persen.html) | 7,10% dan Rp743.301 | 1,11 juta dalam abstraksi, presisi tidak cukup untuk memeriksa satuan jiwa |
+| 13 · [Sumatera Barat](https://sumbar.bps.go.id/id/pressrelease/2026/08/05/1451/persentase-penduduk-miskin-maret-2026-sebesar-5-27-persen.html) | 5,27% dan 311,14 ribu jiwa | Cocok sampai dua desimal ribu jiwa |
+| 33 · [Jawa Tengah](https://jateng.bps.go.id/id/pressrelease/2026/08/05/1676/kemiskinan-provinsi-jawa-tengah-maret-2026.html) | 9,21% dan Rp596.676 | 3,29 juta dalam abstraksi, presisi tidak cukup untuk memeriksa satuan jiwa |
+
+#### Selisih menurut provinsi
+
+Hitung jumlah kabupaten/kota dikurangi angka provinsi dalam jiwa. Ada 25 nilai positif (+470), 3 negatif (−40) dan 10 nol. Selisih bersih **+430 jiwa**. Contoh hitung manual Kalimantan Utara, 8.490 + 4.730 + 11.990 + 1.400 + 13.950 = 40.560 jiwa, lebih tinggi 20 dari 40.540 jiwa. Tidak ada angka yang disesuaikan.
+
+**Penyebab belum diketahui.** [ASUMSI] Jika setiap nilai dibulatkan ke 0,01 ribu jiwa terdekat dari populasi dasar yang sama, galat maksimum tiap nilai adalah 5 jiwa. Seluruh selisih berada dalam batas 5 × (jumlah kabupaten/kota + 1). Kesesuaian ini tidak membuktikan metode pembulatan. [Rilis BPS nasional](https://www.bps.go.id/id/pressrelease/2026/08/05/2594/persentase-penduduk-miskin-maret-2026-turun-menjadi-8-07-persen-.html) menyebut 22,93 juta jiwa. Kedua total cocok pada presisi itu. Untuk menelusuri penyebab, diperlukan tabel sebelum pembulatan dan metode agregasi per tingkat.
+
+| Kode · Provinsi | Banyak kab/kota | Provinsi (jiwa) | Agregat kab/kota (jiwa) | Selisih (jiwa) |
+|---|---:|---:|---:|---:|
+| 11 · Aceh | 23 | 713.780 | 713.790 | +10 |
+| 12 · Sumatera Utara | 33 | 1.110.370 | 1.110.400 | +30 |
+| 13 · Sumatera Barat | 19 | 311.140 | 311.180 | +40 |
+| 14 · Riau | 12 | 470.800 | 470.820 | +20 |
+| 15 · Jambi | 11 | 253.730 | 253.730 | 0 |
+| 16 · Sumatera Selatan | 17 | 869.970 | 869.980 | +10 |
+| 17 · Bengkulu | 10 | 250.110 | 250.100 | -10 |
+| 18 · Lampung | 15 | 831.890 | 831.890 | 0 |
+| 19 · Bangka Belitung | 7 | 74.610 | 74.640 | +30 |
+| 21 · Kepulauan Riau | 7 | 111.220 | 111.240 | +20 |
+| 31 · DKI Jakarta | 6 | 432.620 | 432.620 | 0 |
+| 32 · Jawa Barat | 27 | 3.436.480 | 3.436.500 | +20 |
+| 33 · Jawa Tengah | 35 | 3.285.430 | 3.285.480 | +50 |
+| 34 · DI Yogyakarta | 5 | 408.870 | 408.880 | +10 |
+| 35 · Jawa Timur | 38 | 3.712.230 | 3.712.210 | -20 |
+| 36 · Banten | 8 | 746.730 | 746.740 | +10 |
+| 51 · Bali | 9 | 162.010 | 162.010 | 0 |
+| 52 · Nusa Tenggara Barat | 10 | 628.500 | 628.520 | +20 |
+| 53 · Nusa Tenggara Timur | 22 | 1.037.640 | 1.037.660 | +20 |
+| 61 · Kalimantan Barat | 14 | 313.370 | 313.370 | 0 |
+| 62 · Kalimantan Tengah | 14 | 146.710 | 146.710 | 0 |
+| 63 · Kalimantan Selatan | 13 | 165.410 | 165.440 | +30 |
+| 64 · Kalimantan Timur | 10 | 200.640 | 200.650 | +10 |
+| 65 · Kalimantan Utara | 5 | 40.540 | 40.560 | +20 |
+| 71 · Sulawesi Utara | 15 | 164.780 | 164.780 | 0 |
+| 72 · Sulawesi Tengah | 13 | 345.060 | 345.080 | +20 |
+| 73 · Sulawesi Selatan | 24 | 669.630 | 669.630 | 0 |
+| 74 · Sulawesi Tenggara | 17 | 293.470 | 293.480 | +10 |
+| 75 · Gorontalo | 6 | 150.600 | 150.610 | +10 |
+| 76 · Sulawesi Barat | 6 | 148.060 | 148.050 | -10 |
+| 81 · Maluku | 11 | 281.540 | 281.560 | +20 |
+| 82 · Maluku Utara | 10 | 77.850 | 77.870 | +20 |
+| 91 · Papua | 9 | 165.980 | 165.990 | +10 |
+| 92 · Papua Barat | 7 | 98.460 | 98.460 | 0 |
+| 93 · Papua Selatan | 4 | 100.610 | 100.620 | +10 |
+| 94 · Papua Tengah | 8 | 321.280 | 321.290 | +10 |
+| 95 · Papua Pegunungan | 8 | 300.060 | 300.070 | +10 |
+| 96 · Papua Barat Daya | 6 | 97.510 | 97.510 | 0 |
+
+#### Bukti uji tersensor dan batas presentasi
+
+- [TERVERIFIKASI: T0–T1] Salinan Git terisolasi, Node 26.15.0, dependensi dari instalasi sementara dengan lockfile identik. TypeScript lulus sebelum dan sesudah. `node --import tsx --test blockchain/tests/povertyMapping.test.ts` dari backend naik dari 3/3 ke 7/7. `npm test` naik dari 148/148 ke 152/152, tanpa tes dilewati.
+- [TERVERIFIKASI: npm run seed:poverty -- --db pada SQLite sementara baru] Impor 38 dan 514, integrity_check ok. Hitung independen dengan Decimal dari JSON dan SQL berikut. Perbandingan per kode dengan basis Git menunjukkan 552 baris tetap identik di luar metadata sumber. Populasi dan sumber sesuai dengan SQLite.
+- [TERVERIFIKASI: curl lokal dengan sesi uji] Impor tanpa token 401, USER 403, AMIL dengan daftar kosong 400, AMIL dengan 552 baris 200.
+- [TERVERIFIKASI: T7 peta melalui pengujian backend] Cakupan data kosong, nama ambigu, batas tahun WIB, pencabutan, pembagi terpisah untuk semua wilayah dan penanda simulasi. Tampilan browser belum diuji.
+
+```sql
+SELECT level, COUNT(DISTINCT region_code), COUNT(source_url), SUM(poor_population)
+FROM poverty_stats GROUP BY level;
+```
+
+**Presentasi.** Pilih satu tingkat untuk setiap total dan pembagi. Jangan jumlahkan kedua tingkat atau memakai data cadangan sebagai angka Maret 2026. Sebutkan cakupan parsial dan selisih yang belum dijelaskan. Skor, target dan saran alokasi merupakan simulasi. Jangan gunakan hasil ini untuk menetapkan hak penerima atau menyimpulkan dampak. Reviewer B perlu memeriksa sumber, hitungan dan risiko tersisa sebelum D0.

@@ -4,6 +4,11 @@
 - [TERVERIFIKASI: origin/main 450308d, PROJECT_STATE.md, ARCHITECTURE.md, agent-memory/ARCHITECTURE.md] Menyegarkan `PROJECT_STATE.md` dari snapshot lama `b459f1e` ke basis `450308d` (M1 10/10 + FE2 + DB1 + DOC1 + OP2), memetakan 5 modul besar berisiko lengkap dengan pemanggil (termasuk temuan bahwa UI aktif hanya memanggil `POST /payments/session`), invariant, tes karakterisasi, peninjau A/B, dan proposal refactor terpisah tanpa mengubah kode produksi.
 - [TERVERIFIKASI: simulasi demo T5/T7 terisolasi] Latihan 1 melewati 4 babak end-to-end (`/health/ready` + `/public/distributions` non-PII + `/explorer/verify`, donasi QRIS sandbox `demo_muzakki` -> `/donations/me/overview`, draf + penolakan tanpa bukti `400` + finalisasi PNG `demo_amil`, peta 38 provinsi / 514 kabupaten/kota terpisah + blokir lintas peran `403`). Commit lokal tanpa push.
 
+## 2026-12-18 · DB2 #28
+- [TERVERIFIKASI: basis 1caa21c, TESTING.md bagian DB2] Metadata sumber per baris, validasi seed dan penanda simulasi pada API peta. Angka asli 552 wilayah tetap.
+- [TERVERIFIKASI: Decimal dan SQLite sementara] Provinsi 22.929.690 jiwa, kabupaten/kota 22.930.120 jiwa. Selisih +430 belum dapat dijelaskan.
+- [TERVERIFIKASI: T1 dan T7 backend] TypeScript lulus, peta 7/7, backend 152/152. Review B tertunda. Tidak ada push atau PR.
+
 ## 2026-12-18 — CH2 #25 · Validasi replay, pencabutan & hak signer (`feat/ch2-chain-governance-and-retry`)
 - [TERVERIFIKASI: origin/main 1caa21c, backend/blockchain/controllers/transactionController.ts, blockchain/hardhat.config.cjs, ARCHITECTURE.md, agent-memory/ARCHITECTURE.md] Menambahkan pemeriksaan `contract.owner()` sebelum `revokeReport` (`403 OWNER_AUTHORITY_REQUIRED` bila server memakai `registrar`, sembari tetap mendukung sinkronisasi `REVOKED` pasca pencabutan `owner` cold/multisig), menampilkan kegagalan exit code `sync:local-chain` pada hook lokal `hardhat.config.cjs`, dan mendokumentasikan matriks hak + kondisi berhenti retry secara sinkron. `ZakatVerify.sol` tidak diubah (ABI/bytecode identik).
 - [TERVERIFIKASI: blockchain npm run compile && npm test 27/27, backend tsc --noEmit, chainGovernanceAndRetry.test.ts 3/3, npm test 151/151] Seluruh tes kontrak (27/27), ABI parity, simulasi outage/duplikat/mempool/receipt/sticky-revoke/registrar-fast-fail/owner-sync/telemetri (3/3), dan full backend suite (151/151) lulus tanpa menyentuh node jaringan luar. Commit lokal tanpa push.
@@ -37,6 +42,7 @@
 ## 2026-12-18 — DB1 #24 · Latih pemulihan database WAL, kunci & bukti (`feat/db1-recovery-drill`)
 - [TERVERIFIKASI: origin/main d69534f, backend/blockchain/tests/dbRecoveryDrill.test.ts, TESTING.md] Menambahkan suite latihan pemulihan terisolasi dan memperbarui runbook `TESTING.md` (T6) dengan sasaran RTO (≤15 menit) & RPO (`0` snapshot terkoordinasi / ≤24 jam harian) yang dapat diulang Anggota B tanpa akses data produksi.
 - [TERVERIFIKASI: sqlite3 3.46.1, npx tsc --noEmit, node --import tsx --test, npm test] `tsc --noEmit` 0 error; `dbRecoveryDrill.test.ts` lulus **2/2** (`107.9 ms` drill inti WAL->snapshot->restore->`initDb` 2x->integritas/FK/hash/draf/profil/orphan + simulasi kunci salah & berkas hilang/tampered; `469.4 ms` drill HTTP T7 penuh); full backend `npm test` naik menjadi **148/148 lulus (0 gagal, 0 dilewati)**. Commit lokal tanpa push.
+
 ## 2026-12-18 — QA2 #23 · Perbaiki kutip YAML `:memory:` pada CI (`fix/qa2-ci-yaml-quote`)
 - [TERVERIFIKASI: GitHub Actions runs 50304251405, 50304459940, 50307292265] Semua run pasca PR #46 gagal seketika dengan 0 job karena `.github/workflows/ci.yml:45` menulis `DATABASE_PATH: :memory:` tanpa kutip (ditolak parser YAML).
 - [TERVERIFIKASI: python3 yaml.safe_load, git diff --cached --check] Menambahkan tanda kutip pada `DATABASE_PATH: ':memory:'` dan `BLOCKCHAIN_RPC_URL: 'http://127.0.0.1:1'`, serta mencatat pelajaran di `agent-memory/LESSONS_LEARNED.md`. Commit lokal menunggu izin push untuk membuktikan run GitHub Actions hijau aktual.

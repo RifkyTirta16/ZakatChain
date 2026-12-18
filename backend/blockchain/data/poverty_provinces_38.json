@@ -5,7 +5,7 @@
     "province_name": "Aceh",
     "level": "Provinsi",
     "reference_year": 2026,
-    "source_name": "Olahan kemiskinan_only.xlsx · Maret 2026 · Verifikasi BPS sebagian",
+    "source_name": "Olahan kemiskinan_only.xlsx · Maret 2026 · Belum terverifikasi per wilayah",
     "poverty": {
       "poverty_line_rp_per_capita_month": 742464,
       "poor_population_thousand": 713.78,
@@ -20,7 +20,8 @@
     "province_name": "Sumatera Utara",
     "level": "Provinsi",
     "reference_year": 2026,
-    "source_name": "Olahan kemiskinan_only.xlsx · Maret 2026 · Verifikasi BPS sebagian",
+    "source_name": "Olahan kemiskinan_only.xlsx · Maret 2026 · BPS cocok sebagian (persentase dan garis kemiskinan)",
+    "source_url": "https://sumut.bps.go.id/id/pressrelease/2026/08/05/1442/persentase-penduduk-miskin-provinsi-sumatera-utara-maret-2026-turun-0-14-persen-poin-menjadi-7-10-persen.html",
     "poverty": {
       "poverty_line_rp_per_capita_month": 743301,
       "poor_population_thousand": 1110.37,
@@ -35,7 +36,8 @@
     "province_name": "Sumatera Barat",
     "level": "Provinsi",
     "reference_year": 2026,
-    "source_name": "Olahan kemiskinan_only.xlsx · Maret 2026 · Verifikasi BPS sebagian",
+    "source_name": "Olahan kemiskinan_only.xlsx · Maret 2026 · BPS cocok sebagian (persentase dan jumlah)",
+    "source_url": "https://sumbar.bps.go.id/id/pressrelease/2026/08/05/1451/persentase-penduduk-miskin-maret-2026-sebesar-5-27-persen.html",
     "poverty": {
       "poverty_line_rp_per_capita_month": 808511,
       "poor_population_thousand": 311.14,
@@ -50,7 +52,7 @@
     "province_name": "Riau",
     "level": "Provinsi",
     "reference_year": 2026,
-    "source_name": "Olahan kemiskinan_only.xlsx · Maret 2026 · Verifikasi BPS sebagian",
+    "source_name": "Olahan kemiskinan_only.xlsx · Maret 2026 · Belum terverifikasi per wilayah",
     "poverty": {
       "poverty_line_rp_per_capita_month": 758447,
       "poor_population_thousand": 470.8,
@@ -65,7 +67,7 @@
     "province_name": "Jambi",
     "level": "Provinsi",
     "reference_year": 2026,
-    "source_name": "Olahan kemiskinan_only.xlsx · Maret 2026 · Verifikasi BPS sebagian",
+    "source_name": "Olahan kemiskinan_only.xlsx · Maret 2026 · Belum terverifikasi per wilayah",
     "poverty": {
       "poverty_line_rp_per_capita_month": 744065,
       "poor_population_thousand": 253.73,
@@ -80,7 +82,7 @@
     "province_name": "Sumatera Selatan",
     "level": "Provinsi",
     "reference_year": 2026,
-    "source_name": "Olahan kemiskinan_only.xlsx · Maret 2026 · Verifikasi BPS sebagian",
+    "source_name": "Olahan kemiskinan_only.xlsx · Maret 2026 · Belum terverifikasi per wilayah",
     "poverty": {
       "poverty_line_rp_per_capita_month": 628228,
       "poor_population_thousand": 869.97,
@@ -95,7 +97,7 @@
     "province_name": "Bengkulu",
     "level": "Provinsi",
     "reference_year": 2026,
-    "source_name": "Olahan kemiskinan_only.xlsx · Maret 2026 · Verifikasi BPS sebagian",
+    "source_name": "Olahan kemiskinan_only.xlsx · Maret 2026 · Belum terverifikasi per wilayah",
     "poverty": {
       "poverty_line_rp_per_capita_month": 735745,
       "poor_population_thousand": 250.11,
@@ -110,7 +112,7 @@
     "province_name": "Lampung",
     "level": "Provinsi",
     "reference_year": 2026,
-    "source_name": "Olahan kemiskinan_only.xlsx · Maret 2026 · Verifikasi BPS sebagian",
+    "source_name": "Olahan kemiskinan_only.xlsx · Maret 2026 · Belum terverifikasi per wilayah",
     "poverty": {
       "poverty_line_rp_per_capita_month": 657467,
       "poor_population_thousand": 831.89,
@@ -125,7 +127,7 @@
     "province_name": "Bangka Belitung",
     "level": "Provinsi",
     "reference_year": 2026,
-    "source_name": "Olahan kemiskinan_only.xlsx · Maret 2026 · Verifikasi BPS sebagian",
+    "source_name": "Olahan kemiskinan_only.xlsx · Maret 2026 · Belum terverifikasi per wilayah",
     "poverty": {
       "poverty_line_rp_per_capita_month": 1012331,
       "poor_population_thousand": 74.61,
@@ -140,7 +142,7 @@
     "province_name": "Kepulauan Riau",
     "level": "Provinsi",
     "reference_year": 2026,
-    "source_name": "Olahan kemiskinan_only.xlsx · Maret 2026 · Verifikasi BPS sebagian",
+    "source_name": "Olahan kemiskinan_only.xlsx · Maret 2026 · Belum terverifikasi per wilayah",
     "poverty": {
       "poverty_line_rp_per_capita_month": 891524,
       "poor_population_thousand": 111.22,
@@ -155,7 +157,7 @@
     "province_name": "DKI Jakarta",
     "level": "Provinsi",
     "reference_year": 2026,
-    "source_name": "Olahan kemiskinan_only.xlsx · Maret 2026 · Verifikasi BPS sebagian",
+    "source_name": "Olahan kemiskinan_only.xlsx · Maret 2026 · Belum terverifikasi per wilayah",
     "poverty": {
       "poverty_line_rp_per_capita_month": 925525,
       "poor_population_thousand": 432.62,
@@ -170,7 +172,7 @@
     "province_name": "Jawa Barat",
     "level": "Provinsi",
     "reference_year": 2026,
-    "source_name": "Olahan kemiskinan_only.xlsx · Maret 2026 · Verifikasi BPS sebagian",
+    "source_name": "Olahan kemiskinan_only.xlsx · Maret 2026 · Belum terverifikasi per wilayah",
     "poverty": {
       "poverty_line_rp_per_capita_month": 609790,
       "poor_population_thousand": 3436.48,
@@ -185,7 +187,8 @@
     "province_name": "Jawa Tengah",
     "level": "Provinsi",
     "reference_year": 2026,
-    "source_name": "Olahan kemiskinan_only.xlsx · Maret 2026 · Verifikasi BPS sebagian",
+    "source_name": "Olahan kemiskinan_only.xlsx · Maret 2026 · BPS cocok sebagian (persentase dan garis kemiskinan)",
+    "source_url": "https://jateng.bps.go.id/id/pressrelease/2026/08/05/1676/kemiskinan-provinsi-jawa-tengah-maret-2026.html",
     "poverty": {
       "poverty_line_rp_per_capita_month": 596676,
       "poor_population_thousand": 3285.43,
@@ -200,7 +203,7 @@
     "province_name": "DI Yogyakarta",
     "level": "Provinsi",
     "reference_year": 2026,
-    "source_name": "Olahan kemiskinan_only.xlsx · Maret 2026 · Verifikasi BPS sebagian",
+    "source_name": "Olahan kemiskinan_only.xlsx · Maret 2026 · Belum terverifikasi per wilayah",
     "poverty": {
       "poverty_line_rp_per_capita_month": 672756,
       "poor_population_thousand": 408.87,
@@ -215,7 +218,7 @@
     "province_name": "Jawa Timur",
     "level": "Provinsi",
     "reference_year": 2026,
-    "source_name": "Olahan kemiskinan_only.xlsx · Maret 2026 · Verifikasi BPS sebagian",
+    "source_name": "Olahan kemiskinan_only.xlsx · Maret 2026 · Belum terverifikasi per wilayah",
     "poverty": {
       "poverty_line_rp_per_capita_month": 609732,
       "poor_population_thousand": 3712.23,
@@ -230,7 +233,7 @@
     "province_name": "Banten",
     "level": "Provinsi",
     "reference_year": 2026,
-    "source_name": "Olahan kemiskinan_only.xlsx · Maret 2026 · Verifikasi BPS sebagian",
+    "source_name": "Olahan kemiskinan_only.xlsx · Maret 2026 · Belum terverifikasi per wilayah",
     "poverty": {
       "poverty_line_rp_per_capita_month": 753492,
       "poor_population_thousand": 746.73,
@@ -245,7 +248,7 @@
     "province_name": "Bali",
     "level": "Provinsi",
     "reference_year": 2026,
-    "source_name": "Olahan kemiskinan_only.xlsx · Maret 2026 · Verifikasi BPS sebagian",
+    "source_name": "Olahan kemiskinan_only.xlsx · Maret 2026 · Belum terverifikasi per wilayah",
     "poverty": {
       "poverty_line_rp_per_capita_month": 675354,
       "poor_population_thousand": 162.01,
@@ -260,7 +263,7 @@
     "province_name": "Nusa Tenggara Barat",
     "level": "Provinsi",
     "reference_year": 2026,
-    "source_name": "Olahan kemiskinan_only.xlsx · Maret 2026 · Verifikasi BPS sebagian",
+    "source_name": "Olahan kemiskinan_only.xlsx · Maret 2026 · Belum terverifikasi per wilayah",
     "poverty": {
       "poverty_line_rp_per_capita_month": 606951,
       "poor_population_thousand": 628.5,
@@ -275,7 +278,7 @@
     "province_name": "Nusa Tenggara Timur",
     "level": "Provinsi",
     "reference_year": 2026,
-    "source_name": "Olahan kemiskinan_only.xlsx · Maret 2026 · Verifikasi BPS sebagian",
+    "source_name": "Olahan kemiskinan_only.xlsx · Maret 2026 · Belum terverifikasi per wilayah",
     "poverty": {
       "poverty_line_rp_per_capita_month": 584252,
       "poor_population_thousand": 1037.64,
@@ -290,7 +293,7 @@
     "province_name": "Kalimantan Barat",
     "level": "Provinsi",
     "reference_year": 2026,
-    "source_name": "Olahan kemiskinan_only.xlsx · Maret 2026 · Verifikasi BPS sebagian",
+    "source_name": "Olahan kemiskinan_only.xlsx · Maret 2026 · Belum terverifikasi per wilayah",
     "poverty": {
       "poverty_line_rp_per_capita_month": 675653,
       "poor_population_thousand": 313.37,
@@ -305,7 +308,7 @@
     "province_name": "Kalimantan Tengah",
     "level": "Provinsi",
     "reference_year": 2026,
-    "source_name": "Olahan kemiskinan_only.xlsx · Maret 2026 · Verifikasi BPS sebagian",
+    "source_name": "Olahan kemiskinan_only.xlsx · Maret 2026 · Belum terverifikasi per wilayah",
     "poverty": {
       "poverty_line_rp_per_capita_month": 723149,
       "poor_population_thousand": 146.71,
@@ -320,7 +323,7 @@
     "province_name": "Kalimantan Selatan",
     "level": "Provinsi",
     "reference_year": 2026,
-    "source_name": "Olahan kemiskinan_only.xlsx · Maret 2026 · Verifikasi BPS sebagian",
+    "source_name": "Olahan kemiskinan_only.xlsx · Maret 2026 · Belum terverifikasi per wilayah",
     "poverty": {
       "poverty_line_rp_per_capita_month": 714032,
       "poor_population_thousand": 165.41,
@@ -335,7 +338,7 @@
     "province_name": "Kalimantan Timur",
     "level": "Provinsi",
     "reference_year": 2026,
-    "source_name": "Olahan kemiskinan_only.xlsx · Maret 2026 · Verifikasi BPS sebagian",
+    "source_name": "Olahan kemiskinan_only.xlsx · Maret 2026 · Belum terverifikasi per wilayah",
     "poverty": {
       "poverty_line_rp_per_capita_month": 935662,
       "poor_population_thousand": 200.64,
@@ -350,7 +353,7 @@
     "province_name": "Kalimantan Utara",
     "level": "Provinsi",
     "reference_year": 2026,
-    "source_name": "Olahan kemiskinan_only.xlsx · Maret 2026 · Verifikasi BPS sebagian",
+    "source_name": "Olahan kemiskinan_only.xlsx · Maret 2026 · Belum terverifikasi per wilayah",
     "poverty": {
       "poverty_line_rp_per_capita_month": 948355,
       "poor_population_thousand": 40.54,
@@ -365,7 +368,7 @@
     "province_name": "Sulawesi Utara",
     "level": "Provinsi",
     "reference_year": 2026,
-    "source_name": "Olahan kemiskinan_only.xlsx · Maret 2026 · Verifikasi BPS sebagian",
+    "source_name": "Olahan kemiskinan_only.xlsx · Maret 2026 · Belum terverifikasi per wilayah",
     "poverty": {
       "poverty_line_rp_per_capita_month": 578499,
       "poor_population_thousand": 164.78,
@@ -380,7 +383,7 @@
     "province_name": "Sulawesi Tengah",
     "level": "Provinsi",
     "reference_year": 2026,
-    "source_name": "Olahan kemiskinan_only.xlsx · Maret 2026 · Verifikasi BPS sebagian",
+    "source_name": "Olahan kemiskinan_only.xlsx · Maret 2026 · Belum terverifikasi per wilayah",
     "poverty": {
       "poverty_line_rp_per_capita_month": 685244,
       "poor_population_thousand": 345.06,
@@ -395,7 +398,7 @@
     "province_name": "Sulawesi Selatan",
     "level": "Provinsi",
     "reference_year": 2026,
-    "source_name": "Olahan kemiskinan_only.xlsx · Maret 2026 · Verifikasi BPS sebagian",
+    "source_name": "Olahan kemiskinan_only.xlsx · Maret 2026 · Belum terverifikasi per wilayah",
     "poverty": {
       "poverty_line_rp_per_capita_month": 542095,
       "poor_population_thousand": 669.63,
@@ -410,7 +413,7 @@
     "province_name": "Sulawesi Tenggara",
     "level": "Provinsi",
     "reference_year": 2026,
-    "source_name": "Olahan kemiskinan_only.xlsx · Maret 2026 · Verifikasi BPS sebagian",
+    "source_name": "Olahan kemiskinan_only.xlsx · Maret 2026 · Belum terverifikasi per wilayah",
     "poverty": {
       "poverty_line_rp_per_capita_month": 536562,
       "poor_population_thousand": 293.47,
@@ -425,7 +428,7 @@
     "province_name": "Gorontalo",
     "level": "Provinsi",
     "reference_year": 2026,
-    "source_name": "Olahan kemiskinan_only.xlsx · Maret 2026 · Verifikasi BPS sebagian",
+    "source_name": "Olahan kemiskinan_only.xlsx · Maret 2026 · Belum terverifikasi per wilayah",
     "poverty": {
       "poverty_line_rp_per_capita_month": 535255,
       "poor_population_thousand": 150.6,
@@ -440,7 +443,7 @@
     "province_name": "Sulawesi Barat",
     "level": "Provinsi",
     "reference_year": 2026,
-    "source_name": "Olahan kemiskinan_only.xlsx · Maret 2026 · Verifikasi BPS sebagian",
+    "source_name": "Olahan kemiskinan_only.xlsx · Maret 2026 · Belum terverifikasi per wilayah",
     "poverty": {
       "poverty_line_rp_per_capita_month": 519404,
       "poor_population_thousand": 148.06,
@@ -455,7 +458,7 @@
     "province_name": "Maluku",
     "level": "Provinsi",
     "reference_year": 2026,
-    "source_name": "Olahan kemiskinan_only.xlsx · Maret 2026 · Verifikasi BPS sebagian",
+    "source_name": "Olahan kemiskinan_only.xlsx · Maret 2026 · Belum terverifikasi per wilayah",
     "poverty": {
       "poverty_line_rp_per_capita_month": 825638,
       "poor_population_thousand": 281.54,
@@ -470,7 +473,7 @@
     "province_name": "Maluku Utara",
     "level": "Provinsi",
     "reference_year": 2026,
-    "source_name": "Olahan kemiskinan_only.xlsx · Maret 2026 · Verifikasi BPS sebagian",
+    "source_name": "Olahan kemiskinan_only.xlsx · Maret 2026 · Belum terverifikasi per wilayah",
     "poverty": {
       "poverty_line_rp_per_capita_month": 724488,
       "poor_population_thousand": 77.85,
@@ -485,7 +488,7 @@
     "province_name": "Papua",
     "level": "Provinsi",
     "reference_year": 2026,
-    "source_name": "Olahan kemiskinan_only.xlsx · Maret 2026 · Verifikasi BPS sebagian",
+    "source_name": "Olahan kemiskinan_only.xlsx · Maret 2026 · Belum terverifikasi per wilayah",
     "poverty": {
       "poverty_line_rp_per_capita_month": 773455,
       "poor_population_thousand": 165.98,
@@ -500,7 +503,7 @@
     "province_name": "Papua Barat",
     "level": "Provinsi",
     "reference_year": 2026,
-    "source_name": "Olahan kemiskinan_only.xlsx · Maret 2026 · Verifikasi BPS sebagian",
+    "source_name": "Olahan kemiskinan_only.xlsx · Maret 2026 · Belum terverifikasi per wilayah",
     "poverty": {
       "poverty_line_rp_per_capita_month": 909502,
       "poor_population_thousand": 98.46,
@@ -515,7 +518,7 @@
     "province_name": "Papua Selatan",
     "level": "Provinsi",
     "reference_year": 2026,
-    "source_name": "Olahan kemiskinan_only.xlsx · Maret 2026 · Verifikasi BPS sebagian",
+    "source_name": "Olahan kemiskinan_only.xlsx · Maret 2026 · Belum terverifikasi per wilayah",
     "poverty": {
       "poverty_line_rp_per_capita_month": 615015,
       "poor_population_thousand": 100.61,
@@ -530,7 +533,7 @@
     "province_name": "Papua Tengah",
     "level": "Provinsi",
     "reference_year": 2026,
-    "source_name": "Olahan kemiskinan_only.xlsx · Maret 2026 · Verifikasi BPS sebagian",
+    "source_name": "Olahan kemiskinan_only.xlsx · Maret 2026 · Belum terverifikasi per wilayah",
     "poverty": {
       "poverty_line_rp_per_capita_month": 905417,
       "poor_population_thousand": 321.28,
@@ -545,7 +548,7 @@
     "province_name": "Papua Pegunungan",
     "level": "Provinsi",
     "reference_year": 2026,
-    "source_name": "Olahan kemiskinan_only.xlsx · Maret 2026 · Verifikasi BPS sebagian",
+    "source_name": "Olahan kemiskinan_only.xlsx · Maret 2026 · Belum terverifikasi per wilayah",
     "poverty": {
       "poverty_line_rp_per_capita_month": 1275343,
       "poor_population_thousand": 300.06,
@@ -560,7 +563,7 @@
     "province_name": "Papua Barat Daya",
     "level": "Provinsi",
     "reference_year": 2026,
-    "source_name": "Olahan kemiskinan_only.xlsx · Maret 2026 · Verifikasi BPS sebagian",
+    "source_name": "Olahan kemiskinan_only.xlsx · Maret 2026 · Belum terverifikasi per wilayah",
     "poverty": {
       "poverty_line_rp_per_capita_month": 871495,
       "poor_population_thousand": 97.51,
