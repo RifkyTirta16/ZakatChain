@@ -1,5 +1,10 @@
 # Session Log
 
+## 2026-12-18 — QA1 #21 · Pisahkan kegagalan review bukti, RPC, dan agregat (`fix/qa1-endpoints-tests`)
+- [TERVERIFIKASI: git rev-parse origin/main] Bekerja pada worktree terisolasi dari basis `4566a39` tanpa menyentuh checkout utama maupun worktree Codex.
+- [TERVERIFIKASI: backend/blockchain/tests/endpoints.test.ts] Ketiga kegagalan berasal dari fixture lama tanpa berkas bukti & `audit_hash` v2 yang autentik (bukan regresi controller). Menambahkan helper `seedAuthenticTransaction` dengan `persistUpload` + `createAuditSalt` + `hashNewRecord` serta pengujian eksplisit penolakan 409 bukti rusak, pembedaan status explorer (`INTEGRITY_MISMATCH`, `INTEGRITY_UNAVAILABLE`, `CHAIN_UNAVAILABLE`, `NOT_FOUND_ON_CHAIN`), dan verifikasi agregat/audit Paket 5 dengan RPC simulasi.
+- [TERVERIFIKASI: npx tsc --noEmit, node --import tsx --test, npm test] `tsc --noEmit` 0 error; `endpoints.test.ts` (19/19) + `phaseOne.test.ts` (10/10) = **29/29 lulus**; full `npm test` naik dari 107/133 ke **110/133** (0 gagal di `endpoints.test.ts`, 0 regresi baru). Commit lokal tanpa push ke GitHub.
+
 ## 2026-12-18 — FE1 #17 · Pulihkan suite navigasi & status UI (`fix/fe1-rbac-status-tests`)
 - [TERVERIFIKASI: git rev-parse origin/main] Bekerja pada worktree terisolasi dari basis `ae43c78` tanpa menyentuh staged files Codex di checkout utama.
 - [TERVERIFIKASI: frontend/tests/rbacAndStatus.test.ts, frontend/src/components/ui/badgeStatus.ts, frontend/src/components/layout/navConfig.ts] Menghapus impor `../src/utils/status` yang usang, menambahkan 4 status verifikasi server (`PROOF_PENDING`, `INTEGRITY_MISMATCH`, `INTEGRITY_UNAVAILABLE`, `HASH_ONLY`) ke `badgeStatus.ts`, dan memperbaiki `canAccessPath()` agar rute publik (`/`, `/transparency`, `/calculator`, `/programs`, `/campaigns/:id`, `/verify`) dievaluasi sebelum `NAV_ITEMS` serta menolak traversal (`..`, `\`) dan rute auth (`/forgot-password`, `/reset-password`).
