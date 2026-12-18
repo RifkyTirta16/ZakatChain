@@ -1,11 +1,10 @@
 
+import { envLoadResult } from './utils/loadEnv.js';
 import express from 'express';
 import cors from 'cors';
-import dotenv from 'dotenv';
 import multer from 'multer';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { initDb } from './models/db.js';
+import { resolveDatabasePath } from './utils/runtimeEnv.js';
 import transactionRoutes from './routes/transactionRoutes.js';
 import authRoutes from './routes/authRoutes.js';
 import anomalyRoutes from './routes/anomalyRoutes.js';
@@ -28,9 +27,6 @@ import { cookie, PENDING_COOKIE, RECOVERY_COOKIE } from './utils/authSession.js'
 import { authenticate, authorize, readSessionCookie } from './middleware/auth.js';
 import { rateLimit, AUTH_LIMIT } from './middleware/rateLimit.js';
 import { downloadProof } from './utils/proofStorage.js';
-
-const backendEnvPath = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../.env');
-dotenv.config({ path: backendEnvPath });
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -151,7 +147,7 @@ export const resetDbForTests = async () => {
 app.use(async (req, res, next) => {
   try {
     // Concurrent first requests must share the same migration and connection.
-    dbInstance ??= initDb().catch(error => {
+    dbInstance ??= initDb(resolveDatabasePath()).catch(error => {
       dbInstance = undefined;
       throw error;
     });
@@ -223,7 +219,7 @@ export { app };
 
 if (process.env.NODE_ENV !== 'test') {
   if (!process.env.JWT_SECRET?.trim()) {
-    console.warn(`[CONFIG WARNING] JWT_SECRET is not configured. Server will start, but login and protected API routes will return 503. Configure the process environment or ${backendEnvPath}.`);
+    console.warn(`[CONFIG WARNING] JWT_SECRET is not configured. Server will start, but login and protected API routes will return 503. Configure the process environment or ${envLoadResult.envPath}.`);
   }
   if (!/^[a-f0-9]{64}$/i.test(process.env.AUTH_ENCRYPTION_KEY ?? '')) {
     console.warn('[CONFIG WARNING] AUTH_ENCRYPTION_KEY must be configured before login.');
