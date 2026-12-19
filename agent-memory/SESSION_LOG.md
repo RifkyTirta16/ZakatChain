@@ -1,5 +1,9 @@
 # Session Log
 
+## 2026-12-19 — DOC2 · Modularisasi `NewDistributionRecord.tsx` (`refactor/distribution-record-modularization`)
+- [TERVERIFIKASI: origin/main 79a2bb6, wc -l, npx tsc -b, oxlint 0/0 pada 98 berkas, vite build, npm test 17/17] Memecah `frontend/src/pages/NewDistributionRecord.tsx` (773 -> 150 baris) ke custom hook `frontend/src/hooks/useDistributionForm.ts` (259 baris), util murni `frontend/src/components/distribution/distributionFormUtils.ts` (144 baris), dan 4 komponen presentasional `<200` baris (`DistributionBasicFields.tsx` 163, `DistributionRegionSection.tsx` 182, `DistributionProofUploader.tsx` 108, `DistributionResultBanner.tsx` 87) dengan seluruh invariant draf privat, validasi alokasi multi-wilayah, dan finalisasi bukti wajib tetap terjaga.
+- [TERVERIFIKASI: AGENTS.md, ARCHITECTURE.md, agent-memory/ARCHITECTURE.md] Peta berkas dan catatan `DOC2` disinkronkan.
+
 ## 2026-12-19 — SE3 #27 · Verifikasi live bucket privat Supabase Storage, matriks 5 peran & fallback lokal (`083d859`)
 - [TERVERIFIKASI: Supabase MCP execute_sql/get_advisors, T1 proofStorage+upload 17/17, TESTING.md, KNOWN_ISSUES.md, PROJECT_STATE.md, HANDOVER.md] Membuat bucket privat `zakat-proofs-staging` (`public: false`, 5 MB, MIME `jpeg/png/pdf`, RLS aktif, `0` policy publik) dan menjalankan uji live T7 terisolasi: unggah PNG sintetis `201` (`file_hash` cocok), akses langsung publik/`anon`/JWT `USER` ditolak (`400`, list `[]`), matriks 5 peran backend lulus (`Anonim 401`, `USER 403`, `AMIL 200/403`, `AUDITOR & ADMIN 200/200`), verifikasi SHA-256 remote `200`, audit `GET /api/proofs/orphans` baca-saja (`3 -> 3`, `0` hapus), simulasi gagal bucket (`503` / `?includeRemote=false` `200`), dan fallback `supabase -> local` tanpa mengubah `proof_url`. Seluruh berkas `/tmp/zakat-se3-live` dihapus bersih. Siap review Anggota B untuk D0.
 
