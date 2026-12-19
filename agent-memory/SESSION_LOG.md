@@ -1,5 +1,9 @@
 # Session Log
 
+## 2026-12-19 — DOC2 · Modularisasi `OnChainExplorer.tsx` (`refactor/onchain-explorer-modularization`)
+- [TERVERIFIKASI: origin/main 79a2bb6, wc -l, npx tsc -b, oxlint 0/0 pada 96 berkas, vite build, npm test 17/17] Memecah `frontend/src/pages/OnChainExplorer.tsx` (615 -> 164 baris) ke custom hook `frontend/src/hooks/useExplorerActions.ts` (256 baris) dan 3 komponen presentasional `<200` baris (`ExplorerVerificationCard.tsx` 118, `ExplorerRevokePanel.tsx` 55, `ExplorerTransactionsTable.tsx` 180) dengan seluruh status `badgeStatus.ts`, RBAC Admin, dan `ON_CHAIN_NOTE` tetap terjaga.
+- [TERVERIFIKASI: AGENTS.md, ARCHITECTURE.md, agent-memory/ARCHITECTURE.md] Peta berkas dan catatan `DOC2` disinkronkan.
+
 ## 2026-12-19 — SE3 #27 · Verifikasi live bucket privat Supabase Storage, matriks 5 peran & fallback lokal (`083d859`)
 - [TERVERIFIKASI: Supabase MCP execute_sql/get_advisors, T1 proofStorage+upload 17/17, TESTING.md, KNOWN_ISSUES.md, PROJECT_STATE.md, HANDOVER.md] Membuat bucket privat `zakat-proofs-staging` (`public: false`, 5 MB, MIME `jpeg/png/pdf`, RLS aktif, `0` policy publik) dan menjalankan uji live T7 terisolasi: unggah PNG sintetis `201` (`file_hash` cocok), akses langsung publik/`anon`/JWT `USER` ditolak (`400`, list `[]`), matriks 5 peran backend lulus (`Anonim 401`, `USER 403`, `AMIL 200/403`, `AUDITOR & ADMIN 200/200`), verifikasi SHA-256 remote `200`, audit `GET /api/proofs/orphans` baca-saja (`3 -> 3`, `0` hapus), simulasi gagal bucket (`503` / `?includeRemote=false` `200`), dan fallback `supabase -> local` tanpa mengubah `proof_url`. Seluruh berkas `/tmp/zakat-se3-live` dihapus bersih. Siap review Anggota B untuk D0.
 
