@@ -67,7 +67,8 @@
     "province_name": "Jambi",
     "level": "Provinsi",
     "reference_year": 2026,
-    "source_name": "Olahan kemiskinan_only.xlsx · Maret 2026 · Belum terverifikasi per wilayah",
+    "source_name": "Olahan kemiskinan_only.xlsx · Maret 2026 · BPS cocok sebagian (persentase dan jumlah)",
+    "source_url": "https://jambi.bps.go.id/id/pressrelease/2026/08/05/864/persentase-penduduk-miskin-maret-2026-turun-menjadi-6-67-persen-.html",
     "poverty": {
       "poverty_line_rp_per_capita_month": 744065,
       "poor_population_thousand": 253.73,
@@ -82,7 +83,8 @@
     "province_name": "Sumatera Selatan",
     "level": "Provinsi",
     "reference_year": 2026,
-    "source_name": "Olahan kemiskinan_only.xlsx · Maret 2026 · Belum terverifikasi per wilayah",
+    "source_name": "Olahan kemiskinan_only.xlsx · Maret 2026 · BPS cocok sebagian (persentase dan jumlah)",
+    "source_url": "https://sumsel.bps.go.id/id/pressrelease/2026/08/05/966/persentase-penduduk-miskin-maret-2026-sebesar-9-50-persen.html",
     "poverty": {
       "poverty_line_rp_per_capita_month": 628228,
       "poor_population_thousand": 869.97,
@@ -112,7 +114,8 @@
     "province_name": "Lampung",
     "level": "Provinsi",
     "reference_year": 2026,
-    "source_name": "Olahan kemiskinan_only.xlsx · Maret 2026 · Belum terverifikasi per wilayah",
+    "source_name": "Olahan kemiskinan_only.xlsx · Maret 2026 · BPS cocok sebagian (persentase dan jumlah)",
+    "source_url": "https://lampung.bps.go.id/id/pressrelease/2026/08/05/167887/persentase-penduduk-miskin-provinsi-lampung-maret-2026-turun-menjadi-9-31-persen.html",
     "poverty": {
       "poverty_line_rp_per_capita_month": 657467,
       "poor_population_thousand": 831.89,
@@ -127,7 +130,8 @@
     "province_name": "Bangka Belitung",
     "level": "Provinsi",
     "reference_year": 2026,
-    "source_name": "Olahan kemiskinan_only.xlsx · Maret 2026 · Belum terverifikasi per wilayah",
+    "source_name": "Olahan kemiskinan_only.xlsx · Maret 2026 · BPS cocok sebagian (persentase)",
+    "source_url": "https://babel.bps.go.id/id/pressrelease/2026/08/05/167867/profil-kemiskinan-di-provinsi--kepulauan-bangka-belitung--maret-2026.html",
     "poverty": {
       "poverty_line_rp_per_capita_month": 1012331,
       "poor_population_thousand": 74.61,
@@ -157,7 +161,8 @@
     "province_name": "DKI Jakarta",
     "level": "Provinsi",
     "reference_year": 2026,
-    "source_name": "Olahan kemiskinan_only.xlsx · Maret 2026 · Belum terverifikasi per wilayah",
+    "source_name": "Olahan kemiskinan_only.xlsx · Maret 2026 · BPS cocok sebagian (persentase, jumlah dan garis kemiskinan)",
+    "source_url": "https://jakarta.bps.go.id/id/pressrelease/2026/08/05/1299/profil-kemiskinan-provinsi-dki-jakarta-maret-2026.html",
     "poverty": {
       "poverty_line_rp_per_capita_month": 925525,
       "poor_population_thousand": 432.62,
@@ -172,7 +177,8 @@
     "province_name": "Jawa Barat",
     "level": "Provinsi",
     "reference_year": 2026,
-    "source_name": "Olahan kemiskinan_only.xlsx · Maret 2026 · Belum terverifikasi per wilayah",
+    "source_name": "Olahan kemiskinan_only.xlsx · Maret 2026 · BPS cocok sebagian (persentase dan garis kemiskinan)",
+    "source_url": "https://jabar.bps.go.id/id/pressrelease/2026/08/05/1298/persentase-penduduk-miskin-jawa-barat--maret-2026-turun-menjadi-6-54-persen.html",
     "poverty": {
       "poverty_line_rp_per_capita_month": 609790,
       "poor_population_thousand": 3436.48,
@@ -203,7 +209,8 @@
     "province_name": "DI Yogyakarta",
     "level": "Provinsi",
     "reference_year": 2026,
-    "source_name": "Olahan kemiskinan_only.xlsx · Maret 2026 · Belum terverifikasi per wilayah",
+    "source_name": "Olahan kemiskinan_only.xlsx · Maret 2026 · BPS cocok sebagian (persentase, jumlah dan garis kemiskinan)",
+    "source_url": "https://yogyakarta.bps.go.id/id/pressrelease/2026/08/05/1729/profil-kemiskinan-d-i--yogyakarta-maret-2026.html",
     "poverty": {
       "poverty_line_rp_per_capita_month": 672756,
       "poor_population_thousand": 408.87,
@@ -218,7 +225,8 @@
     "province_name": "Jawa Timur",
     "level": "Provinsi",
     "reference_year": 2026,
-    "source_name": "Olahan kemiskinan_only.xlsx · Maret 2026 · Belum terverifikasi per wilayah",
+    "source_name": "Olahan kemiskinan_only.xlsx · Maret 2026 · BPS cocok sebagian (persentase, jumlah dan garis kemiskinan)",
+    "source_url": "https://jatim.bps.go.id/id/pressrelease/2026/08/05/167872/the-poverty-rate-in-march-2026-fell-to-9-06-percent-compared-to-september-2025-.html",
     "poverty": {
       "poverty_line_rp_per_capita_month": 609732,
       "poor_population_thousand": 3712.23,
@@ -248,7 +256,8 @@
     "province_name": "Bali",
     "level": "Provinsi",
     "reference_year": 2026,
-    "source_name": "Olahan kemiskinan_only.xlsx · Maret 2026 · Belum terverifikasi per wilayah",
+    "source_name": "Olahan kemiskinan_only.xlsx · Maret 2026 · BPS cocok sebagian (persentase)",
+    "source_url": "https://bali.bps.go.id/id/pressrelease/2026/08/05/167874/profil-kemiskinan-provinsi-bali-maret-2026.html",
     "poverty": {
       "poverty_line_rp_per_capita_month": 675354,
       "poor_population_thousand": 162.01,
@@ -263,7 +272,8 @@
     "province_name": "Nusa Tenggara Barat",
     "level": "Provinsi",
     "reference_year": 2026,
-    "source_name": "Olahan kemiskinan_only.xlsx · Maret 2026 · Belum terverifikasi per wilayah",
+    "source_name": "Olahan kemiskinan_only.xlsx · Maret 2026 · BPS cocok sebagian (persentase dan jumlah)",
+    "source_url": "https://ntb.bps.go.id/id/pressrelease/2026/08/05/1153/profil-kemiskinan-di-nusa-tenggara-barat-maret-2026.html",
     "poverty": {
       "poverty_line_rp_per_capita_month": 606951,
       "poor_population_thousand": 628.5,
@@ -278,7 +288,8 @@
     "province_name": "Nusa Tenggara Timur",
     "level": "Provinsi",
     "reference_year": 2026,
-    "source_name": "Olahan kemiskinan_only.xlsx · Maret 2026 · Belum terverifikasi per wilayah",
+    "source_name": "Olahan kemiskinan_only.xlsx · Maret 2026 · BPS cocok sebagian (persentase dan garis kemiskinan)",
+    "source_url": "https://ntt.bps.go.id/id/pressrelease/2026/08/05/167875/persentase-penduduk-miskin-pada-maret-2026-sebesar-17-52-persen--meningkat-0-02-persen-poin-terhadap-september-2025.html",
     "poverty": {
       "poverty_line_rp_per_capita_month": 584252,
       "poor_population_thousand": 1037.64,
@@ -293,7 +304,8 @@
     "province_name": "Kalimantan Barat",
     "level": "Provinsi",
     "reference_year": 2026,
-    "source_name": "Olahan kemiskinan_only.xlsx · Maret 2026 · Belum terverifikasi per wilayah",
+    "source_name": "Olahan kemiskinan_only.xlsx · Maret 2026 · BPS cocok sebagian (persentase dan jumlah)",
+    "source_url": "https://kalbar.bps.go.id/id/pressrelease/2026/08/05/1484/jumlah-penduduk-miskin--maret-2026--di-kalimantan-barat-mencapai-313-37-ribu-orang--5-78-persen-.html",
     "poverty": {
       "poverty_line_rp_per_capita_month": 675653,
       "poor_population_thousand": 313.37,
@@ -308,7 +320,8 @@
     "province_name": "Kalimantan Tengah",
     "level": "Provinsi",
     "reference_year": 2026,
-    "source_name": "Olahan kemiskinan_only.xlsx · Maret 2026 · Belum terverifikasi per wilayah",
+    "source_name": "Olahan kemiskinan_only.xlsx · Maret 2026 · BPS cocok sebagian (persentase, jumlah dan garis kemiskinan)",
+    "source_url": "https://kalteng.bps.go.id/id/pressrelease/2026/08/05/1652/persentase-penduduk-miskin-kalimantan-tengah-maret-2026-naik-menjadi-5-09-persen.html",
     "poverty": {
       "poverty_line_rp_per_capita_month": 723149,
       "poor_population_thousand": 146.71,
@@ -323,7 +336,8 @@
     "province_name": "Kalimantan Selatan",
     "level": "Provinsi",
     "reference_year": 2026,
-    "source_name": "Olahan kemiskinan_only.xlsx · Maret 2026 · Belum terverifikasi per wilayah",
+    "source_name": "Olahan kemiskinan_only.xlsx · Maret 2026 · BPS cocok sebagian (persentase dan jumlah)",
+    "source_url": "https://kalsel.bps.go.id/id/pressrelease/2026/08/05/167878/persentase-penduduk-miskin-kalimantan-selatan--maret-2026-turun-menjadi-3-63-persen.html",
     "poverty": {
       "poverty_line_rp_per_capita_month": 714032,
       "poor_population_thousand": 165.41,
@@ -398,7 +412,8 @@
     "province_name": "Sulawesi Selatan",
     "level": "Provinsi",
     "reference_year": 2026,
-    "source_name": "Olahan kemiskinan_only.xlsx · Maret 2026 · Belum terverifikasi per wilayah",
+    "source_name": "Olahan kemiskinan_only.xlsx · Maret 2026 · BPS cocok sebagian (persentase dan jumlah)",
+    "source_url": "https://sulsel.bps.go.id/id/pressrelease/2026/08/05/167888/persentase-penduduk-miskin-maret-2026-turun-menjadi-7-24-persen.html",
     "poverty": {
       "poverty_line_rp_per_capita_month": 542095,
       "poor_population_thousand": 669.63,
@@ -413,7 +428,8 @@
     "province_name": "Sulawesi Tenggara",
     "level": "Provinsi",
     "reference_year": 2026,
-    "source_name": "Olahan kemiskinan_only.xlsx · Maret 2026 · Belum terverifikasi per wilayah",
+    "source_name": "Olahan kemiskinan_only.xlsx · Maret 2026 · BPS cocok sebagian (persentase dan jumlah)",
+    "source_url": "https://sultra.bps.go.id/id/pressrelease/2026/08/05/167859/persentase-penduduk-miskin-maret-2026-turun-menjadi-10-02-persen.html",
     "poverty": {
       "poverty_line_rp_per_capita_month": 536562,
       "poor_population_thousand": 293.47,
@@ -428,7 +444,8 @@
     "province_name": "Gorontalo",
     "level": "Provinsi",
     "reference_year": 2026,
-    "source_name": "Olahan kemiskinan_only.xlsx · Maret 2026 · Belum terverifikasi per wilayah",
+    "source_name": "Olahan kemiskinan_only.xlsx · Maret 2026 · BPS cocok sebagian (persentase)",
+    "source_url": "https://gorontalo.bps.go.id/id/pressrelease/2026/08/05/1193/profil-kemiskinan-provinsi-gorontalo-maret-2026.html",
     "poverty": {
       "poverty_line_rp_per_capita_month": 535255,
       "poor_population_thousand": 150.6,

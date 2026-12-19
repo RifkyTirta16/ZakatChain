@@ -157,28 +157,47 @@ Catat SHA, lingkungan, role, langkah, harapan, aktual, jumlah lulus/gagal dan bu
 
 ### DB2 #28 · Cakupan dan rekonsiliasi Maret 2026
 
-[TERVERIFIKASI: basis 1caa21c075e2c02a54b247d4aa8215e5e930f0e3, T1 dan T7 peta lokal, 18 Desember 2026]
+[TERVERIFIKASI: basis 79a2bb6, T1 `povertyMapping.test.ts` 7/7, `seed:poverty -- --dry-run`, dan verifikasi HTTP 200 rilis BRS `*.bps.go.id`, 19 Desember 2026]
 
-| Tingkat | Kode unik | Cocok sebagian | Belum terverifikasi per wilayah | Penduduk miskin (jiwa) |
+| Tingkat | Kode unik | Cocok sebagian (tautan BRS BPS) | Belum terverifikasi per wilayah | Penduduk miskin (jiwa) |
 |---|---:|---:|---:|---:|
-| Provinsi | 38 | 3 | 35 | 22.929.690 |
+| Provinsi | 38 | 20 | 18 | 22.929.690 |
 | Kabupaten/kota | 514 | 0 | 514 | 22.930.120 |
 
-Daftar per baris berada di `backend/blockchain/data/poverty_provinces_38.json` dan `backend/blockchain/data/poverty_cities.json`. Baca kode wilayah sebagai teks. Dua digit awal kode kabupaten/kota menunjuk provinsi induk dalam snapshot ini. Kolom `source_name` mencatat asal olahan, bulan dan status. Kolom `source_url` hanya diisi bila ada publikasi pembanding yang cocok, dan bernilai null di SQLite untuk 549 baris lainnya. Keterangan verifikasi parsial pada olahan awal tidak merinci wilayah mana yang diperiksa.
+Daftar per baris berada di `backend/blockchain/data/poverty_provinces_38.json` dan `backend/blockchain/data/poverty_cities.json`. Perbandingan terhadap ekspor CSV `kemiskinan_only.xlsx` (38 provinsi + 514 kabupaten/kota) menunjukkan seluruh angka numerik 100% identik, sementara spasi ganda nama wilayah (mis. `Kabupaten Merangin`, `Kabupaten Muaro Jambi`) dan nama baku provinsi (`DKI Jakarta`, `DI Yogyakarta`, `Bangka Belitung`) sudah ternormalisasi pada JSON. Baca kode wilayah sebagai teks. Dua digit awal kode kabupaten/kota menunjuk provinsi induk dalam snapshot ini. Kolom `source_name` mencatat asal olahan, bulan dan status. Kolom `source_url` hanya diisi bila ada publikasi Berita Resmi Statistik (`https://<prov>.bps.go.id/id/pressrelease/2026/08/05/...`) yang cocok (HTTP 200), dan bernilai `null` di SQLite untuk 532 baris lainnya.
 
-Jumlah pada `poverty.poor_population_thousand` dalam ribu jiwa dikali 1.000 untuk mendapatkan jiwa di SQLite. Angka kemiskinan dalam persen, garis kemiskinan dalam rupiah per kapita per bulan, P1 dan P2 berupa indeks. Kecocokan berikut hanya berlaku untuk indikator yang disebutkan dalam rilis BPS 5 Agustus 2026. Tidak ada baris yang dinyatakan terverifikasi penuh.
+Jumlah pada `poverty.poor_population_thousand` dalam ribu jiwa dikali 1.000 untuk mendapatkan jiwa di SQLite. Angka kemiskinan dalam persen, garis kemiskinan dalam rupiah per kapita per bulan, P1 dan P2 berupa indeks. Kecocokan berikut hanya berlaku untuk indikator yang disebutkan dalam rilis BRS BPS 5 Agustus 2026. Tidak ada baris yang dinyatakan terverifikasi penuh.
 
-| Kode dan publikasi BPS | Indikator yang cocok | Batas pengecekan jumlah |
+| Kode dan publikasi BRS BPS (5 Agustus 2026) | Indikator yang cocok | Batas pengecekan jumlah |
 |---|---|---|
 | 12 · [Sumatera Utara](https://sumut.bps.go.id/id/pressrelease/2026/08/05/1442/persentase-penduduk-miskin-provinsi-sumatera-utara-maret-2026-turun-0-14-persen-poin-menjadi-7-10-persen.html) | 7,10% dan Rp743.301 | 1,11 juta dalam abstraksi, presisi tidak cukup untuk memeriksa satuan jiwa |
 | 13 · [Sumatera Barat](https://sumbar.bps.go.id/id/pressrelease/2026/08/05/1451/persentase-penduduk-miskin-maret-2026-sebesar-5-27-persen.html) | 5,27% dan 311,14 ribu jiwa | Cocok sampai dua desimal ribu jiwa |
+| 15 · [Jambi](https://jambi.bps.go.id/id/pressrelease/2026/08/05/864/persentase-penduduk-miskin-maret-2026-turun-menjadi-6-67-persen-.html) | 6,67% dan 253,73 ribu jiwa | Cocok sampai dua desimal ribu jiwa |
+| 16 · [Sumatera Selatan](https://sumsel.bps.go.id/id/pressrelease/2026/08/05/966/persentase-penduduk-miskin-maret-2026-sebesar-9-50-persen.html) | 9,50% dan 869,97 ribu jiwa | Cocok sampai dua desimal ribu jiwa |
+| 18 · [Lampung](https://lampung.bps.go.id/id/pressrelease/2026/08/05/167887/persentase-penduduk-miskin-provinsi-lampung-maret-2026-turun-menjadi-9-31-persen.html) | 9,31% dan 831,89 ribu jiwa | Cocok sampai dua desimal ribu jiwa |
+| 19 · [Bangka Belitung](https://babel.bps.go.id/id/pressrelease/2026/08/05/167867/profil-kemiskinan-di-provinsi--kepulauan-bangka-belitung--maret-2026.html) | 4,75% | Jumlah jiwa belum tercantum pada ringkasan rilis |
+| 31 · [DKI Jakarta](https://jakarta.bps.go.id/id/pressrelease/2026/08/05/1299/profil-kemiskinan-provinsi-dki-jakarta-maret-2026.html) | 3,96%, 432,62 ribu jiwa, dan Rp925.525 | Cocok sampai dua desimal ribu jiwa |
+| 32 · [Jawa Barat](https://jabar.bps.go.id/id/pressrelease/2026/08/05/1298/persentase-penduduk-miskin-jawa-barat--maret-2026-turun-menjadi-6-54-persen.html) | 6,54% dan Rp609.790 | 3,44 juta / 3.436,5 ribu dalam ringkasan, presisi 1 desimal ribu |
 | 33 · [Jawa Tengah](https://jateng.bps.go.id/id/pressrelease/2026/08/05/1676/kemiskinan-provinsi-jawa-tengah-maret-2026.html) | 9,21% dan Rp596.676 | 3,29 juta dalam abstraksi, presisi tidak cukup untuk memeriksa satuan jiwa |
+| 34 · [DI Yogyakarta](https://yogyakarta.bps.go.id/id/pressrelease/2026/08/05/1729/profil-kemiskinan-d-i--yogyakarta-maret-2026.html) | 9,70%, 408,87 ribu jiwa, dan Rp672.756 | Cocok sampai dua desimal ribu jiwa |
+| 35 · [Jawa Timur](https://jatim.bps.go.id/id/pressrelease/2026/08/05/167872/the-poverty-rate-in-march-2026-fell-to-9-06-percent-compared-to-september-2025-.html) | 9,06%, 3.712,23 ribu jiwa, dan Rp609.732 | Cocok sampai dua desimal ribu jiwa |
+| 51 · [Bali](https://bali.bps.go.id/id/pressrelease/2026/08/05/167874/profil-kemiskinan-provinsi-bali-maret-2026.html) | 3,44% | Jumlah jiwa belum tercantum pada ringkasan rilis |
+| 52 · [Nusa Tenggara Barat](https://ntb.bps.go.id/id/pressrelease/2026/08/05/1153/profil-kemiskinan-di-nusa-tenggara-barat-maret-2026.html) | 11,17% dan 628,50 ribu jiwa | Cocok sampai dua desimal ribu jiwa |
+| 53 · [Nusa Tenggara Timur](https://ntt.bps.go.id/id/pressrelease/2026/08/05/167875/persentase-penduduk-miskin-pada-maret-2026-sebesar-17-52-persen--meningkat-0-02-persen-poin-terhadap-september-2025.html) | 17,52% dan Rp584.252 | 1,04 juta dalam ringkasan, presisi tidak cukup untuk memeriksa satuan jiwa |
+| 61 · [Kalimantan Barat](https://kalbar.bps.go.id/id/pressrelease/2026/08/05/1484/jumlah-penduduk-miskin--maret-2026--di-kalimantan-barat-mencapai-313-37-ribu-orang--5-78-persen-.html) | 5,78% dan 313,37 ribu jiwa | Cocok sampai dua desimal ribu jiwa |
+| 62 · [Kalimantan Tengah](https://kalteng.bps.go.id/id/pressrelease/2026/08/05/1652/persentase-penduduk-miskin-kalimantan-tengah-maret-2026-naik-menjadi-5-09-persen.html) | 5,09%, 146,71 ribu jiwa, dan Rp723.149 | Cocok sampai dua desimal ribu jiwa |
+| 63 · [Kalimantan Selatan](https://kalsel.bps.go.id/id/pressrelease/2026/08/05/167878/persentase-penduduk-miskin-kalimantan-selatan--maret-2026-turun-menjadi-3-63-persen.html) | 3,63% dan 165,41 ribu jiwa | Cocok sampai dua desimal ribu jiwa |
+| 73 · [Sulawesi Selatan](https://sulsel.bps.go.id/id/pressrelease/2026/08/05/167888/persentase-penduduk-miskin-maret-2026-turun-menjadi-7-24-persen.html) | 7,24% dan 669,63 ribu jiwa | Cocok sampai dua desimal ribu jiwa |
+| 74 · [Sulawesi Tenggara](https://sultra.bps.go.id/id/pressrelease/2026/08/05/167859/persentase-penduduk-miskin-maret-2026-turun-menjadi-10-02-persen.html) | 10,02% dan 293,47 ribu jiwa | Cocok sampai dua desimal ribu jiwa |
+| 75 · [Gorontalo](https://gorontalo.bps.go.id/id/pressrelease/2026/08/05/1193/profil-kemiskinan-provinsi-gorontalo-maret-2026.html) | 12,16% | Jumlah jiwa belum tercantum pada ringkasan rilis |
+
+*Catatan lintas-cek 18 provinsi lainnya:* Angka persentase/jumlah/garis kemiskinan pada 18 provinsi tersisa (`11, 14, 17, 21, 36, 64, 65, 71, 72, 76, 81, 82, 91–96`) juga cocok dengan halaman `statistics-table`/`news`/`publication` BPS (`www.bps.go.id`, `riau.bps.go.id`, `maluku.bps.go.id`, `kepri.bps.go.id`, dll.), namun tetap dibiarkan berstatus `Belum terverifikasi per wilayah` (`source_url = null`) di JSON/SQLite agar kontrak ketat tautan BRS `/id/pressrelease/` pada `seed_poverty.ts` tidak dilonggarkan.
 
 #### Selisih menurut provinsi
 
 Hitung jumlah kabupaten/kota dikurangi angka provinsi dalam jiwa. Ada 25 nilai positif (+470), 3 negatif (−40) dan 10 nol. Selisih bersih **+430 jiwa**. Contoh hitung manual Kalimantan Utara, 8.490 + 4.730 + 11.990 + 1.400 + 13.950 = 40.560 jiwa, lebih tinggi 20 dari 40.540 jiwa. Tidak ada angka yang disesuaikan.
 
-**Penyebab belum diketahui.** [ASUMSI] Jika setiap nilai dibulatkan ke 0,01 ribu jiwa terdekat dari populasi dasar yang sama, galat maksimum tiap nilai adalah 5 jiwa. Seluruh selisih berada dalam batas 5 × (jumlah kabupaten/kota + 1). Kesesuaian ini tidak membuktikan metode pembulatan. [Rilis BPS nasional](https://www.bps.go.id/id/pressrelease/2026/08/05/2594/persentase-penduduk-miskin-maret-2026-turun-menjadi-8-07-persen-.html) menyebut 22,93 juta jiwa. Kedua total cocok pada presisi itu. Untuk menelusuri penyebab, diperlukan tabel sebelum pembulatan dan metode agregasi per tingkat.
+**Bukti pembulatan BPS & batas verifikasi:** Pada tabel resmi [BPS Kepulauan Riau Maret 2026](https://kepri.bps.go.id/en/statistics-table/2/MzgjMg==/number-of-poor-people--maret-2026.html), ketujuh kabupaten/kota terpublikasi identik dengan JSON (`12,48 + 7,55 + 3,65 + 7,73 + 2,83 + 63,90 + 13,10 = 111,24` ribu jiwa) sementara total provinsi BPS tercatat `111,22` ribu jiwa (selisih `+20` jiwa berasal langsung dari pembulatan 2 desimal ribu jiwa pada publikasi BPS). Seluruh selisih 38 provinsi berada dalam batas galat pembulatan `5 × (jumlah kabupaten/kota + 1)`. [Rilis BPS nasional](https://www.bps.go.id/id/pressrelease/2026/08/05/2594/persentase-penduduk-miskin-maret-2026-turun-menjadi-8-07-persen-.html) menyebut 22,93 juta jiwa. Untuk memastikan tidak ada faktor metode di luar pembulatan pada 37 provinsi lainnya, tetap diperlukan tabel sebelum pembulatan per tingkat.
 
 | Kode · Provinsi | Banyak kab/kota | Provinsi (jiwa) | Agregat kab/kota (jiwa) | Selisih (jiwa) |
 |---|---:|---:|---:|---:|

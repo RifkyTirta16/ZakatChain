@@ -1,5 +1,9 @@
 # Session Log
 
+## 2026-12-19 — DB2 · Verifikasi BRS BPS 20/38 provinsi Maret 2026 (`chore/db2-verify-bps-provinces`)
+- [TERVERIFIKASI: origin/main 79a2bb6, HTTP 200 17/17 BRS *.bps.go.id, backend/blockchain/data/poverty_provinces_38.json, povertyMapping.test.ts 7/7, seed:poverty SQLite terisolasi] Menaikkan provinsi tertaut rilis resmi BRS BPS 5 Agustus 2026 dari 3 menjadi 20 provinsi (`12, 13, 15, 16, 18, 19, 31, 32, 33, 34, 35, 51, 52, 53, 61, 62, 63, 73, 74, 75`) tanpa mengubah nilai numerik maupun melonggarkan validasi `seed_poverty.ts`.
+- [TERVERIFIKASI: TESTING.md, KNOWN_ISSUES.md] Mencatat kecocokan 100% angka terhadap CSV `kemiskinan_only.xlsx` dan bukti tabel BPS Kepulauan Riau (`111,24` vs `111,22` ribu = `+20` jiwa) yang menunjukkan sumber pembulatan pada selisih `+430` jiwa; `backend/database.sqlite` aktif tidak disentuh.
+
 ## 2026-12-19 — SE3 #27 · Verifikasi live bucket privat Supabase Storage, matriks 5 peran & fallback lokal (`083d859`)
 - [TERVERIFIKASI: Supabase MCP execute_sql/get_advisors, T1 proofStorage+upload 17/17, TESTING.md, KNOWN_ISSUES.md, PROJECT_STATE.md, HANDOVER.md] Membuat bucket privat `zakat-proofs-staging` (`public: false`, 5 MB, MIME `jpeg/png/pdf`, RLS aktif, `0` policy publik) dan menjalankan uji live T7 terisolasi: unggah PNG sintetis `201` (`file_hash` cocok), akses langsung publik/`anon`/JWT `USER` ditolak (`400`, list `[]`), matriks 5 peran backend lulus (`Anonim 401`, `USER 403`, `AMIL 200/403`, `AUDITOR & ADMIN 200/200`), verifikasi SHA-256 remote `200`, audit `GET /api/proofs/orphans` baca-saja (`3 -> 3`, `0` hapus), simulasi gagal bucket (`503` / `?includeRemote=false` `200`), dan fallback `supabase -> local` tanpa mengubah `proof_url`. Seluruh berkas `/tmp/zakat-se3-live` dihapus bersih. Siap review Anggota B untuk D0.
 

@@ -115,7 +115,13 @@ test('all 552 regions retain March provenance and use only their own national de
   const stats = await mapStats(db, 'all');
   assert.equal(stats.length, 552);
   assert.equal(new Set(stats.map(row => row.region_code)).size, 552);
-  const linked = new Set(['12', '13', '33']);
+  const linked = new Set([
+    '12', '13', '15', '16', '18', '19',
+    '31', '32', '33', '34', '35',
+    '51', '52', '53',
+    '61', '62', '63',
+    '73', '74', '75',
+  ]);
   for (const row of stats) {
     assert.match(row.source_name, /Maret 2026/);
     if (linked.has(row.region_code)) {
