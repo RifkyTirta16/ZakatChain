@@ -4,12 +4,13 @@ import {
   getPaymentStatus,
   handlePaymentWebhook,
   handleDokuNotification,
+} from '../controllers/paymentController.js';
+import {
   sandboxConfirmPayment,
   getSandboxSessionInfo,
   scanConfirmSandboxPayment,
-  listPayments,
-  getPaymentEvents,
-} from '../controllers/paymentController.js';
+} from '../controllers/paymentSandboxController.js';
+import { listPayments, getPaymentEvents } from '../controllers/paymentAdminController.js';
 import { authenticate, authorize } from '../middleware/auth.js';
 
 const router = Router();

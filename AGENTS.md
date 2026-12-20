@@ -61,7 +61,8 @@ Backend (Express 5 + TS via tsx, port 5000, prefix /api, ESM "type: module"):
 - backend/blockchain/index.ts          entry server
 - backend/blockchain/routes/*.ts       endpoint
 - backend/blockchain/controllers/*.ts  logika (admin, anomaly, audit, auth, campaign, dashboard,
-                                       donation, explorer, export, mapping, mustahik, payment,
+                                       donation, explorer, export, mapping, mustahik,
+                                       payment, paymentSandbox, paymentAdmin,
                                        proof, public, reconciliation, transaction, user)
 - backend/blockchain/middleware/       auth.ts (authenticate, authorize, authorizeSelfOr),
                                        rateLimit.ts, upload.ts (multer)
