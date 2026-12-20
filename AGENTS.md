@@ -116,8 +116,11 @@ Frontend (React 19 + Vite 8 + Tailwind 3 + React Router 7 + TanStack Query + vie
                              PublicVerify, anomalies/, audit/, export/, proofs/, reconciliation/
 - frontend/src/components/   Analytics, admin/ (TransactionDetailDrawer, PaymentWebhookMonitor),
                              payment/ (UnifiedPaymentFlow, PaymentSuccessCard, DonationReceiptDrawer),
-                             auth/, dashboard/, ethereum/, layout/, mapping/,
+                             auth/, dashboard/, ethereum/, layout/,
+                             mapping/ (PovertySummarySection, PovertyFilterToolbar, PovertyMapCanvas,
+                                       PovertyPriorityList, ProvinceDetailCard, PovertyImportModal),
                              ui/ (inkl. SlideOverDrawer, PaginationBar, ErrorBoundary, badgeStatus)
+- frontend/src/hooks/        usePovertyMapping.ts (state, TanStack Query & bounds pemetaan kemiskinan)
 - frontend/src/utils/        api.ts (axios), format.ts, regions.ts, cityCoords.ts, zakat.ts
 - frontend/src/components/DistributionDrafts.tsx  daftar dan pemilihan draf penyaluran privat
 - frontend/src/components/auth/MfaChallenge.tsx  pemasangan dan verifikasi dua langkah
