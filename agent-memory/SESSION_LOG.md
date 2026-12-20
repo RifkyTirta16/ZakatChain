@@ -1,5 +1,10 @@
 # Session Log
 
+## 2026-12-20 — DOC2 #33 backend #2 · 79a2bb6
+- [TERVERIFIKASI: git diff, wc -l] backend/blockchain/controllers/transactionController.ts 735 → 324 baris. backend/blockchain/services/chainSyncService.ts mengatur rekonsiliasi dan pencabutan, backend/blockchain/services/chainWriteService.ts menangani antrean, receipt dan perubahan status dengan audit.
+- [TERVERIFIKASI: npx tsc --noEmit, npm test] TypeScript lulus. Daftar 164 tes backend sama sebelum dan sesudah dan semua lulus. Hardhat dalam memori 27/27. Berkas kontrak, hash, rute dan middleware tidak berubah.
+- [TERVERIFIKASI: curl] Loopback dengan SQLite sementara dan AMIL fiktif: daftar 200, ID salah 400, tanpa sesi 401, reconcile dan revoke 403. Tidak ada deploy jaringan. Review silang tertunda.
+
 ## 2026-12-19 — SE3 #27 · Verifikasi live bucket privat Supabase Storage, matriks 5 peran & fallback lokal (`083d859`)
 - [TERVERIFIKASI: Supabase MCP execute_sql/get_advisors, T1 proofStorage+upload 17/17, TESTING.md, KNOWN_ISSUES.md, PROJECT_STATE.md, HANDOVER.md] Membuat bucket privat `zakat-proofs-staging` (`public: false`, 5 MB, MIME `jpeg/png/pdf`, RLS aktif, `0` policy publik) dan menjalankan uji live T7 terisolasi: unggah PNG sintetis `201` (`file_hash` cocok), akses langsung publik/`anon`/JWT `USER` ditolak (`400`, list `[]`), matriks 5 peran backend lulus (`Anonim 401`, `USER 403`, `AMIL 200/403`, `AUDITOR & ADMIN 200/200`), verifikasi SHA-256 remote `200`, audit `GET /api/proofs/orphans` baca-saja (`3 -> 3`, `0` hapus), simulasi gagal bucket (`503` / `?includeRemote=false` `200`), dan fallback `supabase -> local` tanpa mengubah `proof_url`. Seluruh berkas `/tmp/zakat-se3-live` dihapus bersih. Siap review Anggota B untuk D0.
 

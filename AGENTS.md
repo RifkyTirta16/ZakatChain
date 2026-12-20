@@ -66,6 +66,8 @@ Backend (Express 5 + TS via tsx, port 5000, prefix /api, ESM "type: module"):
 - backend/blockchain/middleware/       auth.ts (authenticate, authorize, authorizeSelfOr),
                                        rateLimit.ts, upload.ts (multer)
 - backend/blockchain/models/db.ts      init SQLite + migrasi aditif (FK on, WAL on)
+- backend/blockchain/services/chainWriteService.ts  antrean tulis, nonce, receipt dan status SQLite bersama audit
+- backend/blockchain/services/chainSyncService.ts  rekonsiliasi tunggal/batch, pemeriksaan owner dan pencabutan
 - backend/blockchain/utils/            crypto.ts, validation.ts (Zod), web3.ts, auditLogger.ts, doku.ts, csv.ts
 - backend/blockchain/utils/supabaseAuth.ts  autentikasi email Supabase dan pemetaan UUID ke akun lokal
 - backend/blockchain/controllers/distributionDraftController.ts  draf terenkripsi milik pembuat dan finalisasi atomik
