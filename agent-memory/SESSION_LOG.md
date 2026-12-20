@@ -12,6 +12,8 @@
 - [TERVERIFIKASI: AGENTS.md, ARCHITECTURE.md, agent-memory/ARCHITECTURE.md] Peta berkas dan catatan `DOC2` disinkronkan; commit lokal tanpa push.
 ## 2026-12-19 — DOC2 · Modularisasi `OnChainExplorer.tsx` (`refactor/onchain-explorer-modularization`)
 - [TERVERIFIKASI: origin/main 79a2bb6, wc -l, npx tsc -b, oxlint 0/0 pada 96 berkas, vite build, npm test 17/17] Memecah `frontend/src/pages/OnChainExplorer.tsx` (615 -> 164 baris) ke custom hook `frontend/src/hooks/useExplorerActions.ts` (256 baris) dan 3 komponen presentasional `<200` baris (`ExplorerVerificationCard.tsx` 118, `ExplorerRevokePanel.tsx` 55, `ExplorerTransactionsTable.tsx` 180) dengan seluruh status `badgeStatus.ts`, RBAC Admin, dan `ON_CHAIN_NOTE` tetap terjaga.
+## 2026-12-19 — DOC2 · Modularisasi `NewDistributionRecord.tsx` (`refactor/distribution-record-modularization`)
+- [TERVERIFIKASI: origin/main 79a2bb6, wc -l, npx tsc -b, oxlint 0/0 pada 98 berkas, vite build, npm test 17/17] Memecah `frontend/src/pages/NewDistributionRecord.tsx` (773 -> 150 baris) ke custom hook `frontend/src/hooks/useDistributionForm.ts` (259 baris), util murni `frontend/src/components/distribution/distributionFormUtils.ts` (144 baris), dan 4 komponen presentasional `<200` baris (`DistributionBasicFields.tsx` 163, `DistributionRegionSection.tsx` 182, `DistributionProofUploader.tsx` 108, `DistributionResultBanner.tsx` 87) dengan seluruh invariant draf privat, validasi alokasi multi-wilayah, dan finalisasi bukti wajib tetap terjaga.
 - [TERVERIFIKASI: AGENTS.md, ARCHITECTURE.md, agent-memory/ARCHITECTURE.md] Peta berkas dan catatan `DOC2` disinkronkan.
 
 ## 2026-12-19 — SE3 #27 · Verifikasi live bucket privat Supabase Storage, matriks 5 peran & fallback lokal (`083d859`)
