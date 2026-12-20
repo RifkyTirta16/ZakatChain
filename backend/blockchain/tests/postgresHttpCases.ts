@@ -12,7 +12,7 @@ import { seal, PENDING_COOKIE, SESSION_COOKIE_NAME } from '../utils/authSession.
 import { newFactor, totpAtStep } from '../utils/totp.js';
 import { checkRecord, type AuditRecord } from '../utils/recordIntegrity.js';
 
-function configure(root: string) {
+export function configure(root: string) {
   assert.equal(process.env.NODE_ENV, 'test');
   const env = join(root, 'empty.env');
   writeFileSync(env, '');
@@ -82,7 +82,7 @@ function curlStatus(url: string, expected: number, cookie = '') {
 async function seed(db: Database, donor: number) {
   // At this instant BSZ and mapping already use 2026. Reconciliation still uses December UTC.
   const boundary = '2025-12-31 17:00:00';
-  await db.run(`INSERT INTO donations (donor_id, amount, payment_reference, status, timestamp)
+  const donation = await db.run(`INSERT INTO donations (donor_id, amount, payment_reference, status, timestamp)
     VALUES (?, 90000, 'Case_01', 'CONFIRMED', ?)`, donor, boundary);
   await db.run(`INSERT INTO payments (payment_session_id, amount, status, created_at, provider_tx_id)
     VALUES ('Case_01', 90000, 'PAID', ?, 'doku-test')`, boundary);
@@ -91,12 +91,15 @@ async function seed(db: Database, donor: number) {
   await db.run(`INSERT INTO poverty_stats
     (region_code, region_name, province_name, poverty_rate, poor_population, reference_year, level)
     VALUES ('51', 'Bali', 'Bali', 5, 1000, 2026, 'Provinsi')`);
+  assert.ok(donation.lastID);
+  return donation.lastID;
 }
 
-async function comparePeriods(db: Database, request: Request, admin: string, donor: string) {
+async function comparePeriods(db: Database, request: Request, admin: string, donor: string, donationId: number) {
   const lookup = '/api/explorer/verify/lookup/BSZ-';
-  await request(lookup + '2025-00001', 404);
-  assert.equal((await request(lookup + '2026-00001')).body.status, 'AWAITING_REPORT');
+  const serial = String(donationId).padStart(5, '0');
+  await request(lookup + '2025-' + serial, 404);
+  assert.equal((await request(lookup + '2026-' + serial)).body.status, 'AWAITING_REPORT');
   await db.run(`INSERT INTO transactions
     (amount, recipient_name, category, region, timestamp, proof_status, blockchain_status)
     VALUES (40000, 'Contoh Uji', 'Konsumsi', 'Bali', '2025-12-31 17:00:00', 'APPROVED', 'CONFIRMED')`);
@@ -181,7 +184,7 @@ async function finalize(db: Database, request: Request, admin: string, donor: st
   return row.proof_url;
 }
 
-async function exercise(base: string, db: Database, png: Buffer) {
+export async function exercise(base: string, db: Database, png: Buffer) {
   const request = client(base);
   await curlStatus(base + '/health', 200);
   await curlStatus(base + '/api/transactions', 401);
@@ -191,8 +194,8 @@ async function exercise(base: string, db: Database, png: Buffer) {
   const { cookie } = await signIn(db, request, true);
   await curlStatus(base + '/api/transactions', 403, donor.cookie);
   await curlStatus(base + '/api/transactions/invalid', 400, cookie);
-  await seed(db, donor.id);
-  const totals = await comparePeriods(db, request, cookie, donor.cookie);
+  const donationId = await seed(db, donor.id);
+  const totals = await comparePeriods(db, request, cookie, donor.cookie, donationId);
   for (const path of ['payments?search=CASE_01', 'transactions?search=coNTOH', 'mustahik?search=coNTOH']) {
     const { body } = await request('/api/' + path + '&meta=1', 200, cookie);
     assert.equal(body.total, 1, path);

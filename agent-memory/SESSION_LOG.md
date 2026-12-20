@@ -1,5 +1,10 @@
 # Session Log
 
+## 2026-12-21 — Phase 4.5 DB-07 · Express dan Supabase staging
+- [TERVERIFIKASI: backend/blockchain/tests/postgresStagingHttp.ts, backend/blockchain/tests/postgresHttpCases.ts] TLS dengan CA dan hostname tervalidasi. MFA lokal, akses bukti, BSZ dinamis, sandbox, rekonsiliasi, hash MATCH dan PENDING_BLOCKCHAIN.
+- [TERVERIFIKASI: Supabase execute_sql, list_migrations] Rollback diverifikasi pada koneksi baru. Nol baris di 16 tabel, nol sesi role uji. NOLOGIN, sandi dikosongkan dan keanggotaan dicabut.
+- [TERVERIFIKASI: docs/PHASE_4_5_AUDIT.md §10] T1 169/169, PG 27/27, T3 dan gas 27/27. Peringatan pg untuk kueri bersamaan pada satu klien. Tidak ada deploy atau perubahan runtime.
+
 ## 2026-12-21 — Phase 4.5 DB-06 · Supabase staging
 - [TERVERIFIKASI: Supabase list_migrations, docs/PHASE_4_5_AUDIT.md §9] Proyek Singapura terpisah pada biaya tercantum USD 0/bulan. Migrasi db06_private_zakatchain_staging, 16 tabel privat, role NOLOGIN.
 - [TERVERIFIKASI: backend/blockchain/tests/postgresStagingCases.ts] Tes lokal awal membedakan penolakan UPDATE alokasi karena izin dari penolakan INSERT oleh trigger. Uji staging memakai SAVEPOINT dan ROLLBACK eksplisit. Dua pengecekan ulang mengonfirmasi nol baris dan sequence tak terpakai.

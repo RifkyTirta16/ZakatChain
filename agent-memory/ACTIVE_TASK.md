@@ -1,5 +1,7 @@
 # Active Task / Recovery Checkpoint
 
+**2026-12-21 · Phase 4.5 DB-07** [TERVERIFIKASI: docs/PHASE_4_5_AUDIT.md §10, basis 06b308e] Express lulus uji TLS 1.3 langsung ke Supabase staging 17.12. Nol baris setelah rollback, sembilan sequence terpakai. Login sementara dinonaktifkan, keanggotaan dicabut. T1 169/169, PG lokal 27/27, T3 27/27. Server biasa tetap SQLite. Berikutnya review D0, rencana Auth/Storage dan pemulihan staging setelah izin. Periksa peringatan konkurensi satu klien sebelum pg 9.
+
 **2026-12-21 · Phase 4.5 DB-06** [TERVERIFIKASI: docs/PHASE_4_5_AUDIT.md §9, basis ce55da5] SQL di staging Supabase terpisah PostgreSQL 17.12 lulus. Role zc_backend NOLOGIN, RLS 16/16, nol baris setelah rollback. T1 169/169, PG lokal 27/27 dan T3 27/27. Server tetap SQLite. Berikutnya review D0 dan persetujuan koneksi pg TLS dengan role login khusus staging. Jangan menjalankan ulang bootstrap atau memindahkan arsip.
 
 **2026-12-21 · Phase 4.5 DB-05** [TERVERIFIKASI: docs/PHASE_4_5_AUDIT.md §8, basis 5580402] DB-05 terisolasi lulus T1 169/169, dua putaran PostgreSQL 27/27 dan T3 27/27. Konflik pembayaran dan persetujuan bukti ditangani khusus SQLSTATE 40001. Layanan blockchain dan hash tetap. Berikutnya review D0 dan rencana staging PostgreSQL 17 setelah izin. Server tetap SQLite, tanpa deploy.

@@ -75,6 +75,7 @@ Backend (Express 5 + TS via tsx, port 5000, prefix /api, ESM "type: module"):
 - backend/blockchain/tests/postgresConcurrencyCases.ts  DB-05, batas retry, webhook serentak dan konflik persetujuan bukti dengan pencabutan
 - backend/blockchain/tests/postgresRecoveryCases.ts  DB-05, Auth simulasi, kegagalan audit dan rekonsiliasi via RPC loopback baca-saja
 - backend/blockchain/tests/postgresStagingCases.ts  DB-06, SQL staging privat, rollback eksplisit dan pemeriksaan hash. Tidak menghubungi Supabase otomatis.
+- backend/blockchain/tests/postgresStagingHttp.ts  DB-07, uji Express ke staging lewat TLS dengan role sementara, savepoint dan rollback. Perlu izin staging.
 - backend/blockchain/tests/postgresAdapter.test.ts  uji konfigurasi, binding dan ID PostgreSQL tanpa server
 - backend/blockchain/tests/postgresAdapter.integration.ts  npm run test:postgres memakai cluster privat sekali pakai, termasuk uji pg_dump dan pg_restore tanpa Supabase
 - backend/blockchain/services/chainWriteService.ts  antrean tulis, nonce, receipt dan status SQLite bersama audit

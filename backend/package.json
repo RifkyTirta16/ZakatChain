@@ -4,6 +4,7 @@
     "start": "node --import tsx blockchain/index.ts",
     "test": "npm run test:ops && npm run test:core",
     "test:postgres": "NODE_ENV=test node --import tsx --test blockchain/tests/postgresAdapter.integration.ts",
+    "test:postgres:staging": "NODE_ENV=test node --import tsx blockchain/tests/postgresStagingHttp.ts",
     "test:ops": "NODE_ENV=test node --import tsx --test --test-concurrency=1 blockchain/tests/op1ConfigGuards.test.ts blockchain/tests/op2ReadinessMonitoring.test.ts",
     "test:core": "NODE_ENV=test node --import tsx --test --test-concurrency=2 \"blockchain/tests/!(op1ConfigGuards|op2ReadinessMonitoring).test.ts\"",
     "seed:poverty": "node --import tsx blockchain/seed_poverty.ts",
