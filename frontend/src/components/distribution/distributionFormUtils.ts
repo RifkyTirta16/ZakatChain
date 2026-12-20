@@ -1,7 +1,17 @@
 import { formatIDR } from '../../utils/format';
-import type { DraftKey } from '../DistributionDrafts';
 
 export const CATEGORIES = ['Konsumsi', 'Kesehatan', 'Pendidikan', 'Modal Usaha'] as const;
+const MAX_RUPIAH = 1_000_000_000_000;
+const MAX_NAME = 200;
+
+export const nameLengthError = (input: Pick<DistributionPayloadInput, 'recipientName' | 'donorName'>) => {
+  if (input.recipientName.length > MAX_NAME) return 'Nama penerima maksimal 200 karakter.';
+  if (input.donorName.length > MAX_NAME) return 'Nama donatur maksimal 200 karakter.';
+};
+
+export const editedMustahikId = (id: string, previous: string, next: string) =>
+  previous.trim() === next.trim() ? id : '';
+
 export const MAX_FILE_MB = 5;
 export const ALLOWED_FILE_TYPES = ['image/jpeg', 'image/png', 'application/pdf'];
 
@@ -68,8 +78,10 @@ export const validateDistributionInput = (
   const errors: FieldErrors = {};
   if (existingProofError) errors.proof_file = existingProofError;
   const amount = Number(input.amountDigits);
-  if (!input.amountDigits || Number.isNaN(amount) || amount <= 0) {
+  if (!input.amountDigits || !Number.isSafeInteger(amount) || amount <= 0) {
     errors.amount = 'Nominal harus lebih besar dari 0.';
+  } else if (amount > MAX_RUPIAH) {
+    errors.amount = `Nominal maksimal ${formatIDR(MAX_RUPIAH)}.`;
   }
   if (input.recipientName.trim().length < 3) {
     errors.recipient_name = 'Nama penerima minimal 3 karakter.';
@@ -94,7 +106,7 @@ export const validateDistributionInput = (
 
 export const buildDistributionFormData = (
   input: DistributionPayloadInput,
-  draft: DraftKey,
+  draft: { id: number; version: number },
   attachment: File,
 ): FormData => {
   const data = new FormData();

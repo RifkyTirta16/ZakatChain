@@ -127,6 +127,7 @@ Frontend (React 19 + Vite 8 + Tailwind 3 + React Router 7 + TanStack Query + vie
 - frontend/src/hooks/        usePovertyMapping.ts (state, TanStack Query & bounds pemetaan kemiskinan)
 - frontend/src/hooks/        useExplorerActions.ts (kueri & aksi verifikasi/rekonsiliasi/pencabutan On-Chain Explorer)
 - frontend/src/hooks/        useDistributionForm.ts (state draf privat, validasi multi-wilayah & finalisasi bukti)
+- frontend/tests/distributionForm.test.ts  regresi identitas mustahik dan batas input penyaluran
 - frontend/src/utils/        api.ts (axios), format.ts, regions.ts, cityCoords.ts, zakat.ts
 - frontend/src/components/DistributionDrafts.tsx  daftar dan pemilihan draf penyaluran privat
 - frontend/src/components/auth/MfaChallenge.tsx  pemasangan dan verifikasi dua langkah
