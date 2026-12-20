@@ -1,5 +1,11 @@
 # Session Log
 
+## 2026-12-20 — Phase 4.5 DB-01 · audit sebelum migrasi
+- [TERVERIFIKASI: docs/PHASE_4_5_AUDIT.md] Tree 4f7f7f4 identik dengan main 8cf8af7. T1 165/165, T3 27/27. Supabase hanya dibaca metadatanya.
+- SQLite readOnly menunjukkan tiga MISMATCH berstatus bukti REJECTED, satu MATCH tanpa lampiran. Tidak ada yang lolos canRegisterReport. Penyebab selisih belum diketahui.
+- Pengguna memilih arsip tetap lokal, staging sintetis terpisah. Belum memigrasi, mengubah hash, melakukan deploy atau mengirim transaksi.
+- [TERVERIFIKASI: docs/PHASE_4_5_AUDIT.md §4] DB-02 SQLite dan PostgreSQL 18.4 via psql, 7/7 cocok, 6/6 perubahan terdeteksi. Tabel sementara di-rollback dan server dihentikan. Driver Node dan Supabase 17 belum diuji.
+
 **2026-12-20 · Phase 4 · basis a2f07e5** [TERVERIFIKASI: T1–T3, curl]
 - frontend/src/hooks/useDistributionForm.ts dan frontend/src/components/distribution/distributionFormUtils.ts melepas ID jika nama berubah dan membatasi input. Regresi di frontend/tests/distributionForm.test.ts.
 - backend/blockchain/controllers/transactionController.ts memeriksa pasangan dua kali. backend/blockchain/tests/transaction.test.ts menguji 404/409.
