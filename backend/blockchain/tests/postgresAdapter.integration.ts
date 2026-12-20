@@ -10,6 +10,7 @@ import type { Request } from 'express';
 import { initDb, runInTransaction, type Database } from '../models/db.js';
 import { PostgresDatabase } from '../models/postgresAdapter.js';
 import { registerSchemaCases } from './postgresSchemaCases.js';
+import { rehearseStaging } from './postgresStagingCases.js';
 import { runConcurrencyCases } from './postgresConcurrencyCases.js';
 import { compareHttp, withPostgresHttp } from './postgresHttpCases.js';
 import { generateAuditHash } from '../utils/crypto.js';
@@ -53,6 +54,7 @@ before(async () => {
   started = true;
   admin = new PostgresDatabase({ ...connection, user });
   assert.deepEqual(await admin.get("SELECT inet_server_addr() IS NULL AND current_setting('listen_addresses')='' AS local"), { local: true });
+  await rehearseStaging(admin);
   const ddl = readFileSync(new URL('../models/postgresSchema.sql', import.meta.url), 'utf8');
   await runInTransaction(admin, async () => {
     await admin.exec(`
