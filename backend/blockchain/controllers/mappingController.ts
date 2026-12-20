@@ -1,3 +1,4 @@
+import { timeBucket } from '../models/sqlDialect.js';
 import { Request, Response } from 'express';
 import { PovertyImportSchema, formatIssues, type NormalizedPovertyRow } from '../utils/validation.js';
 import { runInTransaction, type Database } from '../models/db.js';
@@ -161,7 +162,7 @@ const fetchEffectiveDistributions = async (db: Database): Promise<EffectiveDistr
   return (await (db as any).all(`
     SELECT
       t.id AS tx_id,
-      CASE WHEN t.proof_status = 'APPROVED' AND strftime('%Y', t.timestamp, '+7 hours') = '2026'
+      CASE WHEN t.proof_status = 'APPROVED' AND ${timeBucket(db, 't.timestamp', 'year', true)} = '2026'
         THEN 1 ELSE 0 END AS approved_2026,
       COALESCE(ta.region, t.region) AS region,
       COALESCE(ta.amount, t.amount) AS amount

@@ -1,5 +1,26 @@
 # Session Log
 
+## 2026-12-21 — Phase 4.5 DB-04.5 · HTTP Express
+- [TERVERIFIKASI: backend/blockchain/index.ts, backend/blockchain/utils/readiness.ts] Koneksi PostgreSQL hanya untuk pengujian, skema kosong ditolak 503.
+- [TERVERIFIKASI: backend/blockchain/models/sqlDialect.ts, backend/blockchain/models/postgresAdapter.ts] Periode UTC/WIB, pencocokan NULL, alias dan pencarian pada query aplikasi.
+- [TERVERIFIKASI: backend/blockchain/tests/postgresHttpCases.ts, docs/PHASE_4_5_AUDIT.md §7] TypeScript, T1 169/169, PostgreSQL 21/21, T3 dan gas 27/27. Uji MFA, pembayaran sandbox berulang, draf, bukti, hash MATCH dan antrean saat RPC mati. Review silang masih diperlukan.
+
+## 2026-12-20 — Phase 4.5 DB-04 · PostgreSQL terisolasi
+- [TERVERIFIKASI: backend/blockchain/models/postgresSchema.sql] 16 tabel, 12 FK, 26 indeks bernama, 6 trigger, view dan RLS khusus backend.
+- [TERVERIFIKASI: backend/blockchain/tests/postgresAdapter.integration.ts, backend/blockchain/tests/postgresSchemaCases.ts] 20/20 integrasi, termasuk penguncian alokasi, draf serentak, hak akses, audit dan pemulihan pg_dump/pg_restore.
+- [TERVERIFIKASI: docs/PHASE_4_5_AUDIT.md §6] TypeScript, T1 168/168, T3 dan gas 27/27, curl SQLite 401/403/400/409/201. Tidak mengubah kode blockchain, Supabase atau database aktif.
+
+## 2026-12-20 — Phase 4.5 DB-03 · adapter PostgreSQL
+- [TERVERIFIKASI: backend/package.json, backend/package-lock.json] pg dan @types/pg 8.23.1 terpasang. Binding sqlite3 dibangun ulang setelah instalasi tanpa skrip. npm ci terisolasi dan audit backend lulus.
+- [TERVERIFIKASI: backend/blockchain/models/db.ts, backend/blockchain/models/postgresAdapter.ts] Pool eksplisit, parameter terikat, parser lokal dan transaksi memakai satu klien. Default tetap SQLite.
+- [TERVERIFIKASI: docs/PHASE_4_5_AUDIT.md §5] TypeScript, T1 168/168, integrasi pg 12/12, T3 dan gas 27/27, curl 401/403/400/409/201. Tidak ada perubahan kontrak, aturan hash, DB aktif, atau transaksi publik.
+
+## 2026-12-20 — Phase 4.5 DB-01 · audit sebelum migrasi
+- [TERVERIFIKASI: docs/PHASE_4_5_AUDIT.md] Tree 4f7f7f4 identik dengan main 8cf8af7. T1 165/165, T3 27/27. Supabase hanya dibaca metadatanya.
+- SQLite readOnly menunjukkan tiga MISMATCH berstatus bukti REJECTED, satu MATCH tanpa lampiran. Tidak ada yang lolos canRegisterReport. Penyebab selisih belum diketahui.
+- Pengguna memilih arsip tetap lokal, staging sintetis terpisah. Belum memigrasi, mengubah hash, melakukan deploy atau mengirim transaksi.
+- [TERVERIFIKASI: docs/PHASE_4_5_AUDIT.md §4] DB-02 SQLite dan PostgreSQL 18.4 via psql, 7/7 cocok, 6/6 perubahan terdeteksi. Tabel sementara di-rollback dan server dihentikan. Driver Node dan Supabase 17 belum diuji.
+
 **2026-12-20 · Phase 4 · basis a2f07e5** [TERVERIFIKASI: T1–T3, curl]
 - frontend/src/hooks/useDistributionForm.ts dan frontend/src/components/distribution/distributionFormUtils.ts melepas ID jika nama berubah dan membatasi input. Regresi di frontend/tests/distributionForm.test.ts.
 - backend/blockchain/controllers/transactionController.ts memeriksa pasangan dua kali. backend/blockchain/tests/transaction.test.ts menguji 404/409.

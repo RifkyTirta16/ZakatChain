@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { isPostgres } from '../models/sqlDialect.js';
 import type { Database } from '../models/db.js';
 import { resolveUploadDirectory } from '../middleware/upload.js';
 import { probeNetworkStatus } from './web3.js';
@@ -57,6 +58,36 @@ function checkStorageDriver(): 'ok' | 'misconfigured' {
   }
 }
 
+async function databaseReady(db: Database) {
+  if (!isPostgres(db)) {
+    const ping = await db.get<{ ok: number }>('SELECT 1 AS ok');
+    const fk = await db.get<{ foreign_keys: number }>('PRAGMA foreign_keys');
+    return ping?.ok === 1 && Number(fk?.foreign_keys ?? 0) === 1;
+  }
+  // A reachable server alone is insufficient if the pool points at an unprotected schema.
+  const row = await db.get<{ ready: boolean }>(`
+    SELECT current_schema() = 'zakatchain'
+      AND (SELECT NOT rolsuper AND NOT rolbypassrls FROM pg_roles WHERE rolname=current_user)
+      AND (SELECT COUNT(*) = 16 FROM pg_class
+           WHERE relnamespace='zakatchain'::regnamespace AND relkind='r' AND relrowsecurity
+             AND relname IN ('users','local_profiles','auth_sessions','mfa_factors','distribution_drafts',
+               'transactions','transaction_allocations','mustahik','campaigns','donations','payments',
+               'payment_events','anomalies','audit_logs','reconciliation_logs','poverty_stats')
+             AND has_table_privilege(oid,'SELECT') AND has_table_privilege(oid,'INSERT'))
+      AND has_table_privilege('transactions','UPDATE')
+      AND NOT has_table_privilege('transactions','DELETE')
+      AND (SELECT COUNT(*) = 12 FROM pg_constraint
+           WHERE connamespace='zakatchain'::regnamespace AND contype='f' AND convalidated)
+      AND (SELECT COUNT(*) = 6 FROM pg_trigger
+           WHERE tgenabled IN ('O','A') AND NOT tgisinternal AND (
+             (tgrelid='transactions'::regclass AND tgname IN
+               ('protect_report_fields','protect_report_state','protect_report_delete'))
+             OR (tgrelid='transaction_allocations'::regclass AND tgname IN
+               ('protect_allocation_insert','protect_allocation_update','protect_allocation_delete'))))
+      AS ready`);
+  return row?.ready === true;
+}
+
 /**
  * Evaluates service readiness without exposing PII, secrets, filesystem paths,
  * or raw internal error messages. Distinguishes fatal unready states (503) from
@@ -68,9 +99,7 @@ export async function evaluateReadiness(getDb: () => Promise<Database>): Promise
 
   try {
     const db = await getDb();
-    const ping = await db.get<{ ok: number }>('SELECT 1 AS ok');
-    const fk = await db.get<{ foreign_keys: number }>('PRAGMA foreign_keys');
-    if (ping?.ok === 1 && Number(fk?.foreign_keys ?? 0) === 1) {
+    if (await databaseReady(db)) {
       database = 'ok';
       const row = await db.get<{ pending: number }>(
         `SELECT COALESCE(SUM(CASE WHEN COALESCE(blockchain_status, 'PENDING_BLOCKCHAIN') = 'PENDING_BLOCKCHAIN'

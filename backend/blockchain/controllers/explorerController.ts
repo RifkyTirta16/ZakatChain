@@ -1,3 +1,4 @@
+import { donationMatch, timeBucket } from '../models/sqlDialect.js';
 import { Request, Response } from 'express';
 import {
   getContractAddress,
@@ -106,7 +107,7 @@ export const verifyReportProof = async (req: Request, res: Response) => {
         }
         const donation = await db.get(
           `SELECT id, campaign_id, status, timestamp FROM donations
-           WHERE id = ? AND strftime('%Y', timestamp, '+7 hours') = ?`,
+           WHERE id = ? AND ${timeBucket(db, 'timestamp', 'year', true)} = ?`,
           [donationId, bszMatch[1]]
         );
         if (!donation) {
@@ -118,7 +119,7 @@ export const verifyReportProof = async (req: Request, res: Response) => {
           dbInfo = await db.get(
             `SELECT * FROM transactions WHERE proof_status = 'APPROVED'
                AND COALESCE(blockchain_status, '') != 'REVOKED'
-               AND campaign_id IS ? AND datetime(timestamp) >= datetime(?)
+               AND ${donationMatch(db)}
              ORDER BY timestamp DESC, id DESC LIMIT 1`,
             [donation.campaign_id, donation.timestamp]
           );

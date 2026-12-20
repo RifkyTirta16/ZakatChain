@@ -1,5 +1,6 @@
 
 import { AsyncLocalStorage } from 'node:async_hooks';
+import type { PostgresDatabase } from './postgresAdapter.js';
 import sqlite3 from 'sqlite3';
 import { open } from 'sqlite';
 import path from 'node:path';
@@ -360,7 +361,8 @@ function isolateStatements(connection: Db): Db {
   return db;
 }
 
-export async function runInTransaction<T>(db: Db, operation: () => Promise<T>): Promise<T> {
+export async function runInTransaction<T>(db: Database, operation: () => Promise<T>): Promise<T> {
+  if ('transaction' in db) return db.transaction(operation);
   const scope = owner.getStore();
   if (scope?.active && scope.db === db) throw new Error('Nested transactions are not supported');
   const transaction = { db, active: true };
@@ -381,4 +383,4 @@ export async function runInTransaction<T>(db: Db, operation: () => Promise<T>): 
   }));
 }
 
-export type Database = Db;
+export type Database = Db | PostgresDatabase;
