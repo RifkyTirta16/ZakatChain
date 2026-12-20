@@ -1,7 +1,8 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { isAbsolute } from 'node:path';
-import { Pool, types, type PoolClient, type PoolConfig } from 'pg';
+import { DatabaseError, Pool, types, type PoolClient, type PoolConfig } from 'pg';
 import { z } from 'zod';
+import { runInTransaction, type Database } from './db.js';
 
 const configSchema = z.object({
   host: z.string().trim().min(1),
@@ -16,6 +17,24 @@ const configSchema = z.object({
 export type PostgresConfig = z.input<typeof configSchema>;
 type Scope = { client: PoolClient; active: boolean };
 type WriteResult = { changes: number; lastID?: number };
+
+const MAX_SERIALIZABLE_ATTEMPTS = 3;
+
+// Opt in only for operations safe to replay in full. Never wrap RPC, uploads or
+// provider calls. A connection failure can have an unknown commit outcome.
+export async function runWithSerializationRetry<T>(db: Database, operation: () => Promise<T>): Promise<T> {
+  if (!(db instanceof PostgresDatabase)) return runInTransaction(db, operation);
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await db.transaction(operation);
+    } catch (error) {
+      if (!(error instanceof DatabaseError) || error.code !== '40001' ||
+          attempt >= MAX_SERIALIZABLE_ATTEMPTS) throw error;
+      // The previous transaction has rolled back and released its client.
+      // Re-read all inputs on a fresh snapshot, including terminal states.
+    }
+  }
+}
 
 function integer(text: string): number {
   const value = Number(text);

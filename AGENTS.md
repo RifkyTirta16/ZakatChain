@@ -67,11 +67,13 @@ Backend (Express 5 + TS via tsx, port 5000, prefix /api, ESM "type: module"):
 - backend/blockchain/middleware/       auth.ts (authenticate, authorize, authorizeSelfOr),
                                        rateLimit.ts, upload.ts (multer)
 - backend/blockchain/models/db.ts      init SQLite + migrasi aditif (FK on, WAL on), dispatch transaksi per adapter
-- backend/blockchain/models/postgresAdapter.ts  adapter pg eksplisit untuk DB-03, pool dan transaksi per klien. Server tetap SQLite.
+- backend/blockchain/models/postgresAdapter.ts  adapter pg, transaksi per klien dan retry 40001 khusus settlement dan persetujuan bukti. Server tetap SQLite.
 - backend/blockchain/models/sqlDialect.ts  periode UTC, tahun WIB dan pencocokan laporan dengan kampanye opsional di kedua database
 - backend/blockchain/models/postgresSchema.sql  DB-04, bootstrap satu kali untuk cluster uji kosong dengan role zc_backend, bukan migrasi Supabase
 - backend/blockchain/tests/postgresSchemaCases.ts  paritas katalog SQLite, akses terbatas, finalisasi serentak, trigger dan rollback
 - backend/blockchain/tests/postgresHttpCases.ts  DB-04.5, perbandingan HTTP Express di SQLite dan PostgreSQL privat sementara dengan RPC nonaktif
+- backend/blockchain/tests/postgresConcurrencyCases.ts  DB-05, batas retry, webhook serentak dan konflik persetujuan bukti dengan pencabutan
+- backend/blockchain/tests/postgresRecoveryCases.ts  DB-05, Auth simulasi, kegagalan audit dan rekonsiliasi via RPC loopback baca-saja
 - backend/blockchain/tests/postgresAdapter.test.ts  uji konfigurasi, binding dan ID PostgreSQL tanpa server
 - backend/blockchain/tests/postgresAdapter.integration.ts  npm run test:postgres memakai cluster privat sekali pakai, termasuk uji pg_dump dan pg_restore tanpa Supabase
 - backend/blockchain/services/chainWriteService.ts  antrean tulis, nonce, receipt dan status SQLite bersama audit

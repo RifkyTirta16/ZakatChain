@@ -10,7 +10,8 @@ import type { Request } from 'express';
 import { initDb, runInTransaction, type Database } from '../models/db.js';
 import { PostgresDatabase } from '../models/postgresAdapter.js';
 import { registerSchemaCases } from './postgresSchemaCases.js';
-import { compareHttp } from './postgresHttpCases.js';
+import { runConcurrencyCases } from './postgresConcurrencyCases.js';
+import { compareHttp, withPostgresHttp } from './postgresHttpCases.js';
 import { generateAuditHash } from '../utils/crypto.js';
 import { requireAuditLog } from '../utils/auditLogger.js';
 import { recordChainChange } from '../services/chainWriteService.js';
@@ -42,7 +43,7 @@ before(async () => {
   // Limit the temporary cluster to this OS user and the test-only database roles.
   const user = userInfo().username;
   assert.match(user, /^[a-zA-Z_][a-zA-Z0-9_-]*$/);
-  writeFileSync(join(data, 'pg_hba.conf'), 'local postgres,zc_restore,zc_http all peer map=fixture\n');
+  writeFileSync(join(data, 'pg_hba.conf'), 'local postgres,zc_restore,zc_http,zc_races all peer map=fixture\n');
   writeFileSync(join(data, 'pg_ident.conf'), [user, 'zc_backend', 'zc_browser']
     .map(role => `fixture ${user} ${role}\n`).join(''));
   execFileSync(join(bin, 'pg_ctl'), [
@@ -285,4 +286,10 @@ test('DB-04: restoring the isolated schema preserves a revoked report, proof and
 test('DB-04.5 Express parity with private PostgreSQL and SQLite', async () => {
   await admin.exec('CREATE DATABASE zc_http');
   await compareHttp(root, { ...connection, database: 'zc_http' }, png);
+});
+
+test('DB-05: isolated PostgreSQL under contention and service failures', async t => {
+  await admin.exec('CREATE DATABASE zc_races');
+  await withPostgresHttp(root, { ...connection, database: 'zc_races' },
+    context => runConcurrencyCases(t, context, digest));
 });

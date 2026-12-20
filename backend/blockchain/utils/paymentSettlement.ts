@@ -1,5 +1,6 @@
 import type { Request } from 'express';
-import { runInTransaction, type Database } from '../models/db.js';
+import type { Database } from '../models/db.js';
+import { runWithSerializationRetry } from '../models/postgresAdapter.js';
 import { requireAuditLog } from './auditLogger.js';
 
 type Donation = {
@@ -94,7 +95,7 @@ async function previousOutcome(db: Database, opts: Input, donation: Donation, st
 
 export function applyProviderSettlement(req: Request, opts: Input): Promise<Outcome> {
   const db: Database = req.db;
-  return runInTransaction(db, async () => {
+  return runWithSerializationRetry(db, async () => {
     const pair = await resolvePair(db, opts);
     if (pair.error) return pair.error;
     const { donation, payment, sessionId } = pair;
