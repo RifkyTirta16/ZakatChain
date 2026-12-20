@@ -1,5 +1,10 @@
 # Session Log
 
+## 2026-12-20 — Phase 4.5 DB-04 · PostgreSQL terisolasi
+- [TERVERIFIKASI: backend/blockchain/models/postgresSchema.sql] 16 tabel, 12 FK, 26 indeks bernama, 6 trigger, view dan RLS khusus backend.
+- [TERVERIFIKASI: backend/blockchain/tests/postgresAdapter.integration.ts, backend/blockchain/tests/postgresSchemaCases.ts] 20/20 integrasi, termasuk penguncian alokasi, draf serentak, hak akses, audit dan pemulihan pg_dump/pg_restore.
+- [TERVERIFIKASI: docs/PHASE_4_5_AUDIT.md §6] TypeScript, T1 168/168, T3 dan gas 27/27, curl SQLite 401/403/400/409/201. Tidak mengubah kode blockchain, Supabase atau database aktif.
+
 ## 2026-12-20 — Phase 4.5 DB-03 · adapter PostgreSQL
 - [TERVERIFIKASI: backend/package.json, backend/package-lock.json] pg dan @types/pg 8.23.1 terpasang. Binding sqlite3 dibangun ulang setelah instalasi tanpa skrip. npm ci terisolasi dan audit backend lulus.
 - [TERVERIFIKASI: backend/blockchain/models/db.ts, backend/blockchain/models/postgresAdapter.ts] Pool eksplisit, parameter terikat, parser lokal dan transaksi memakai satu klien. Default tetap SQLite.

@@ -68,8 +68,10 @@ Backend (Express 5 + TS via tsx, port 5000, prefix /api, ESM "type: module"):
                                        rateLimit.ts, upload.ts (multer)
 - backend/blockchain/models/db.ts      init SQLite + migrasi aditif (FK on, WAL on), dispatch transaksi per adapter
 - backend/blockchain/models/postgresAdapter.ts  adapter pg eksplisit untuk DB-03, pool dan transaksi per klien. Server tetap SQLite.
+- backend/blockchain/models/postgresSchema.sql  DB-04, bootstrap satu kali untuk cluster uji kosong dengan role zc_backend, bukan migrasi Supabase
+- backend/blockchain/tests/postgresSchemaCases.ts  paritas katalog SQLite, akses terbatas, finalisasi serentak, trigger dan rollback
 - backend/blockchain/tests/postgresAdapter.test.ts  uji konfigurasi, binding dan ID PostgreSQL tanpa server
-- backend/blockchain/tests/postgresAdapter.integration.ts  npm run test:postgres memakai cluster privat sekali pakai, tanpa Supabase
+- backend/blockchain/tests/postgresAdapter.integration.ts  npm run test:postgres memakai cluster privat sekali pakai, termasuk uji pg_dump dan pg_restore tanpa Supabase
 - backend/blockchain/services/chainWriteService.ts  antrean tulis, nonce, receipt dan status SQLite bersama audit
 - backend/blockchain/services/chainSyncService.ts  rekonsiliasi tunggal/batch, pemeriksaan owner dan pencabutan
 - backend/blockchain/utils/            crypto.ts, validation.ts (Zod), web3.ts, auditLogger.ts, doku.ts, csv.ts, paymentHelpers.ts
