@@ -1,5 +1,10 @@
 # Session Log
 
+## 2026-12-20 — DOC2 #33 · Integrasi dari 79a2bb6
+- [TERVERIFIKASI: git merge-base dan perbandingan isi Git] Peta e85292d, explorer 4acd7b0, distribusi 18c96c4, pembayaran 8ccf555, transaksi efc6527. Perbedaan lintas branch hanya pada dokumentasi dan memori.
+- [TERVERIFIKASI: npm test, tsc, lint, build, Hardhat] API 164/164, frontend 17/17, kontrak 27/27 dan laporan gas 27/27. Tidak ada perubahan Solidity, implementasi hash atau skema.
+- [TERVERIFIKASI: curl, Chromium] HTTP 200/400/401/403 di loopback. Tiga halaman tampil pada 390 dan 1366 px dengan API simulasi. Tidak menguji layanan eksternal.
+
 ## 2026-12-20 — DOC2 #33 backend #2 · 79a2bb6
 - [TERVERIFIKASI: git diff, wc -l] backend/blockchain/controllers/transactionController.ts 735 → 324 baris. backend/blockchain/services/chainSyncService.ts mengatur rekonsiliasi dan pencabutan, backend/blockchain/services/chainWriteService.ts menangani antrean, receipt dan perubahan status dengan audit.
 - [TERVERIFIKASI: npx tsc --noEmit, npm test] TypeScript lulus. Daftar 164 tes backend sama sebelum dan sesudah dan semua lulus. Hardhat dalam memori 27/27. Berkas kontrak, hash, rute dan middleware tidak berubah.
