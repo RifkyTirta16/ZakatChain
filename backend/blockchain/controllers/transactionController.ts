@@ -163,6 +163,23 @@ export const getTransactionDetail = async (req: Request, res: Response) => {
   }
 };
 
+class RecipientConflict extends Error {
+  constructor(readonly status: 404 | 409, message: string) {
+    super(message);
+  }
+}
+
+async function checkRecipient(db: Request['db'], id: number | undefined, name: string) {
+  if (id === undefined) return;
+  const row: { full_name: string } | undefined = await db.get(
+    'SELECT full_name FROM mustahik WHERE id = ?', [id],
+  );
+  if (!row) throw new RecipientConflict(404, 'Mustahik tidak ditemukan');
+  if (row.full_name.trim() !== name) {
+    throw new RecipientConflict(409, 'Nama penerima tidak cocok. Pilih ulang mustahik atau gunakan input manual.');
+  }
+}
+
 export const createTransaction = async (req: Request, res: Response) => {
   const { db } = req;
   const file = req.file as Express.Multer.File | undefined;
@@ -196,12 +213,7 @@ export const createTransaction = async (req: Request, res: Response) => {
       }
     }
 
-    if (mustahik_id !== undefined) {
-      const mustahik = await (db as any).get('SELECT id FROM mustahik WHERE id = ?', [mustahik_id]);
-      if (!mustahik) {
-        return res.status(404).json({ error: 'Mustahik tidak ditemukan' });
-      }
-    }
+    await checkRecipient(db, mustahik_id, recipient_name);
 
     persisted = await saveProof(file);
     if (!persisted) {
@@ -219,6 +231,8 @@ export const createTransaction = async (req: Request, res: Response) => {
     const audit_salt = createAuditSalt();
     const { draft_id, draft_version } = parsed.data;
     const { transactionId, audit_hash_hex } = await runInTransaction(db, async () => {
+      // The linked record may have changed while proof storage was in flight.
+      await checkRecipient(db, mustahik_id, recipient_name);
       const result = await (db as any).run(
         `INSERT INTO transactions (amount, donor_name, recipient_name, category, region, proof_url, file_hash, audit_hash, audit_salt, anomaly_flag, anomaly_reason, blockchain_status, campaign_id, mustahik_id)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -268,6 +282,7 @@ export const createTransaction = async (req: Request, res: Response) => {
     });
   } catch (error) {
     await persisted?.discard();
+    if (error instanceof RecipientConflict) return res.status(error.status).json({ error: error.message });
     if (error instanceof DraftConflict) return res.status(409).json({ error: error.message });
     if (error instanceof ProofStorageError) {
       return res.status(503).json({ error: 'Berkas bukti belum dapat disimpan. Coba lagi nanti.' });

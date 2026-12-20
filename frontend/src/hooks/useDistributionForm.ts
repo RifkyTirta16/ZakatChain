@@ -12,6 +12,8 @@ import {
   CATEGORIES,
   MAX_FILE_MB,
   buildDistributionFormData,
+  editedMustahikId,
+  nameLengthError,
   emptyAllocations,
   extractDistributionError,
   validateDistributionInput,
@@ -114,6 +116,7 @@ export function useDistributionForm() {
   };
 
   const handleRecipientChange = (val: string) => {
+    setMustahikId(editedMustahikId(mustahikId, recipientName, val));
     setRecipientName(val);
     clearFieldError('recipient_name');
   };
@@ -200,6 +203,12 @@ export function useDistributionForm() {
       amountDigits, donorName, recipientName, mustahikId, campaignId,
       category, province, city, multiRegion, allocations,
     };
+    const nameError = nameLengthError(fields);
+    if (nameError) {
+      setNotice('');
+      setErrorMessage(nameError);
+      return;
+    }
     let isValid = false;
     if (!draftOnly && file) {
       const errors = validateDistributionInput(fields, fieldErrors.proof_file);

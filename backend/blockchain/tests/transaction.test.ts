@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { initDb } from '../models/db.js';
-import { getTransactions } from '../controllers/transactionController.js';
+import type { Request, Response } from 'express';
+import { createTransaction, getTransactions } from '../controllers/transactionController.js';
 
 test('GET /api/transactions safely rejects malicious search inputs via parameterized query', async () => {
   process.env.NODE_ENV = 'test';
@@ -41,4 +42,24 @@ test('GET /api/transactions safely rejects malicious search inputs via parameter
       );
     }
   }
+});
+
+test('finalization rejects stale or missing recipient links before reading proof', async (t) => {
+  const db = await initDb(':memory:');
+  t.after(async () => { await db.close(); });
+  await db.run("INSERT INTO mustahik (id, full_name, category_asnaf, region) VALUES (1, 'Nama Satu', 'Miskin', 'Bandung')");
+  for (const [id, expected] of [[1, 409], [2, 404]]) {
+    const req = {
+      db, file: {},
+      body: { amount: 50000, recipient_name: 'Nama Dua', mustahik_id: id, category: 'Konsumsi', region: 'Bandung' },
+    } as unknown as Request;
+    let status = 0;
+    const res = {
+      status(code: number) { status = code; return this; },
+      json(body: unknown) { assert.doesNotMatch(JSON.stringify(body), /Nama Satu|Nama Dua/); },
+    } as unknown as Response;
+    await createTransaction(req, res);
+    assert.equal(status, expected);
+  }
+  assert.equal((await db.get('SELECT COUNT(*) AS total FROM transactions')).total, 0);
 });
