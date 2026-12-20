@@ -1,5 +1,7 @@
 # Active Task / Recovery Checkpoint
 
+**2026-12-20 · AU2 #26 · codex/au2-recovery-origin** — [TERVERIFIKASI: TESTING.md, T1 166/166] Validasi origin pemulihan lokal. T7 HTTPS berizin, persetujuan SOP dua petugas dan review B masih tertunda.
+
 **2026-12-20 · Phase 4 · integritas penyaluran** — [TERVERIFIKASI: a2f07e5 + diff, T1–T3, curl] Validasi nama dan ID sebelum unggah serta saat transaksi. Input manual tetap didukung. API 165/165, UI 20/20, kontrak 27/27. Berikutnya review silang D0 sebelum merge.
 
 **2026-12-20 · DOC2 #33 · integrasi lima refactor** — [TERVERIFIKASI: git diff 79a2bb6, T1–T3, curl, Chromium] Kode 26 berkas identik dengan lima commit sumber. Backend 164/164, UI 17/17, kontrak 27/27. Menunggu review silang. Tanpa merge ke main atau deploy.

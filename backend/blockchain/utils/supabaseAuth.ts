@@ -93,13 +93,20 @@ export async function refreshEmailSession(refreshToken: string) {
   return passwordSession.parse(await response.json());
 }
 
+function recoveryOrigin(): string {
+  const value = process.env.AUTH_REDIRECT_ORIGIN?.trim() ?? '';
+  const invalid = () => new AuthFailure(503, 'Alamat pemulihan belum dikonfigurasi.');
+  // Reject extra URL components before URL normalization can silently discard them.
+  if (!/^https?:\/\/[^/?#@\\\s]+\/?$/i.test(value) || !URL.canParse(value)) throw invalid();
+  const origin = new URL(value);
+  const localMode = process.env.NODE_ENV === 'development' || process.env.NODE_ENV === 'test';
+  const loopback = ['localhost', '127.0.0.1'].includes(origin.hostname);
+  if (origin.protocol === 'http:' && !(localMode && loopback)) throw invalid();
+  return origin.origin;
+}
+
 export async function requestPasswordRecovery(email: string, challenge: string) {
-  const origin = new URL(process.env.AUTH_REDIRECT_ORIGIN || '');
-  const local = process.env.NODE_ENV !== 'production' && ['localhost', '127.0.0.1'].includes(origin.hostname);
-  if (origin.protocol !== 'https:' && !(local && origin.protocol === 'http:')) {
-    throw new AuthFailure(503, 'Alamat pemulihan belum dikonfigurasi.');
-  }
-  const redirect = encodeURIComponent(new URL('/reset-password', origin.origin).href);
+  const redirect = encodeURIComponent(new URL('/reset-password', recoveryOrigin()).href);
   await requestAuth('/recover?redirect_to=' + redirect, 'POST', {
     email, code_challenge: challenge, code_challenge_method: 's256',
   });

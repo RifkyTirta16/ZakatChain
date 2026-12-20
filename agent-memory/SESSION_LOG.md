@@ -1,5 +1,10 @@
 # Session Log
 
+## 2026-12-20 · AU2 #26 · basis 8cf8af7
+- [TERVERIFIKASI: backend/blockchain/utils/supabaseAuth.ts, backend/blockchain/tests/recoveryOrigin.test.ts] HTTP loopback dibatasi ke development/test. Regresi 202 menjadi 503 tanpa panggilan provider.
+- [TERVERIFIKASI: TESTING.md] TypeScript dan 166/166 tes lulus setelah melengkapi arsip uji dengan sumber kontrak. Peta tes di AGENTS.md diperbarui.
+- Hanya simulasi lokal. T7 HTTPS, SOP dua petugas dan review B tertunda.
+
 **2026-12-20 · Phase 4 · basis a2f07e5** [TERVERIFIKASI: T1–T3, curl]
 - frontend/src/hooks/useDistributionForm.ts dan frontend/src/components/distribution/distributionFormUtils.ts melepas ID jika nama berubah dan membatasi input. Regresi di frontend/tests/distributionForm.test.ts.
 - backend/blockchain/controllers/transactionController.ts memeriksa pasangan dua kali. backend/blockchain/tests/transaction.test.ts menguji 404/409.
