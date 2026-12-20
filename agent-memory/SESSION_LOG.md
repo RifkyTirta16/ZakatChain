@@ -1,5 +1,11 @@
 # Session Log
 
+## 2026-12-21 — Phase 4.5 DB-05 · Konflik dan pemulihan PostgreSQL
+- [TERVERIFIKASI: backend/blockchain/tests/postgresConcurrencyCases.ts] Sebelumnya webhook duplikat dan approval yang beradu dengan pencabutan menghasilkan 500. Sesudah perbaikan enam webhook 200 dengan satu kredit, approval 409 dan pencabutan tetap berlaku.
+- [TERVERIFIKASI: backend/blockchain/models/postgresAdapter.ts, backend/blockchain/utils/paymentSettlement.ts, backend/blockchain/controllers/proofController.ts] Dua pengulangan maksimal untuk abort 40001 di dua jalur tersebut. Tanpa retry RPC.
+- [TERVERIFIKASI: backend/blockchain/tests/postgresRecoveryCases.ts] Satu akun USER untuk dua login simulasi, rekonsiliasi setelah kegagalan audit tanpa pengiriman ulang.
+- [TERVERIFIKASI: docs/PHASE_4_5_AUDIT.md §8] TypeScript lulus, T1 169/169, PostgreSQL 27/27 dua kali, T3 dan gas 27/27. Review D0 tertunda, tanpa staging atau deploy.
+
 ## 2026-12-21 — Phase 4.5 DB-04.5 · HTTP Express
 - [TERVERIFIKASI: backend/blockchain/index.ts, backend/blockchain/utils/readiness.ts] Koneksi PostgreSQL hanya untuk pengujian, skema kosong ditolak 503.
 - [TERVERIFIKASI: backend/blockchain/models/sqlDialect.ts, backend/blockchain/models/postgresAdapter.ts] Periode UTC/WIB, pencocokan NULL, alias dan pencarian pada query aplikasi.

@@ -2,6 +2,7 @@ import { Request, Response } from 'express';
 import { prepareProofCheck, matchesRecord } from '../utils/recordIntegrity.js';
 import { inspectOrphanProofs, ProofStorageError } from '../utils/proofStorage.js';
 import { runInTransaction } from '../models/db.js';
+import { runWithSerializationRetry } from '../models/postgresAdapter.js';
 import { requireAuditLog } from '../utils/auditLogger.js';
 import { ProofStatusSchema, formatIssues } from '../utils/validation.js';
 
@@ -27,7 +28,8 @@ export const updateProofStatus = async (req: Request, res: Response) => {
 
   try {
     const verify = status === 'APPROVED' ? await prepareProofCheck(db, numericId) : null;
-    const result = await runInTransaction(db, async () => {
+    const transaction = status === 'APPROVED' ? runWithSerializationRetry : runInTransaction;
+    const result = await transaction(db, async () => {
       const oldRecord = await db.get(
         'SELECT * FROM transactions WHERE id = ?',
         [numericId]

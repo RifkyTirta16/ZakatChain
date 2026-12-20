@@ -21,12 +21,12 @@ function configure(root: string) {
     JWT_SECRET: randomBytes(32).toString('hex'), AUTH_ENCRYPTION_KEY: randomBytes(32).toString('hex'),
     SUPABASE_URL: '', SUPABASE_PUBLISHABLE_KEY: '', ALLOW_PUBLIC_REGISTRATION: 'true',
     BLOCKCHAIN_RPC_URL: 'http://127.0.0.1:1', BLOCKCHAIN_PRIVATE_KEY: '', ZAKAT_CONTRACT_ADDRESS: '',
-    DOKU_CLIENT_ID: '', DOKU_SECRET_KEY: '', PAYMENT_WEBHOOK_SECRET: '', CORS_ORIGIN: '',
+    DOKU_CLIENT_ID: '', DOKU_SECRET_KEY: '', PAYMENT_WEBHOOK_SECRET: randomBytes(32).toString('hex'), CORS_ORIGIN: '',
   });
 }
 
 type Json = Record<string, unknown>;
-function client(base: string) {
+export function client(base: string) {
   return async (path: string, status = 200, cookie = '', data?: Json | FormData) => {
     const form = data instanceof FormData;
     const headers = new Headers();
@@ -46,7 +46,7 @@ function client(base: string) {
 }
 type Request = ReturnType<typeof client>;
 
-async function signIn(db: Database, request: Request, admin: boolean) {
+export async function signIn(db: Database, request: Request, admin: boolean) {
   const username = admin ? 'localstaff' : 'localdonor';
   const password = randomBytes(14).toString('hex') + 'Aa1!';
   await request('/api/auth/register', 201, '', { username, password });
@@ -205,12 +205,15 @@ async function exercise(base: string, db: Database, png: Buffer) {
   return totals;
 }
 
-export async function compareHttp(root: string, config: PostgresConfig, png: Buffer) {
+export type HttpContext = { base: string; pg: PostgresDatabase; owner: PostgresDatabase };
+
+export async function withPostgresHttp(
+  root: string, config: PostgresConfig, run: (context: HttpContext) => Promise<void>,
+) {
   configure(root);
   const { app, setDatabaseForTests } = await import('../index.js');
   const owner = new PostgresDatabase({ ...config, user: userInfo().username });
   const pg = new PostgresDatabase(config);
-  const sqlite = await initDb(':memory:');
   const server = app.listen(0, '127.0.0.1');
   try {
     await once(server, 'listening');
@@ -222,13 +225,25 @@ export async function compareHttp(root: string, config: PostgresConfig, png: Buf
     assert.equal((missing.body.checks as Json).database, 'unavailable');
     const ddl = readFileSync(new URL('../models/postgresSchema.sql', import.meta.url), 'utf8');
     await runInTransaction(owner, () => owner.exec(ddl));
-    setDatabaseForTests(sqlite);
-    const reference = await exercise(base, sqlite, png);
-    setDatabaseForTests(pg);
-    assert.deepEqual(await exercise(base, pg, png), reference);
+    await run({ base, pg, owner });
   } finally {
     await new Promise<void>(resolve => server.close(() => resolve()));
     setDatabaseForTests(undefined);
-    await Promise.all([sqlite.close(), pg.close(), owner.close()]);
+    await Promise.all([pg.close(), owner.close()]);
   }
+}
+
+export async function compareHttp(root: string, config: PostgresConfig, png: Buffer) {
+  await withPostgresHttp(root, config, async ({ pg, base }) => {
+    const { setDatabaseForTests } = await import('../index.js');
+    const sqlite = await initDb(':memory:');
+    try {
+      setDatabaseForTests(sqlite);
+      const reference = await exercise(base, sqlite, png);
+      setDatabaseForTests(pg);
+      assert.deepEqual(await exercise(base, pg, png), reference);
+    } finally {
+      await sqlite.close();
+    }
+  });
 }

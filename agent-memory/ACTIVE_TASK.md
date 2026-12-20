@@ -1,5 +1,7 @@
 # Active Task / Recovery Checkpoint
 
+**2026-12-21 · Phase 4.5 DB-05** [TERVERIFIKASI: docs/PHASE_4_5_AUDIT.md §8, basis 5580402] DB-05 terisolasi lulus T1 169/169, dua putaran PostgreSQL 27/27 dan T3 27/27. Konflik pembayaran dan persetujuan bukti ditangani khusus SQLSTATE 40001. Layanan blockchain dan hash tetap. Berikutnya review D0 dan rencana staging PostgreSQL 17 setelah izin. Server tetap SQLite, tanpa deploy.
+
 **2026-12-21 · Phase 4.5 DB-04.5** [TERVERIFIKASI: docs/PHASE_4_5_AUDIT.md §7, basis lokal 764cd73] Paritas HTTP terisolasi lulus pada skenario terpilih. T1 169/169, PostgreSQL 21/21, T3 27/27. Server tetap SQLite. Berikutnya review D0, konkurensi webhook dan konflik bukti pada PostgreSQL sementara, sebelum staging. Tanpa deploy atau perubahan Supabase aktif.
 
 **2026-12-20 · Phase 4.5 DB-04** [TERVERIFIKASI: docs/PHASE_4_5_AUDIT.md §6, basis 02bb439] Skema PostgreSQL privat terisolasi dan 20/20 integrasi lulus. T1 168/168, T3 27/27. Server tetap SQLite. Tinjau D0 dan port query SQLite serta readiness sebelum staging. Tanpa migrasi aktif atau deploy.
