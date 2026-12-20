@@ -1,10 +1,10 @@
-# Phase 4.5 · DB-01 sampai DB-04 — Audit backend sebelum PostgreSQL dan Sepolia
+# Phase 4.5 · DB-01 sampai DB-04.5 — Audit backend sebelum PostgreSQL dan Sepolia
 
-20 Desember 2026 · Audit baca-saja dan simulasi sintetis terisolasi · Ruang lingkup D0, DB1, CH2, OP1–3, AU2, SE3 di `TASKS.md`. DB-01 adalah nama langkah roadmap, terpisah dari kartu DB1 (pemulihan).
+20–21 Desember 2026 · Audit baca-saja dan simulasi sintetis terisolasi · Ruang lingkup D0, DB1, CH2, OP1–3, AU2, SE3 di `TASKS.md`. DB-01 adalah nama langkah roadmap, terpisah dari kartu DB1 (pemulihan).
 
 **Keputusan pengguna** — Pertahankan arsip lokal terpisah. Gunakan data sintetis baru untuk staging dan demo Sepolia. Jangan masukkan akun, sesi, bukti, laporan, receipt atau antrean lokal ke staging. Laporan lama yang bermasalah tetap menjadi bahan investigasi. Tidak ada persetujuan untuk menimpa hash atau menandai ulang status.
 
-**Rekomendasi** — Skema DB-04 lulus uji lokal. Sebelum staging, port query khusus SQLite dan uji kesiapan API PostgreSQL di lingkungan terisolasi. Tunda penggunaan PostgreSQL aktif dan pengiriman ke Sepolia. Tujuan akhirnya adalah satu proses Vite lokal, dengan Express di server HTTPS, Supabase untuk database, Auth dan Storage privat, serta RPC Sepolia untuk kontrak. Blockchain membuktikan pencatatan hash. Pemeriksaan penyaluran di dunia nyata tetap tanggung jawab auditor.
+**Rekomendasi** — DB-04.5 lulus perbandingan HTTP lokal pada skenario di §7. Sebelum staging, lakukan review D0 dan perluas uji konkurensi serta kegagalan lintas layanan. Tunda penggunaan PostgreSQL aktif dan pengiriman ke Sepolia. Tujuan akhirnya adalah satu proses Vite lokal, dengan Express di server HTTPS, Supabase untuk database, Auth dan Storage privat, serta RPC Sepolia untuk kontrak. Blockchain membuktikan pencatatan hash. Pemeriksaan penyaluran di dunia nyata tetap tanggung jawab auditor.
 
 ## 1. Bukti awal
 
@@ -132,11 +132,27 @@ npm test
 
 **Batas rilis.** Ini bootstrap pengujian, belum menjadi migrasi Supabase. Review izin dan schema exposure secara terpisah sebelum staging. Pastikan search_path backend dibatasi ke skema aplikasi, role migrator terpisah, serta identitas sequence diselaraskan jika suatu hari mengimpor ID eksplisit. Uji URI/TLS, autentikasi, readiness, query khusus SQLite, konkurensi webhook, pemulihan arsip bukti dan kesetaraan respons HTTP pada PostgreSQL 17 masih diperlukan. Skema sementara dapat dibuang utuh tanpa mengubah pengaturan server aktif.
 
-## 7. Dari staging sampai hanya frontend lokal
+## 7. DB-04.5 · Perbandingan HTTP Express dengan dua database
+
+[TERVERIFIKASI: basis lokal 764cd7374140df06de5279276537f44d72f2a703, backend/blockchain/index.ts, backend/blockchain/tests/postgresHttpCases.ts] Server biasa tetap memakai SQLite. Hanya proses `NODE_ENV=test` yang dapat meminjam koneksi dari pengujian. Di salinan terisolasi jalankan `cd backend && npm run test:postgres` dengan Node 24, curl dan perangkat PostgreSQL lokal. Pengujian membuat cluster sementara melalui soket Unix, database zc_http terpisah, SQLite dalam memori dan server HTTP loopback. Data dan kunci dibuat khusus untuk pengujian.
+
+| Skenario | Bukti dari backend/blockchain/tests/postgresHttpCases.ts |
+|---|---|
+| Kesiapan | PostgreSQL kosong memberi 503. Sesudah bootstrap, role aplikasi lolos pemeriksaan skema, RLS, izin dasar, 12 FK tervalidasi dan 6 trigger aktif. Kedua database memberi HTTP 200 dengan RPC tidak tersedia. |
+| Auth dan akses | Pendaftaran lokal, login USER, MFA ADMIN dengan faktor sintetis, penolakan tiket pra-sesi. curl menguji 200, 401, 403 dan 400. Bukti bisa diunduh oleh ADMIN dan ditolak untuk USER. |
+| Waktu dan rekonsiliasi | Donasi Rp90.000 dikurangi penyaluran Rp40.000 memberi Rp50.000 di Desember 2025 UTC. Pada 31 Desember pukul 17.00 UTC peta dan BSZ sudah memakai 2026 WIB. Hasil rekonsiliasi tiga arah, indikator admin, arus kas dan perbandingan wilayah cocok. |
+| Pembayaran | Pencarian dengan kapitalisasi berbeda untuk pembayaran, mustahik dan laporan. Konfirmasi sandbox Rp150.000 dua kali menghasilkan satu event konfirmasi dan total donor Rp240.000. |
+| Integritas | Draf kedaluwarsa versinya ditolak 409. Tanpa bukti, 400 dan draf bertahan. Dengan PNG, 201, hash MATCH dan PENDING_BLOCKCHAIN. Pengulangan finalisasi memberi 409. Tidak ada signer atau transaksi jaringan. |
+
+[TERVERIFIKASI: npx tsc --noEmit, npm test, npm run test:postgres, npx hardhat compile --force, npm run test:gas] Node 24.19.0 dan PostgreSQL 18.4. T1 169/169 (7 operasional dan 162 inti), PostgreSQL 21/21 termasuk satu skenario HTTP gabungan, T3 dan pengukuran gas 27/27 kasus yang sama. Peringatan koneksi RPC diharapkan dalam simulasi ini. Diff terhadap 8cf8af7 tidak menyentuh kontrak, layanan chain, fungsi hash atau settlement.
+
+**Batas bukti** — Kesetaraan diuji untuk respons dan bidang terpilih. T7 lintas layanan, Supabase PostgreSQL 17, TLS, pooler, Auth email, Storage privat nyata dan Sepolia belum diuji di tahap ini. Uji ulang izin setelah setiap perubahan skema. Pemeriksaan kesiapan tidak mengaudit isi kebijakan RLS. Belum ada review silang D0.
+
+## 8. Dari staging sampai hanya frontend lokal
 
 Urutan usulan setelah persetujuan tahap terkait.
 
-1. **Kompatibilitas API lokal.** Port query SQLite yang tersisa dan uji T7 terhadap PostgreSQL terisolasi. Bandingkan respons API dan hak akses. Jangan membuka jalur produksi sebelum bukti kesiapan lengkap.
+1. **Kompatibilitas API lokal.** Lanjutkan T7 di PostgreSQL terisolasi untuk webhook serentak, sesi email simulasi, konflik persetujuan bukti dan pencabutan, serta pemulihan setelah gangguan. Jangan membuka jalur produksi sebelum bukti kesiapan lengkap.
 2. **Staging privat.** Verifikasi izin skema, isolasi Auth/Storage, backup dan restore. Gunakan pasangan identitas serta bukti buatan khusus staging. Uji ulang T1, T3, T7, termasuk kegagalan Storage, RPC, dan DB setelah receipt. Pastikan data lama tidak ikut dalam daftar retry.
 3. **Express di server.** [TERVERIFIKASI: backend/package.json:4, backend/blockchain/index.ts:33–34,63–116,246–253] Jalankan npm start di layanan Node persisten dengan HTTPS, port sesuai host, trust proxy dan origin yang spesifik. Gunakan satu penulis blockchain per signer karena antrean nonce hanya dalam proses di `backend/blockchain/utils/web3.ts:192–205`. Simpan kunci hanya di server. Pisahkan owner dari registrar.
 4. **Sepolia setelah persetujuan deploy.** [TERVERIFIKASI: backend/blockchain/models/db.ts:89–107,228–238, backend/blockchain/utils/web3.ts:250–284] Baris transaksi tidak menyimpan chain ID atau alamat kontrak. Probe memeriksa keberadaan kode, tidak menjamin identitas bytecode. Ikat lingkungan ke satu jaringan dan deployment. Pastikan chain ID 11155111, alamat, bytecode, owner, registrar dan dana uji sesuai sebelum membuka penulisan. Jika salah, hentikan penulisan. Verifikasi kontrak di explorer. Uji satu laporan fiktif, receipt, verifikasi independen, pencabutan owner dan rekonsiliasi. Jangan menulis identitas atau alasan privat ke event. [Sepolia adalah testnet](https://ethereum.org/developers/docs/networks/).

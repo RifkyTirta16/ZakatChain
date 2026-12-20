@@ -1,5 +1,10 @@
 # Session Log
 
+## 2026-12-21 — Phase 4.5 DB-04.5 · HTTP Express
+- [TERVERIFIKASI: backend/blockchain/index.ts, backend/blockchain/utils/readiness.ts] Koneksi PostgreSQL hanya untuk pengujian, skema kosong ditolak 503.
+- [TERVERIFIKASI: backend/blockchain/models/sqlDialect.ts, backend/blockchain/models/postgresAdapter.ts] Periode UTC/WIB, pencocokan NULL, alias dan pencarian pada query aplikasi.
+- [TERVERIFIKASI: backend/blockchain/tests/postgresHttpCases.ts, docs/PHASE_4_5_AUDIT.md §7] TypeScript, T1 169/169, PostgreSQL 21/21, T3 dan gas 27/27. Uji MFA, pembayaran sandbox berulang, draf, bukti, hash MATCH dan antrean saat RPC mati. Review silang masih diperlukan.
+
 ## 2026-12-20 — Phase 4.5 DB-04 · PostgreSQL terisolasi
 - [TERVERIFIKASI: backend/blockchain/models/postgresSchema.sql] 16 tabel, 12 FK, 26 indeks bernama, 6 trigger, view dan RLS khusus backend.
 - [TERVERIFIKASI: backend/blockchain/tests/postgresAdapter.integration.ts, backend/blockchain/tests/postgresSchemaCases.ts] 20/20 integrasi, termasuk penguncian alokasi, draf serentak, hak akses, audit dan pemulihan pg_dump/pg_restore.

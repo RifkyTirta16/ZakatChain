@@ -3,7 +3,7 @@ import { envLoadResult } from './utils/loadEnv.js';
 import express from 'express';
 import cors from 'cors';
 import multer from 'multer';
-import { initDb } from './models/db.js';
+import { initDb, type Database } from './models/db.js';
 import { resolveDatabasePath } from './utils/runtimeEnv.js';
 import { evaluateReadiness } from './utils/readiness.js';
 import transactionRoutes from './routes/transactionRoutes.js';
@@ -131,7 +131,15 @@ app.use(express.json({
 
 let dbInstance: ReturnType<typeof initDb> | undefined;
 
+// Test servers borrow an already isolated database. Only the caller owns its lifetime.
+let testDatabase: Database | undefined;
+export function setDatabaseForTests(database: Database | undefined) {
+  if (process.env.NODE_ENV !== 'test') throw new Error('Test database injection is disabled');
+  testDatabase = database;
+}
+
 const getSharedDb = () => {
+  if (process.env.NODE_ENV === 'test' && testDatabase) return Promise.resolve(testDatabase);
   // Concurrent first requests must share the same migration and connection.
   dbInstance ??= initDb(resolveDatabasePath()).catch(error => {
     dbInstance = undefined;
@@ -156,6 +164,7 @@ export const resetDbForTests = async () => {
   if (process.env.NODE_ENV !== 'test') {
     throw new Error('Database reset is only available in the test environment');
   }
+  testDatabase = undefined;
   if (dbInstance) {
     await (await dbInstance).close();
     dbInstance = undefined;

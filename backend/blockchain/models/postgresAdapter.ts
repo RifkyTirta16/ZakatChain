@@ -48,15 +48,16 @@ function poolOptions(input: PostgresConfig): PoolConfig {
   }
   return {
     ...config, ssl: socket ? false : { rejectUnauthorized: true, ...(ca ? { ca } : {}) },
+    options: '-c timezone=UTC -c DateStyle=ISO,YMD',
     types: parsers, application_name: 'zakatchain-api',
     connectionTimeoutMillis: 5000, idleTimeoutMillis: 30000,
     statement_timeout: 15000, idle_in_transaction_session_timeout: 30000,
   };
 }
 
-// Only translate placeholders in static application SQL. Values never enter SQL text.
+// Adapt static application SQL, skipping comments and quoted text. Values stay bound.
 // Native PostgreSQL queries can use $1... directly. Use jsonb_exists for JSON keys.
-const token = /\b[Ee]'(?:\\[\s\S]|''|[^'\\])*'|'(?:''|[^'])*'|"(?:""|[^"])*"|--[^\n]*|\/\*[\s\S]*?\*\/|\$(\w*)\$[\s\S]*?\$\1\$|\$\d+|\bRETURNING\b|\?/gi;
+const token = /\b[Ee]'(?:\\[\s\S]|''|[^'\\])*'|'(?:''|[^'])*'|"(?:""|[^"])*"|--[^\n]*|\/\*[\s\S]*?\*\/|\$(\w*)\$[\s\S]*?\$\1\$|\$\d+|\bRETURNING\b|\bLIKE(?=\s+['?])|\bAS\s+[a-z_]\w*|\?/gi;
 const generatedId = /^\s*INSERT\s+INTO\s+(users|transactions|campaigns|donations|payments|distribution_drafts|mustahik|reconciliation_logs)\b/i;
 
 export function postgresStatement(sql: string, args: unknown[], write = false) {
@@ -69,6 +70,10 @@ export function postgresStatement(sql: string, args: unknown[], write = false) {
   let returning = false;
   let text = sql.replace(token, part => {
     if (/^\$\d+$/.test(part)) native = true;
+    // Keep API keys such as confirmedCount intact, including telemetry aliases.
+    const alias = /^[Aa][Ss]\s+([a-z]\w*[A-Z]\w*)$/.exec(part);
+    if (alias) return 'AS "' + alias[1] + '"';
+    if (part.toUpperCase() === 'LIKE') return 'ILIKE';
     if (part.toUpperCase() === 'RETURNING') returning = true;
     return part === '?' ? '$' + (++count) : part;
   });

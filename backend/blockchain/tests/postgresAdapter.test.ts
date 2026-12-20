@@ -30,3 +30,12 @@ test('PostgreSQL rejects missing credentials and cannot accept an SSL override',
   assert.throws(() => new PostgresDatabase(unsafe), /Invalid PostgreSQL configuration/);
   assert.throws(() => new PostgresDatabase({ ...config, max: 0 }), /Invalid PostgreSQL configuration/);
 });
+
+test('PostgreSQL preserves API aliases and search behavior without changing literal text', () => {
+  const sql = `SELECT ? AS pendingQueueCount, 'LIKE ? AS testName' AS label FROM users
+    WHERE username LIKE ? AND role NOT LIKE 'ADMIN' /* AS testName */`;
+  const result = postgresStatement(sql, [1, '%demo%']);
+  assert.equal(result.text, `SELECT $1 AS "pendingQueueCount", 'LIKE ? AS testName' AS label FROM users
+    WHERE username ILIKE $2 AND role NOT ILIKE 'ADMIN' /* AS testName */`);
+  assert.deepEqual(result.values, [1, '%demo%']);
+});

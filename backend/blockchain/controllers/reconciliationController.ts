@@ -1,18 +1,18 @@
+import { isPostgres, timeBucket } from '../models/sqlDialect.js';
 import { Request, Response } from 'express';
 import { ReconciliationSchema, formatIssues, parsePagination } from '../utils/validation.js';
-import { runInTransaction } from '../models/db.js';
+import { runInTransaction, type Database } from '../models/db.js';
 import { requireAuditLog } from '../utils/auditLogger.js';
 
-const buildPeriodFilter = (period: string | undefined): { clause: string; params: string[] } => {
+function buildPeriodFilter(db: Database, period: string | undefined) {
   const clean = period?.trim() || '';
-  if (/^\d{4}-\d{2}$/.test(clean)) {
-    return { clause: "AND strftime('%Y-%m', timestamp) = ?", params: [clean] };
-  }
-  if (/^\d{4}$/.test(clean)) {
-    return { clause: "AND strftime('%Y', timestamp) = ?", params: [clean] };
-  }
-  return { clause: '', params: [] };
-};
+  const unit = /^\d{4}-\d{2}$/.test(clean) ? 'month' : /^\d{4}$/.test(clean) ? 'year' : null;
+  return {
+    params: unit ? [clean] : [],
+    clause: (column: 'timestamp' | 'd.timestamp' | 't.timestamp' | 'created_at') =>
+      unit ? `AND ${timeBucket(db, column, unit)} = ?` : '',
+  };
+}
 
 export const performReconciliation = async (req: Request, res: Response) => {
   const { db } = req;
@@ -21,14 +21,14 @@ export const performReconciliation = async (req: Request, res: Response) => {
     return res.status(400).json({ error: 'Validation failed', details: formatIssues(parsed.error) });
   }
   const period = parsed.data.period;
-  const periodFilter = buildPeriodFilter(period);
+  const periodFilter = buildPeriodFilter(db, period);
 
   try {
     const summary = await runInTransaction(db as any, async () => {
       const donationResult = await (db as any).get(
         `SELECT COALESCE(SUM(amount), 0) as total
          FROM donations
-         WHERE status = 'CONFIRMED' ${periodFilter.clause}`,
+         WHERE status = 'CONFIRMED' ${periodFilter.clause('timestamp')}`,
         periodFilter.params
       );
       const totalDonations = Number(donationResult?.total ?? 0);
@@ -37,7 +37,7 @@ export const performReconciliation = async (req: Request, res: Response) => {
         `SELECT COALESCE(SUM(amount), 0) as total
          FROM transactions
          WHERE blockchain_status = 'CONFIRMED'
-           AND proof_status = 'APPROVED' ${periodFilter.clause}`,
+           AND proof_status = 'APPROVED' ${periodFilter.clause('timestamp')}`,
         periodFilter.params
       );
       const totalDistributions = Number(distributionResult?.total ?? 0);
@@ -100,12 +100,12 @@ export const getReconciliationHistory = async (req: Request, res: Response) => {
 export const getThreeWayReconciliation = async (req: Request, res: Response) => {
   const { db } = req;
   const period = typeof req.query.period === 'string' ? req.query.period.trim() : undefined;
-  const periodFilter = buildPeriodFilter(period);
+  const periodFilter = buildPeriodFilter(db, period);
 
   try {
-    const donationTimeFilter = periodFilter.clause.replace(/timestamp/g, 'd.timestamp');
-    const txTimeFilter = periodFilter.clause.replace(/timestamp/g, 't.timestamp');
-    const paymentTimeFilter = periodFilter.clause.replace(/timestamp/g, 'created_at');
+    const donationTimeFilter = periodFilter.clause('d.timestamp');
+    const txTimeFilter = periodFilter.clause('t.timestamp');
+    const paymentTimeFilter = periodFilter.clause('created_at');
 
     const [
       gatewaySummary,
@@ -133,7 +133,7 @@ export const getThreeWayReconciliation = async (req: Request, res: Response) => 
          FROM payments p
          LEFT JOIN donations d ON d.payment_reference = p.payment_session_id
          WHERE (d.id IS NULL OR p.amount != d.amount
-                OR CASE WHEN UPPER(p.status) IN ('SUCCESS','PAID') THEN 'CONFIRMED' ELSE UPPER(p.status) END IS NOT UPPER(d.status)
+                OR CASE WHEN UPPER(p.status) IN ('SUCCESS','PAID') THEN 'CONFIRMED' ELSE UPPER(p.status) END ${isPostgres(db) ? 'IS DISTINCT FROM' : 'IS NOT'} UPPER(d.status)
                 OR (SELECT COUNT(*) FROM donations peer WHERE peer.payment_reference = p.payment_session_id) > 1)
            ${paymentTimeFilter}
          ORDER BY p.created_at DESC

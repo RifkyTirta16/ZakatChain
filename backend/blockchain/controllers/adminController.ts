@@ -1,3 +1,4 @@
+import { timeBucket } from '../models/sqlDialect.js';
 import { Request, Response } from 'express';
 import { getBlockchainTelemetry } from '../utils/web3.js';
 
@@ -46,8 +47,7 @@ export const getAdminOverview = async (req: Request, res: Response) => {
       ),
       (db as any).get(
         `SELECT
-           COUNT(*) AS totalUsers,
-           SUM(CASE WHEN locked_until IS NOT NULL AND datetime(locked_until) > datetime('now') THEN 1 ELSE 0 END) AS lockedUserCount
+           COUNT(*) AS totalUsers
          FROM users`
       ),
       (db as any).get(`SELECT COUNT(*) AS count FROM campaigns WHERE status = 'ACTIVE'`),
@@ -70,7 +70,7 @@ export const getAdminOverview = async (req: Request, res: Response) => {
            COALESCE((SELECT COUNT(*) FROM transactions t WHERE t.campaign_id IS NULL AND COALESCE(t.proof_status, 'PENDING') != 'REJECTED'), 0) AS tx_count`
       ),
       (db as any).all(
-        `SELECT strftime('%Y-%m-%d', timestamp) AS bucket, COALESCE(SUM(amount), 0) AS amount
+        `SELECT ${timeBucket(db, 'timestamp', 'day')} AS bucket, COALESCE(SUM(amount), 0) AS amount
          FROM donations
          WHERE status = 'CONFIRMED'
          GROUP BY bucket
@@ -78,7 +78,7 @@ export const getAdminOverview = async (req: Request, res: Response) => {
          LIMIT 12`
       ),
       (db as any).all(
-        `SELECT strftime('%Y-%m-%d', timestamp) AS bucket, COALESCE(SUM(amount), 0) AS amount
+        `SELECT ${timeBucket(db, 'timestamp', 'day')} AS bucket, COALESCE(SUM(amount), 0) AS amount
          FROM transactions
          WHERE blockchain_status = 'CONFIRMED' AND proof_status = 'APPROVED'
          GROUP BY bucket
