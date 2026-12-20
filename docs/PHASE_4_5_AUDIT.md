@@ -1,10 +1,10 @@
-# Phase 4.5 · DB-01 dan DB-02 — Audit backend sebelum PostgreSQL dan Sepolia
+# Phase 4.5 · DB-01 sampai DB-03 — Audit backend sebelum PostgreSQL dan Sepolia
 
 20 Desember 2026 · Audit baca-saja dan simulasi sintetis terisolasi · Ruang lingkup D0, DB1, CH2, OP1–3, AU2, SE3 di `TASKS.md`. DB-01 adalah nama langkah roadmap, terpisah dari kartu DB1 (pemulihan).
 
 **Keputusan pengguna** — Pertahankan arsip lokal terpisah. Gunakan data sintetis baru untuk staging dan demo Sepolia. Jangan masukkan akun, sesi, bukti, laporan, receipt atau antrean lokal ke staging. Laporan lama yang bermasalah tetap menjadi bahan investigasi. Tidak ada persetujuan untuk menimpa hash atau menandai ulang status.
 
-**Rekomendasi** — Uji awal DB-02 lulus. Lanjutkan dengan pengujian driver dan skema terisolasi setelah persetujuan. Tunda penggunaan PostgreSQL aktif dan pengiriman ke Sepolia. Tujuan akhirnya adalah satu proses Vite lokal, dengan Express di server HTTPS, Supabase untuk database, Auth dan Storage privat, serta RPC Sepolia untuk kontrak. Blockchain membuktikan pencatatan hash. Pemeriksaan penyaluran di dunia nyata tetap tanggung jawab auditor.
+**Rekomendasi** — Adapter DB-03 lulus uji lokal. Lanjutkan ke skema terisolasi DB-04 setelah persetujuan. Tunda penggunaan PostgreSQL aktif dan pengiriman ke Sepolia. Tujuan akhirnya adalah satu proses Vite lokal, dengan Express di server HTTPS, Supabase untuk database, Auth dan Storage privat, serta RPC Sepolia untuk kontrak. Blockchain membuktikan pencatatan hash. Pemeriksaan penyaluran di dunia nyata tetap tanggung jawab auditor.
 
 ## 1. Bukti awal
 
@@ -58,7 +58,7 @@
 | Pemetaan, anomali, laporan dan rekonsiliasi — `backend/blockchain/controllers/mappingController.ts:164,349–353`, `backend/blockchain/controllers/explorerController.ts:109–121`, `backend/blockchain/controllers/reconciliationController.ts:9–12,121–173` | SQL khusus SQLite dan perubahan bentuk hasil API | Port parameter ? ke parameter bernomor, lastID ke RETURNING, changes ke rowCount. Uji batas WIB versus UTC, perbandingan NULL, LIKE, flag 0/1, kapitalisasi alias camelCase dan hasil SUM/COUNT. Jangan konversi uang lewat pembulatan diam-diam |
 | Kesiapan — `backend/blockchain/utils/readiness.ts:65–100`, `backend/blockchain/utils/runtimeEnv.ts:72–110` | PRAGMA foreign_keys gagal di PostgreSQL. RPC yang bermasalah dapat tetap memberi status degraded | Uji versi skema dan izin aktual per driver, batas waktu pool dan antrean. Gagal konfigurasi harus berhenti tanpa fallback ke SQLite produksi. Periksa kesiapan chain terpisah dari HTTP 200 |
 
-**Rancangan yang disarankan.** Pisahkan skema operasional dari Data API dan gunakan role server berizin minimum tanpa akses langsung browser. Pertahankan Supabase Auth dan bucket privat. Jika ada skema terekspos, tinjau grant dan RLS. Pilih koneksi TLS langsung untuk server persisten yang mendukung IPv6 atau pooler sesi untuk IPv4 saja. Gunakan [panduan koneksi Supabase](https://supabase.com/docs/guides/database/connecting-to-postgres), [pengamanan Data API](https://supabase.com/docs/guides/api/securing-your-api) dan [transaksi node-postgres](https://node-postgres.com/features/transactions). Driver dan dependensi belum dipilih untuk instalasi.
+**Rancangan yang disarankan.** Pisahkan skema operasional dari Data API dan gunakan role server berizin minimum tanpa akses langsung browser. Pertahankan Supabase Auth dan bucket privat. Jika ada skema terekspos, tinjau grant dan RLS. Pilih koneksi TLS langsung untuk server persisten yang mendukung IPv6 atau pooler sesi untuk IPv4 saja. Gunakan [panduan koneksi Supabase](https://supabase.com/docs/guides/database/connecting-to-postgres), [pengamanan Data API](https://supabase.com/docs/guides/api/securing-your-api) dan [transaksi node-postgres](https://node-postgres.com/features/transactions). DB-03 menggunakan pg tanpa mengaktifkan koneksi Supabase.
 
 ## 4. DB-02 · Uji kompatibilitas data sintetis
 
@@ -78,13 +78,45 @@
 
 **Hasil** — 7/7 objek, hash dan kunci kontrak identik. Enam kontrol negatif menghasilkan hash berbeda sesuai harapan. PostgreSQL mengembalikan nominal atau ID sebagai teks, atau timestamp sebagai waktu berzona pada tiga kontrol. Tiga lainnya membalik urutan alokasi, mengganti URL bukti atau mengosongkan donatur. Kelayakan pada tabel hanya menguji fungsi pemeriksaan bukti. Penolakan mandiri terhadap REVOKED diuji di CH2 terpisah.
 
-**Yang belum terbukti** — psql dengan JSON dapat mengembalikan angka dalam rentang aman. Driver Node bisa mengembalikan BIGINT sebagai teks. Ulangi seluruh variasi melalui driver sesungguhnya, termasuk penolakan integer di luar rentang aman, sebelum menerima adaptor. Belum menguji migrasi 16 tabel, transaksi serentak PostgreSQL, Supabase 17 atau verifikasi jaringan publik.
+**Batas uji DB-02** — psql dengan JSON dapat mengembalikan angka dalam rentang aman. Driver Node bisa mengembalikan BIGINT sebagai teks. Uji ulang dengan driver dibahas di §5. Belum menguji migrasi 16 tabel, transaksi serentak PostgreSQL, Supabase 17 atau verifikasi jaringan publik.
 
-## 5. Dari staging sampai hanya frontend lokal
+## 5. DB-03 · Adapter PostgreSQL melalui driver Node
+
+[TERVERIFIKASI: basis 22707a5, backend/blockchain/models/db.ts, backend/blockchain/models/postgresAdapter.ts, backend/package.json dan backend/package-lock.json] pg dan @types/pg dikunci pada 8.23.1. Aplikasi tetap memakai initDb SQLite. Adapter hanya terbuka lewat konstruksi eksplisit PostgresDatabase. Tidak ada pembacaan otomatis URL Supabase, migrasi saat startup atau fallback dari PostgreSQL ke SQLite.
+
+- Sediakan host, port, database, user dan password melalui konfigurasi sisi server. Koneksi TCP memverifikasi sertifikat TLS dan menerima CA bila diperlukan. Soket Unix hanya untuk NODE_ENV=test. Pool dibatasi empat klien secara default. Panggil close saat berhenti.
+- Gunakan runInTransaction bersama metode get, all, run, exec dan prepare. Semua operasi dari adapter yang sama dalam callback memakai satu klien SERIALIZABLE, termasuk audit. Transaksi bersarang ditolak. Kesalahan diteruskan sesudah rollback. Tidak ada retry otomatis atas callback yang mungkin melakukan efek eksternal.
+- SQL statis aplikasi mendukung parameter ? atau parameter PostgreSQL bernomor. Jangan mencampur keduanya. Gunakan jsonb_exists untuk operator JSON. Pemetaan lastID memakai RETURNING id pada daftar tabel ber-ID numerik yang dipakai saat ini. changes berasal dari rowCount. prepare menyediakan antarmuka run dan finalize untuk impor, tanpa pernyataan bernama di server.
+- Parser lokal pool menolak integer yang melampaui batas aman. BIGINT dan NUMERIC bulat dalam rentang aman menjadi angka, pecahan NUMERIC tetap teks. Tanggal dikembalikan sebagai teks. Pertahankan timestamp asli laporan dalam kolom teks karena representasi timestamp berzona dapat berubah.
+- Belum ada penerjemahan umum SQL SQLite seperti PRAGMA, strftime dan IS ?. Jangan sambungkan server ke PostgreSQL sebelum skema, trigger, dialek SQL, readiness serta penanganan konflik konkurensi tervalidasi.
+
+### Cara mengulang pengujian
+
+[TERVERIFIKASI: backend/blockchain/tests/postgresAdapter.test.ts, backend/blockchain/tests/postgresAdapter.integration.ts] Jalankan di salinan terisolasi tanpa konfigurasi privat. Selain T1 biasa, jalankan tes integrasi secara eksplisit. Tes ini memerlukan Linux dengan PostgreSQL lokal, pg_config, initdb, pg_ctl dan pengguna non-root. Tes membuat cluster terpisah dengan autentikasi peer dan soket Unix di direktori privat sementara. TCP dimatikan. Cluster dihentikan dan direktori tes dibersihkan setelah pengujian.
+
+```bash
+cd backend
+npm ci
+npx tsc --noEmit
+npm run test:postgres
+npm test
+```
+
+| Pemeriksaan DB-03 | Hasil pada Node 24.19.0 dan PostgreSQL 18.4 |
+|---|---|
+| npm ci, TypeScript, npm audit backend | Instalasi dan kompilasi lulus. Audit melaporkan 0 kerentanan saat diperiksa |
+| T1 | 168/168, termasuk tiga uji adapter tanpa server. Baseline sebelumnya 165/165 |
+| npm run test:postgres | 12/12 terpisah. Tujuh kasus kesetaraan isi, urutan alokasi, hash, kunci kontrak dan kelayakan. Lima tes lain mencakup tipe dan ID, isolasi, pembatalan, pembayaran berulang serta pencabutan |
+| T3 dan laporan gas | 27/27 pada masing-masing eksekusi suite yang sama |
+| HTTP Express dengan SQLite sementara dan RPC nonaktif | POST /api/transactions memberi 401, 403, 400, 409 dan 201 sesuai skenario. 201 tidak membuktikan konfirmasi jaringan |
+
+[TERVERIFIKASI: backend/blockchain/tests/postgresAdapter.integration.ts] Pengujian memanggil fungsi aplikasi tanpa perubahan, termasuk hashNewRecord, checkRecord, applyProviderSettlement dan recordChainChange. Konfirmasi sintetis diikuti pencabutan menjaga kunci kontrak dan menolak konfirmasi kembali. Webhook diuji dua kali berurutan. Persaingan dua webhook PostgreSQL masih perlu diuji. Skema tes hanya subset dan belum membuktikan proteksi trigger, TLS eksternal, Supabase 17, atau deployment Sepolia.
+
+## 6. Dari staging sampai hanya frontend lokal
 
 Urutan usulan setelah persetujuan tahap terkait.
 
-1. **Lanjutkan DB-02 dengan adaptor lokal.** Jalankan fixture yang sama melalui driver Node untuk SQLite dan PostgreSQL terisolasi. Bandingkan hash, kunci kontrak, urutan audit, bentuk JSON, status dan saldo sebelum beralih. Nol perbedaan tak terjelaskan. Uji nominal batas atas, NULL, banyak alokasi, dua request paralel, rollback dan pemulihan. Hindari dua sistem menerima penulisan nyata bersamaan.
+1. **DB-04 skema terisolasi.** Ulangi pengujian melalui skema 16 tabel dan proteksi trigger lengkap. Bandingkan hash, kunci kontrak, urutan audit, bentuk JSON, status dan saldo sebelum beralih. Nol perbedaan tak terjelaskan. Uji nominal batas atas, NULL, banyak alokasi, dua request paralel, rollback dan pemulihan. Hindari dua sistem menerima penulisan nyata bersamaan.
 2. **Staging privat.** Verifikasi izin skema, isolasi Auth/Storage, backup dan restore. Gunakan pasangan identitas serta bukti buatan khusus staging. Uji ulang T1, T3, T7, termasuk kegagalan Storage, RPC, dan DB setelah receipt. Pastikan data lama tidak ikut dalam daftar retry.
 3. **Express di server.** [TERVERIFIKASI: backend/package.json:4, backend/blockchain/index.ts:33–34,63–116,246–253] Jalankan npm start di layanan Node persisten dengan HTTPS, port sesuai host, trust proxy dan origin yang spesifik. Gunakan satu penulis blockchain per signer karena antrean nonce hanya dalam proses di `backend/blockchain/utils/web3.ts:192–205`. Simpan kunci hanya di server. Pisahkan owner dari registrar.
 4. **Sepolia setelah persetujuan deploy.** [TERVERIFIKASI: backend/blockchain/models/db.ts:89–107,228–238, backend/blockchain/utils/web3.ts:250–284] Baris transaksi tidak menyimpan chain ID atau alamat kontrak. Probe memeriksa keberadaan kode, tidak menjamin identitas bytecode. Ikat lingkungan ke satu jaringan dan deployment. Pastikan chain ID 11155111, alamat, bytecode, owner, registrar dan dana uji sesuai sebelum membuka penulisan. Jika salah, hentikan penulisan. Verifikasi kontrak di explorer. Uji satu laporan fiktif, receipt, verifikasi independen, pencabutan owner dan rekonsiliasi. Jangan menulis identitas atau alasan privat ke event. [Sepolia adalah testnet](https://ethereum.org/developers/docs/networks/).

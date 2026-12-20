@@ -1,5 +1,7 @@
 # Active Task / Recovery Checkpoint
 
+**2026-12-20 · Phase 4.5 DB-03** [TERVERIFIKASI: basis 22707a5, docs/PHASE_4_5_AUDIT.md §5] Adapter pg eksplisit lulus T1 168/168, PostgreSQL lokal 12/12, T3 27/27. Server tetap SQLite. Berikutnya DB-04 skema terisolasi setelah persetujuan dan review D0. Hindari deploy dan jangan salin arsip lokal ke staging.
+
 **2026-12-20 · Phase 4.5 DB-01 dan DB-02** [TERVERIFIKASI: docs/PHASE_4_5_AUDIT.md, 8cf8af7] Audit lokal selesai, T1 165/165 dan T3 27/27. Empat laporan arsip tidak layak registrasi baru. Pengguna memilih staging dan demo Sepolia sintetis terpisah. Uji psql sintetis 7/7 dan kontrol negatif 6/6 lulus. Berikutnya adaptor Node terisolasi setelah persetujuan. Belum ada perubahan DB aktif atau deploy.
 
 **2026-12-20 · Phase 4 · integritas penyaluran** — [TERVERIFIKASI: a2f07e5 + diff, T1–T3, curl] Validasi nama dan ID sebelum unggah serta saat transaksi. Input manual tetap didukung. API 165/165, UI 20/20, kontrak 27/27. Berikutnya review silang D0 sebelum merge.

@@ -1,5 +1,10 @@
 # Session Log
 
+## 2026-12-20 — Phase 4.5 DB-03 · adapter PostgreSQL
+- [TERVERIFIKASI: backend/package.json, backend/package-lock.json] pg dan @types/pg 8.23.1 terpasang. Binding sqlite3 dibangun ulang setelah instalasi tanpa skrip. npm ci terisolasi dan audit backend lulus.
+- [TERVERIFIKASI: backend/blockchain/models/db.ts, backend/blockchain/models/postgresAdapter.ts] Pool eksplisit, parameter terikat, parser lokal dan transaksi memakai satu klien. Default tetap SQLite.
+- [TERVERIFIKASI: docs/PHASE_4_5_AUDIT.md §5] TypeScript, T1 168/168, integrasi pg 12/12, T3 dan gas 27/27, curl 401/403/400/409/201. Tidak ada perubahan kontrak, aturan hash, DB aktif, atau transaksi publik.
+
 ## 2026-12-20 — Phase 4.5 DB-01 · audit sebelum migrasi
 - [TERVERIFIKASI: docs/PHASE_4_5_AUDIT.md] Tree 4f7f7f4 identik dengan main 8cf8af7. T1 165/165, T3 27/27. Supabase hanya dibaca metadatanya.
 - SQLite readOnly menunjukkan tiga MISMATCH berstatus bukti REJECTED, satu MATCH tanpa lampiran. Tidak ada yang lolos canRegisterReport. Penyebab selisih belum diketahui.
