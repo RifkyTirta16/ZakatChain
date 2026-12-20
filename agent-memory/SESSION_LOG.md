@@ -1,5 +1,26 @@
 # Session Log
 
+## 2026-12-20 — DOC2 #33 · Integrasi dari 79a2bb6
+- [TERVERIFIKASI: git merge-base dan perbandingan isi Git] Peta e85292d, explorer 4acd7b0, distribusi 18c96c4, pembayaran 8ccf555, transaksi efc6527. Perbedaan lintas branch hanya pada dokumentasi dan memori.
+- [TERVERIFIKASI: npm test, tsc, lint, build, Hardhat] API 164/164, frontend 17/17, kontrak 27/27 dan laporan gas 27/27. Tidak ada perubahan Solidity, implementasi hash atau skema.
+- [TERVERIFIKASI: curl, Chromium] HTTP 200/400/401/403 di loopback. Tiga halaman tampil pada 390 dan 1366 px dengan API simulasi. Tidak menguji layanan eksternal.
+
+## 2026-12-20 — DOC2 #33 backend #2 · 79a2bb6
+- [TERVERIFIKASI: git diff, wc -l] backend/blockchain/controllers/transactionController.ts 735 → 324 baris. backend/blockchain/services/chainSyncService.ts mengatur rekonsiliasi dan pencabutan, backend/blockchain/services/chainWriteService.ts menangani antrean, receipt dan perubahan status dengan audit.
+- [TERVERIFIKASI: npx tsc --noEmit, npm test] TypeScript lulus. Daftar 164 tes backend sama sebelum dan sesudah dan semua lulus. Hardhat dalam memori 27/27. Berkas kontrak, hash, rute dan middleware tidak berubah.
+- [TERVERIFIKASI: curl] Loopback dengan SQLite sementara dan AMIL fiktif: daftar 200, ID salah 400, tanpa sesi 401, reconcile dan revoke 403. Tidak ada deploy jaringan. Review silang tertunda.
+## 2026-12-20 — DOC2 · Modularisasi `paymentController.ts` (`refactor/payment-controller-modularization`)
+- [TERVERIFIKASI: origin/main 79a2bb6, wc -l, npx tsc --noEmit, paymentWebhook+paymentIntegrity+apiIntegration 31/31, backend npm test 164/164] Memecah `backend/blockchain/controllers/paymentController.ts` (735 -> 296 baris) ke `utils/paymentHelpers.ts` (222), `controllers/paymentSandboxController.ts` (127), dan `controllers/paymentAdminController.ts` (153) serta memperbarui `routes/paymentRoutes.ts` tanpa mengubah path/alias, RBAC, HMAC/replay, maupun settlement atomik.
+- [TERVERIFIKASI: AGENTS.md, ARCHITECTURE.md, agent-memory/ARCHITECTURE.md] Peta berkas dan catatan `DOC2` disinkronkan.
+## 2026-12-19 — DOC2 · Modularisasi `PovertyMapping.tsx` (`refactor/poverty-mapping-modularization`)
+- [TERVERIFIKASI: origin/main 79a2bb6, wc -l, npx tsc -b, oxlint 0/0 pada 97 berkas, vite build 1.99s, npm test 17/17] Memecah `frontend/src/pages/PovertyMapping.tsx` (654 -> 168 baris) ke custom hook `frontend/src/hooks/usePovertyMapping.ts` (206 baris) dan 4 komponen presentasional `<200` baris (`PovertySummarySection.tsx` 110, `PovertyFilterToolbar.tsx` 133, `PovertyMapCanvas.tsx` 169, `PovertyPriorityList.tsx` 104) dengan seluruh perilaku dan invariant level/cakupan BPS tetap terjaga.
+- [TERVERIFIKASI: AGENTS.md, ARCHITECTURE.md, agent-memory/ARCHITECTURE.md] Peta berkas dan catatan `DOC2` disinkronkan; commit lokal tanpa push.
+## 2026-12-19 — DOC2 · Modularisasi `OnChainExplorer.tsx` (`refactor/onchain-explorer-modularization`)
+- [TERVERIFIKASI: origin/main 79a2bb6, wc -l, npx tsc -b, oxlint 0/0 pada 96 berkas, vite build, npm test 17/17] Memecah `frontend/src/pages/OnChainExplorer.tsx` (615 -> 164 baris) ke custom hook `frontend/src/hooks/useExplorerActions.ts` (256 baris) dan 3 komponen presentasional `<200` baris (`ExplorerVerificationCard.tsx` 118, `ExplorerRevokePanel.tsx` 55, `ExplorerTransactionsTable.tsx` 180) dengan seluruh status `badgeStatus.ts`, RBAC Admin, dan `ON_CHAIN_NOTE` tetap terjaga.
+## 2026-12-19 — DOC2 · Modularisasi `NewDistributionRecord.tsx` (`refactor/distribution-record-modularization`)
+- [TERVERIFIKASI: origin/main 79a2bb6, wc -l, npx tsc -b, oxlint 0/0 pada 98 berkas, vite build, npm test 17/17] Memecah `frontend/src/pages/NewDistributionRecord.tsx` (773 -> 150 baris) ke custom hook `frontend/src/hooks/useDistributionForm.ts` (259 baris), util murni `frontend/src/components/distribution/distributionFormUtils.ts` (144 baris), dan 4 komponen presentasional `<200` baris (`DistributionBasicFields.tsx` 163, `DistributionRegionSection.tsx` 182, `DistributionProofUploader.tsx` 108, `DistributionResultBanner.tsx` 87) dengan seluruh invariant draf privat, validasi alokasi multi-wilayah, dan finalisasi bukti wajib tetap terjaga.
+- [TERVERIFIKASI: AGENTS.md, ARCHITECTURE.md, agent-memory/ARCHITECTURE.md] Peta berkas dan catatan `DOC2` disinkronkan.
+
 ## 2026-12-19 — SE3 #27 · Verifikasi live bucket privat Supabase Storage, matriks 5 peran & fallback lokal (`083d859`)
 - [TERVERIFIKASI: Supabase MCP execute_sql/get_advisors, T1 proofStorage+upload 17/17, TESTING.md, KNOWN_ISSUES.md, PROJECT_STATE.md, HANDOVER.md] Membuat bucket privat `zakat-proofs-staging` (`public: false`, 5 MB, MIME `jpeg/png/pdf`, RLS aktif, `0` policy publik) dan menjalankan uji live T7 terisolasi: unggah PNG sintetis `201` (`file_hash` cocok), akses langsung publik/`anon`/JWT `USER` ditolak (`400`, list `[]`), matriks 5 peran backend lulus (`Anonim 401`, `USER 403`, `AMIL 200/403`, `AUDITOR & ADMIN 200/200`), verifikasi SHA-256 remote `200`, audit `GET /api/proofs/orphans` baca-saja (`3 -> 3`, `0` hapus), simulasi gagal bucket (`503` / `?includeRemote=false` `200`), dan fallback `supabase -> local` tanpa mengubah `proof_url`. Seluruh berkas `/tmp/zakat-se3-live` dihapus bersih. Siap review Anggota B untuk D0.
 

@@ -1,28 +1,14 @@
 import { Request, Response } from 'express';
-import { ethers } from 'ethers';
-import {
-  canRegisterReport, prepareProofCheck, matchesRecord, createAuditSalt, hashNewRecord, PUBLIC_REVOKE_REASON,
-} from '../utils/recordIntegrity.js';
+import { createAuditSalt, hashNewRecord } from '../utils/recordIntegrity.js';
+import { registerCommittedReport } from '../services/chainWriteService.js';
+import { reconcileSingleTransaction, reconcileBatch, revokeReport } from '../services/chainSyncService.js';
 import { RevokeReportSchema, TransactionSchema, formatIssues, parsePagination } from '../utils/validation.js';
-import {
-  enqueueChainWrite,
-  getBlockchainProvider,
-  getBlockchainWallet,
-  getZakatContract,
-  withTimeout,
-  type ZakatContract,
-} from '../utils/web3.js';
 import { ProofStorageError, saveProof } from '../utils/proofStorage.js';
 import { runInTransaction } from '../models/db.js';
 import { DraftConflict, finishDraft } from './distributionDraftController.js';
 import { requireAuditLog } from '../utils/auditLogger.js';
 
 const escapeLike = (value: string) => value.replace(/[\\%_]/g, (match) => `\\${match}`);
-
-const CHAIN_READ_TIMEOUT_MS = 8000;
-const parsedWaitTimeout = Number(process.env.CHAIN_TX_WAIT_TIMEOUT_MS);
-const CHAIN_TX_WAIT_TIMEOUT_MS =
-  Number.isFinite(parsedWaitTimeout) && parsedWaitTimeout >= 5000 ? parsedWaitTimeout : 45_000;
 
 export const getTransactions = async (req: Request, res: Response) => {
   const { db } = req;
@@ -177,60 +163,6 @@ export const getTransactionDetail = async (req: Request, res: Response) => {
   }
 };
 
-type ChainChange = {
-  id: number;
-  hash: string;
-  status: 'PENDING_BLOCKCHAIN' | 'CONFIRMED' | 'REVOKED';
-  action: string;
-  txHash?: string | null;
-  block?: number | null;
-  reason?: string;
-  reconciled?: boolean;
-};
-
-// Never keep a SQL transaction open during an RPC call. Each local transition
-// commits together with its audit entry, even when the receipt arrives later.
-async function recordChainChange(req: Request, change: ChainChange) {
-  const { db } = req;
-  const verify = change.status === 'REVOKED' ? null : await prepareProofCheck(db, change.id);
-  await runInTransaction(db, async () => {
-    const row = await db.get('SELECT * FROM transactions WHERE id = ?', [change.id]);
-    if (!row || row.audit_hash !== change.hash || row.blockchain_status === 'REVOKED') {
-      throw new Error('Report changed during chain operation');
-    }
-    if (change.status === 'PENDING_BLOCKCHAIN' && row.blockchain_status === 'CONFIRMED') {
-      throw new Error('Cannot downgrade a confirmed report');
-    }
-    if (change.status === 'REVOKED') {
-      await db.run(
-        `UPDATE transactions SET blockchain_status = 'REVOKED', proof_status = 'REJECTED',
-           proof_rejection_reason = COALESCE(?, proof_rejection_reason), revoke_reason = COALESCE(?, revoke_reason),
-           revoke_tx_hash = COALESCE(?, revoke_tx_hash) WHERE id = ?`,
-        [change.reason ?? null, change.reason ?? null, change.txHash ?? null, change.id]
-      );
-    } else {
-      if (row.proof_status === 'REJECTED' || !verify || !matchesRecord(await verify(row))) {
-        throw new Error('Report no longer eligible for registration');
-      }
-      await db.run(
-        `UPDATE transactions SET blockchain_status = ?, tx_hash = COALESCE(?, tx_hash),
-           block_number = COALESCE(?, block_number), is_reconciled = COALESCE(?, is_reconciled) WHERE id = ?`,
-        [change.status, change.txHash ?? null, change.block ?? null, change.reconciled ? 1 : null, change.id]
-      );
-    }
-    await requireAuditLog(req, change.action, 'TRANSACTION', change.id, row.blockchain_status, change.status);
-  });
-}
-
-async function checkBeforeRegistration(req: Request, id: number, hash: string) {
-  const row = await req.db.get('SELECT * FROM transactions WHERE id = ?', [id]);
-  if (!row || row.audit_hash !== hash || row.proof_status === 'REJECTED' ||
-      row.blockchain_status === 'REVOKED' || row.blockchain_status === 'CONFIRMED' ||
-      !await canRegisterReport(req.db, row)) {
-    throw new Error('Report changed while waiting to register');
-  }
-}
-
 export const createTransaction = async (req: Request, res: Response) => {
   const { db } = req;
   const file = req.file as Express.Multer.File | undefined;
@@ -325,44 +257,7 @@ export const createTransaction = async (req: Request, res: Response) => {
 
     // The committed report now owns the uploaded proof, even if RPC fails.
     persisted = null;
-    let blockchainStatus = 'PENDING_BLOCKCHAIN';
-    let txHash: string | null = null;
-
-    try {
-      await enqueueChainWrite(async () => {
-        const provider = getBlockchainProvider();
-        try {
-          const wallet = getBlockchainWallet(provider);
-          if (!wallet) throw new Error('Blockchain signer is not configured');
-          const contract = getZakatContract(provider);
-          const walletContract = contract.connect(wallet) as ZakatContract;
-
-          const formattedHash = ethers.id(audit_hash_hex);
-          const signerAddress = await wallet.getAddress();
-          const nonce = await provider.getTransactionCount(signerAddress, 'pending');
-          await checkBeforeRegistration(req, transactionId, audit_hash_hex);
-          const tx = await walletContract.registerReport(formattedHash, transactionId, { nonce });
-          txHash = tx.hash;
-          await recordChainChange(req, {
-            id: transactionId, hash: audit_hash_hex, status: 'PENDING_BLOCKCHAIN', txHash, action: 'REGISTER_SUBMITTED',
-          });
-          const receipt = await withTimeout(tx.wait(), CHAIN_TX_WAIT_TIMEOUT_MS, 'registerReport tx.wait');
-          if (!receipt || receipt.status !== 1) {
-            throw new Error('Blockchain transaction was not confirmed');
-          }
-
-          await recordChainChange(req, {
-            id: transactionId, hash: audit_hash_hex, status: 'CONFIRMED', txHash,
-            block: receipt.blockNumber, action: 'REGISTER_CONFIRMED',
-          });
-          blockchainStatus = 'CONFIRMED';
-        } finally {
-          provider.destroy();
-        }
-      });
-    } catch (blockchainError: any) {
-      console.error(`[BLOCKCHAIN CONNECTION ERROR] ${blockchainError?.message}`);
-    }
+    const { blockchainStatus, txHash } = await registerCommittedReport(req, transactionId, audit_hash_hex);
 
     res.status(201).json({
       id: transactionId,
@@ -382,244 +277,30 @@ export const createTransaction = async (req: Request, res: Response) => {
   }
 };
 
-interface ReconcileOutcome {
-  statusCode: number;
-  body: Record<string, unknown>;
-}
-
-const reconcileSingleTransaction = async (
-  db: any,
-  req: Request,
-  numericId: number
-): Promise<ReconcileOutcome> => {
-  const transaction = await db.get(
-    'SELECT * FROM transactions WHERE id = ?',
-    [numericId]
-  );
-  if (!transaction) return { statusCode: 404, body: { error: 'Transaction not found' } };
-  if (transaction.proof_status === 'REJECTED' || transaction.blockchain_status === 'REVOKED') {
-    return {
-      statusCode: 409,
-      body: { error: 'Transaksi berstatus ditolak atau dicabut tidak dapat dicatat ke blockchain' },
-    };
-  }
-  if (!transaction.audit_hash) {
-    return { statusCode: 409, body: { error: 'Transaction has no audit hash' } };
-  }
-
-  if (!await canRegisterReport(db, transaction)) {
-    return { statusCode: 409, body: { error: 'Integritas laporan tidak dapat dikonfirmasi.' } };
-  }
-  const ref = { id: numericId, hash: transaction.audit_hash };
-  let provider: ReturnType<typeof getBlockchainProvider> | null = null;
-  try {
-    provider = getBlockchainProvider();
-    const wallet = getBlockchainWallet(provider);
-    if (!wallet) return { statusCode: 503, body: { error: 'Blockchain signer is not configured' } };
-    const contract = getZakatContract(provider);
-    const formattedHash = ethers.id(transaction.audit_hash);
-
-    let reportInfo: [boolean, bigint, boolean];
-    try {
-      reportInfo = await withTimeout(contract.verifyReport(formattedHash), CHAIN_READ_TIMEOUT_MS, 'verifyReport');
-    } catch (readError: any) {
-      console.error(`[RECONCILIATION READ ERROR] ${readError?.message}`);
-      return { statusCode: 502, body: { error: 'Could not reach the blockchain; transaction remains retryable' } };
-    }
-
-    if (reportInfo[0]) {
-      if (reportInfo[2]) {
-        await recordChainChange(req, { ...ref, action: 'RECONCILE_SYNC_REVOKED', status: 'REVOKED' });
-        return {
-          statusCode: 409,
-          body: { error: 'Laporan sudah dicabut di smart contract', blockchain_status: 'REVOKED' },
-        };
-      }
-
-      let confirmedHash: string | null = transaction.tx_hash || null;
-      let blockNumber: number | null = null;
-      if (!confirmedHash) {
-        try {
-          const currentBlock = await withTimeout(provider.getBlockNumber(), 4000, 'getBlockNumber');
-          const fromBlock = Math.max(0, currentBlock - 50_000);
-          const logs = await contract.queryFilter(
-            (contract as any).filters.ReportRegistered(formattedHash),
-            fromBlock,
-            currentBlock
-          );
-          const matchingLog = logs.find(
-            (log: any) => log.args?.reportId?.toString() === String(transaction.id)
-          );
-          if (matchingLog) {
-            confirmedHash = matchingLog.transactionHash;
-            blockNumber = matchingLog.blockNumber;
-          }
-        } catch (logError: any) {
-          console.error(`[RECONCILIATION LOG ERROR] ${logError?.message}`);
-        }
-      }
-
-      if (!confirmedHash) {
-        return {
-          statusCode: 409,
-          body: { error: 'Report exists on-chain but its transaction hash could not be identified' },
-        };
-      }
-
-      await recordChainChange(req, {
-        ...ref, status: 'CONFIRMED', action: 'RECONCILE_TRANSACTION',
-        txHash: confirmedHash, block: blockNumber, reconciled: true,
-      });
-      return {
-        statusCode: 200,
-        body: {
-          message:
-            transaction.blockchain_status === 'CONFIRMED'
-              ? 'Transaction is already reconciled'
-              : 'Transaction already verified on blockchain',
-          tx_hash: confirmedHash,
-          blockchain_status: 'CONFIRMED',
-          blockchain_timestamp: reportInfo[1].toString(),
-        },
-      };
-    }
-
-    // Not confirmed on-chain yet: check any prior in-flight tx hash before submitting a new write
-    // so Sepolia mempool delays do not trigger duplicate nonce+1 reverts.
-    if (transaction.tx_hash) {
-      const existingReceipt = await withTimeout(
-        provider.getTransactionReceipt(transaction.tx_hash),
-        CHAIN_READ_TIMEOUT_MS,
-        'reconcile getTransactionReceipt'
-      );
-      if (existingReceipt && existingReceipt.status === 1) {
-        // A successful transaction alone cannot prove registration of this hash.
-        return { statusCode: 409, body: { error: 'Receipt tersedia tetapi hash belum ditemukan di kontrak.' } };
-      }
-
-      const inFlight = await withTimeout(
-        provider.getTransaction(transaction.tx_hash),
-        CHAIN_READ_TIMEOUT_MS,
-        'reconcile getTransaction'
-      );
-      if (inFlight && inFlight.blockNumber === null) {
-        return {
-          statusCode: 409,
-          body: {
-            error: 'Transaksi sebelumnya masih menunggu konfirmasi di mempool Ethereum. Coba lagi beberapa saat.',
-            tx_hash: transaction.tx_hash,
-            blockchain_status: 'PENDING_BLOCKCHAIN',
-          },
-        };
-      }
-    }
-
-    // Serialize write via mutex with explicit pending nonce.
-    const txResult = await enqueueChainWrite(async () => {
-      const writeProvider = getBlockchainProvider();
-      try {
-        const writeWallet = getBlockchainWallet(writeProvider);
-        if (!writeWallet) throw new Error('Blockchain signer is not configured');
-        const writeContract = getZakatContract(writeProvider).connect(writeWallet) as ZakatContract;
-        const signerAddress = await writeWallet.getAddress();
-        const nonce = await writeProvider.getTransactionCount(signerAddress, 'pending');
-        await checkBeforeRegistration(req, numericId, transaction.audit_hash);
-        await requireAuditLog(req, 'RECONCILE_REQUESTED', 'TRANSACTION', numericId, transaction.blockchain_status, null);
-        const tx = await writeContract.registerReport(formattedHash, numericId, { nonce });
-        await recordChainChange(req, {
-          ...ref, status: 'PENDING_BLOCKCHAIN', action: 'RECONCILE_SUBMITTED', txHash: tx.hash,
-        });
-        const receipt = await withTimeout(tx.wait(), CHAIN_TX_WAIT_TIMEOUT_MS, 'reconcile tx.wait');
-        if (!receipt || receipt.status !== 1) {
-          throw new Error('Blockchain transaction was not confirmed');
-        }
-        await recordChainChange(req, {
-          ...ref, status: 'CONFIRMED', action: 'RECONCILE_TRANSACTION',
-          txHash: tx.hash, block: receipt.blockNumber, reconciled: true,
-        });
-        return tx.hash as string;
-      } finally {
-        writeProvider.destroy();
-      }
-    });
-
-    return {
-      statusCode: 200,
-      body: {
-        message: 'Transaction reconciled successfully',
-        tx_hash: txResult,
-        blockchain_status: 'CONFIRMED',
-      },
-    };
-  } catch (error: any) {
-    console.error(`[RECONCILIATION ERROR] ${error?.message}`);
-    return {
-      statusCode: 502,
-      body: { error: 'Reconciliation failed; transaction remains retryable' },
-    };
-  } finally {
-    provider?.destroy();
-  }
-};
-
 export const reconcileTransaction = async (req: Request, res: Response) => {
   const { id } = req.params;
-  const { db } = req;
 
   if (!id || Array.isArray(id) || !/^\d+$/.test(id) || Number(id) < 1) {
     return res.status(400).json({ error: 'A valid transaction ID is required' });
   }
-  const outcome = await reconcileSingleTransaction(db, req, Number(id));
+  const outcome = await reconcileSingleTransaction(req, Number(id));
   res.status(outcome.statusCode).json(outcome.body);
 };
 
 export const reconcileTransactionsBatch = async (req: Request, res: Response) => {
-  const { db } = req;
   const rawIds = req.body?.ids;
   const rawLimit = Number(req.body?.limit);
   const limit = Number.isInteger(rawLimit) && rawLimit > 0 ? Math.min(rawLimit, 20) : 10;
 
-  let targetIds: number[] = [];
+  let targetIds: number[] | undefined;
   try {
     if (Array.isArray(rawIds)) {
       if (rawIds.length > 20 || !rawIds.every((v) => Number.isSafeInteger(Number(v)) && Number(v) > 0)) {
         return res.status(400).json({ error: 'ids harus berupa daftar maksimal 20 ID transaksi valid' });
       }
       targetIds = Array.from(new Set(rawIds.map((v) => Number(v))));
-    } else {
-      const pendingRows: Array<{ id: number }> = await (db as any).all(
-        `SELECT id FROM transactions
-         WHERE COALESCE(proof_status, 'PENDING') != 'REJECTED'
-           AND proof_url IS NOT NULL AND file_hash IS NOT NULL
-           AND COALESCE(blockchain_status, '') != 'REVOKED'
-           AND COALESCE(blockchain_status, '') != 'CONFIRMED'
-         ORDER BY id ASC
-         LIMIT ?`,
-        [limit]
-      );
-      targetIds = pendingRows.map((r) => r.id);
     }
-
-    const results: Array<{ id: number; ok: boolean; statusCode: number; blockchain_status?: unknown; error?: unknown }> = [];
-    let confirmed = 0;
-    let failed = 0;
-
-    for (const txId of targetIds) {
-      const outcome = await reconcileSingleTransaction(db, req, txId);
-      const ok = outcome.statusCode === 200;
-      if (ok) confirmed += 1;
-      else failed += 1;
-      results.push({
-        id: txId,
-        ok,
-        statusCode: outcome.statusCode,
-        blockchain_status: outcome.body.blockchain_status,
-        error: outcome.body.error,
-      });
-    }
-
-    await requireAuditLog(req, 'RECONCILE_BATCH', 'TRANSACTION', null, null, `attempted:${targetIds.length},confirmed:${confirmed}`);
-    res.json({ attempted: targetIds.length, confirmed, failed, results });
+    res.json(await reconcileBatch(req, targetIds, limit));
   } catch (error: any) {
     console.error('[BATCH RECONCILE ERROR]', error?.message);
     res.status(500).json({ error: 'Batch reconciliation failed' });
@@ -628,7 +309,6 @@ export const reconcileTransactionsBatch = async (req: Request, res: Response) =>
 
 export const revokeTransactionOnChain = async (req: Request, res: Response) => {
   const { id } = req.params;
-  const { db } = req;
 
   if (!id || Array.isArray(id) || !/^\d+$/.test(id) || Number(id) < 1) {
     return res.status(400).json({ error: 'A valid transaction ID is required' });
@@ -639,97 +319,6 @@ export const revokeTransactionOnChain = async (req: Request, res: Response) => {
   }
 
   const numericId = Number(id);
-  const { reason } = parsed.data;
-  let provider: ReturnType<typeof getBlockchainProvider> | null = null;
-
-  try {
-    const transaction = await (db as any).get(
-      'SELECT id, audit_hash, blockchain_status, proof_status FROM transactions WHERE id = ?',
-      [numericId]
-    );
-    if (!transaction) return res.status(404).json({ error: 'Transaction not found' });
-    if (!transaction.audit_hash) return res.status(409).json({ error: 'Transaction has no audit hash' });
-    if (transaction.blockchain_status === 'REVOKED') {
-      return res.status(409).json({ error: 'Laporan sudah dicabut di blockchain' });
-    }
-
-    provider = getBlockchainProvider();
-    const wallet = getBlockchainWallet(provider);
-    if (!wallet) return res.status(503).json({ error: 'Blockchain signer is not configured' });
-
-    const contract = getZakatContract(provider);
-    const formattedHash = ethers.id(transaction.audit_hash);
-
-    const reportInfo: [boolean, bigint, boolean] = await withTimeout(
-      contract.verifyReport(formattedHash),
-      CHAIN_READ_TIMEOUT_MS,
-      'revoke verifyReport'
-    );
-    if (!reportInfo[0]) {
-      return res.status(409).json({ error: 'Hash laporan belum tercatat di smart contract sehingga tidak dapat dicabut' });
-    }
-    if (reportInfo[2]) {
-      await recordChainChange(req, {
-        id: numericId, hash: transaction.audit_hash, status: 'REVOKED', action: 'REVOKE_ON_CHAIN', reason,
-      });
-      return res.json({ message: 'Status pencabutan disinkronkan dari smart contract', blockchain_status: 'REVOKED' });
-    }
-
-    const signerAddress = await wallet.getAddress();
-    try {
-      const contractOwner = await withTimeout(
-        contract.owner(),
-        CHAIN_READ_TIMEOUT_MS,
-        'revoke contract.owner'
-      );
-      if (contractOwner.toLowerCase() !== signerAddress.toLowerCase()) {
-        return res.status(403).json({
-          error:
-            'Signer server bukan owner kontrak ZakatVerify. Lakukan revokeReport melalui dompet owner (cold/multisig), lalu panggil ulang endpoint ini untuk menyinkronkan status REVOKED.',
-          code: 'OWNER_AUTHORITY_REQUIRED',
-        });
-      }
-    } catch {
-      return res.status(503).json({
-        error: 'Pemilik kontrak belum dapat diverifikasi. Coba lagi nanti.',
-        code: 'CHAIN_OWNER_UNAVAILABLE',
-      });
-    }
-
-    const revokeTxHash = await enqueueChainWrite(async () => {
-      const writeProvider = getBlockchainProvider();
-      try {
-        const writeWallet = getBlockchainWallet(writeProvider);
-        if (!writeWallet) throw new Error('Blockchain signer is not configured');
-        const walletContract = getZakatContract(writeProvider).connect(writeWallet) as ZakatContract;
-        const signerAddress = await writeWallet.getAddress();
-        const nonce = await writeProvider.getTransactionCount(signerAddress, 'pending');
-        await requireAuditLog(req, 'REVOKE_REQUESTED', 'TRANSACTION', numericId, transaction.blockchain_status, null);
-        const tx = await walletContract.revokeReport(formattedHash, PUBLIC_REVOKE_REASON, { nonce });
-        const receipt = await withTimeout(tx.wait(), CHAIN_TX_WAIT_TIMEOUT_MS, 'revokeReport tx.wait');
-        if (!receipt || receipt.status !== 1) {
-          throw new Error('Transaksi pencabutan di blockchain gagal dikonfirmasi');
-        }
-        return tx.hash as string;
-      } finally {
-        writeProvider.destroy();
-      }
-    });
-
-    await recordChainChange(req, {
-      id: numericId, hash: transaction.audit_hash, status: 'REVOKED', action: 'REVOKE_ON_CHAIN',
-      txHash: revokeTxHash, reason,
-    });
-
-    res.json({
-      message: 'Laporan berhasil dicabut secara permanen di smart contract',
-      revoke_tx_hash: revokeTxHash,
-      blockchain_status: 'REVOKED',
-    });
-  } catch (error: any) {
-    console.error(`[REVOKE ON CHAIN ERROR] ${error?.message}`);
-    res.status(502).json({ error: 'Gagal mencabut laporan di blockchain' });
-  } finally {
-    provider?.destroy();
-  }
+  const outcome = await revokeReport(req, numericId, parsed.data.reason);
+  return res.status(outcome.statusCode).json(outcome.body);
 };

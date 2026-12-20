@@ -61,12 +61,15 @@ Backend (Express 5 + TS via tsx, port 5000, prefix /api, ESM "type: module"):
 - backend/blockchain/index.ts          entry server
 - backend/blockchain/routes/*.ts       endpoint
 - backend/blockchain/controllers/*.ts  logika (admin, anomaly, audit, auth, campaign, dashboard,
-                                       donation, explorer, export, mapping, mustahik, payment,
+                                       donation, explorer, export, mapping, mustahik,
+                                       payment, paymentSandbox, paymentAdmin,
                                        proof, public, reconciliation, transaction, user)
 - backend/blockchain/middleware/       auth.ts (authenticate, authorize, authorizeSelfOr),
                                        rateLimit.ts, upload.ts (multer)
 - backend/blockchain/models/db.ts      init SQLite + migrasi aditif (FK on, WAL on)
-- backend/blockchain/utils/            crypto.ts, validation.ts (Zod), web3.ts, auditLogger.ts, doku.ts, csv.ts
+- backend/blockchain/services/chainWriteService.ts  antrean tulis, nonce, receipt dan status SQLite bersama audit
+- backend/blockchain/services/chainSyncService.ts  rekonsiliasi tunggal/batch, pemeriksaan owner dan pencabutan
+- backend/blockchain/utils/            crypto.ts, validation.ts (Zod), web3.ts, auditLogger.ts, doku.ts, csv.ts, paymentHelpers.ts
 - backend/blockchain/utils/supabaseAuth.ts  autentikasi email Supabase dan pemetaan UUID ke akun lokal
 - backend/blockchain/controllers/distributionDraftController.ts  draf terenkripsi milik pembuat dan finalisasi atomik
 - backend/blockchain/controllers/profileController.ts  baca dan ubah kontak pemilik sesi
@@ -113,8 +116,17 @@ Frontend (React 19 + Vite 8 + Tailwind 3 + React Router 7 + TanStack Query + vie
                              PublicVerify, anomalies/, audit/, export/, proofs/, reconciliation/
 - frontend/src/components/   Analytics, admin/ (TransactionDetailDrawer, PaymentWebhookMonitor),
                              payment/ (UnifiedPaymentFlow, PaymentSuccessCard, DonationReceiptDrawer),
-                             auth/, dashboard/, ethereum/, layout/, mapping/,
+                             auth/, dashboard/,
+                             ethereum/ (inkl. ExplorerVerificationCard, ExplorerRevokePanel, ExplorerTransactionsTable),
+                             layout/,
+                             mapping/ (PovertySummarySection, PovertyFilterToolbar, PovertyMapCanvas,
+                                       PovertyPriorityList, ProvinceDetailCard, PovertyImportModal),
+                             distribution/ (DistributionBasicFields, DistributionRegionSection,
+                                            DistributionProofUploader, DistributionResultBanner, distributionFormUtils),
                              ui/ (inkl. SlideOverDrawer, PaginationBar, ErrorBoundary, badgeStatus)
+- frontend/src/hooks/        usePovertyMapping.ts (state, TanStack Query & bounds pemetaan kemiskinan)
+- frontend/src/hooks/        useExplorerActions.ts (kueri & aksi verifikasi/rekonsiliasi/pencabutan On-Chain Explorer)
+- frontend/src/hooks/        useDistributionForm.ts (state draf privat, validasi multi-wilayah & finalisasi bukti)
 - frontend/src/utils/        api.ts (axios), format.ts, regions.ts, cityCoords.ts, zakat.ts
 - frontend/src/components/DistributionDrafts.tsx  daftar dan pemilihan draf penyaluran privat
 - frontend/src/components/auth/MfaChallenge.tsx  pemasangan dan verifikasi dua langkah
