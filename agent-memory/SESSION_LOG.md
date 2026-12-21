@@ -1,5 +1,10 @@
 # Session Log
 
+## 2026-12-21 — OP2/OP3 · Aktivasi Railway
+- [TERVERIFIKASI: railway service status, docs/PHASE_4_5_AUDIT.md §15] Ekspor backend 6aa28d1 identik dengan c86b132. Deployment manual SUCCESS, Supabase staging dan Storage siap. Diff kontrak serta layanan blockchain terhadap 638bf5f kosong.
+- [TERVERIFIKASI: GET HTTPS, npm run dev, ss] Tanpa token 403. Lewat Vite, kampanye 200, profil dan bukti tanpa sesi 401, origin asing 404 sebelum dan sesudah penghentian layanan lokal. Antrean nol, RPC tetap nonaktif.
+- [TERVERIFIKASI: Dashboard Railway, stat] Token deploy dicabut, salinan impor dihapus, proxy privat 0600. Pemeriksaan HTTPS lulus kembali setelah pencabutan. Uji login dan unggah melalui Railway masih tertunda.
+
 ## 2026-12-21 — OP2/OP3 · Persiapan Railway tanpa kartu
 - [TERVERIFIKASI: 6aa28d1] backend/blockchain/models/runtimeDatabase.ts, backend/blockchain/index.ts, backend/blockchain/tests/runtimeDatabase.test.ts dan frontend/vite.config.ts menambah validasi Railway serta proxy lokal. Diff kontrak dan layanan chain terhadap 638bf5f kosong.
 - [TERVERIFIKASI: docs/PHASE_4_5_AUDIT.md §15] T1 176/176, PG 27/27, T2 20/20, kontrak dan gas masing-masing 27/27. TypeScript, lint, build, pemeriksaan bundel setelah build dan GET dari loopback ke staging lulus.
