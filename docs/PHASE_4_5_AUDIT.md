@@ -304,7 +304,22 @@ npm test
 
 [TERVERIFIKASI: npx tsc --noEmit, npm test, npm run test:postgres, npx hardhat compile --force, npm run test:gas, git diff 106cf43] T1 173/173, PostgreSQL lokal 27/27, T3 dan gas masing-masing 27/27. Host asing ditolak sebelum koneksi. Kode runtime tetap sama dan SQLite tetap bawaan. Status rilis HOLD sampai review D0 dan pemeriksaan lingkungan tujuan.
 
-## 15. Dari staging sampai hanya frontend lokal
+## 15. OP2 dan OP3 · Host Render untuk frontend lokal
+
+[TERVERIFIKASI: 463fc1e, backend/blockchain/models/runtimeDatabase.ts, backend/blockchain/index.ts, frontend/vite.config.ts] Mode Render mewajibkan PostgreSQL staging, bucket privat, origin tunggal `http://127.0.0.1:5173`, token proxy dan RPC nonaktif. Koneksi memakai Session Pooler Singapura port 5432 dengan dua koneksi maksimum per proses dan verifikasi CA. Koneksi langsung lama tetap untuk proses lokal. Setelah Enforce SSL diaktifkan pada proyek staging, pg_stat_ssl menunjukkan TLS 1.3 di sisi database dan startup memeriksa hak role, skema serta RLS.
+
+[TERVERIFIKASI: backend/blockchain/tests/runtimeDatabase.test.ts, npm test, npm run test:postgres, npm run test:gas, npx tsc, npm run lint, npm run build] T1 7 tes operasi dan 168 tes inti lulus. PostgreSQL lokal 27/27, frontend 20/20, kontrak dan gas 27/27. Proxy diuji dengan token sintetis. Kontrak, logika hash, layanan blockchain dan aturan pembayaran sama dengan 638bf5f. Pemeriksaan ini belum membuktikan deployment HTTPS.
+
+### Prosedur aktivasi staging
+
+1. Gunakan satu Web Service Node 24 bernama zakatchain-staging, paket Free, Singapura, root `backend`, branch `tirta/render-staging`, auto-deploy nonaktif. Build dengan `npm ci --include=dev` karena tsx dipakai saat startup. Jalankan `npm start`. Gunakan `/health` sebagai pemeriksaan liveness. Jika layanan meminta upgrade atau biaya, hentikan proses. [Batas Render Free](https://render.com/docs/free) mencakup tidur setelah 15 menit tanpa trafik.
+2. Atur NODE_ENV=staging, DATABASE_DRIVER=postgres, HOST=0.0.0.0, TRUST_PROXY=1. Render menyediakan PORT, RENDER dan RENDER_SERVICE_TYPE. Pertahankan ZC_PG_SCHEMA=zakatchain, PROOF_STORAGE_DRIVER=supabase, SUPABASE_PROOF_BUCKET=zc-staging-proofs dan BLOCKCHAIN_RPC_URL=http://127.0.0.1:1. Gunakan origin Vite di atas untuk CORS_ORIGIN, PUBLIC_FRONTEND_URL serta AUTH_REDIRECT_ORIGIN. Jangan pasang signer, alamat kontrak, DOKU atau URL database generik.
+3. Gunakan [fasilitas rahasia Render](https://render.com/docs/configure-environment-variables) untuk konfigurasi staging. ENV_FILE harus eksplisit dan ZC_PG_CA_FILE harus menunjuk sertifikat CA Supabase dengan path absolut. Pertahankan kunci enkripsi staging untuk membuka data yang sudah ada. Sediakan ZC_PROXY_TOKEN unik berupa 32 byte acak heksadesimal. Jangan memasukkan rahasia ke Git, argumen, log, atau variabel VITE_*.
+4. Pastikan GET /health mengembalikan 200, akses langsung /api, /uploads dan /health/ready tanpa token ditolak 403, serta readiness bertoken menunjukkan database, konfigurasi dan Storage ok. Blockchain tetap degraded. Periksa status komit di Render sebelum mengaktifkan proxy.
+5. Di luar repo, simpan JSON privat di `~/.config/zakatchain/render-proxy.json` dengan izin 0600. Isi target dengan origin HTTPS onrender.com milik layanan yang sudah diverifikasi dan token dengan nilai ZC_PROXY_TOKEN. Jalankan `npm run dev` dari frontend. Akses melalui 127.0.0.1:5173 saja. Pastikan kampanye mengembalikan 200 dan bukti tanpa sesi mendapat 401 sebelum menghentikan API lokal. Ulangi setelah port 5000 berhenti.
+6. Untuk kembali ke backend lokal, hentikan Vite dan nonaktifkan berkas proxy di luar repo. Mulai kembali backend dengan konfigurasi staging lokal yang disimpan terpisah, periksa kesiapan lalu jalankan ulang Vite. Hentikan layanan cloud jika diperlukan setelah memastikan tidak ada penulisan yang belum selesai. Gunakan hanya data sintetis. Rilis produksi, review D0 dan Sepolia tetap terpisah.
+
+## 16. Dari staging sampai hanya frontend lokal
 
 Urutan usulan setelah persetujuan tahap terkait.
 
