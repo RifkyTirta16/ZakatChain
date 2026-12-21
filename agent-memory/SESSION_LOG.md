@@ -1,5 +1,10 @@
 # Session Log
 
+## 2026-12-22 — Deploy ZakatVerify Sepolia & Integrasi Railway Staging
+- [TERVERIFIKASI: blockchain npm test 27/27, Etherscan V2, 4 tx Sepolia] Deploy `ZakatVerify.sol` ke Ethereum Sepolia (`11155111`) di `0x156c9910cb71de95C167a9731eE352A69E83fF5D` (tx `0xa36d5def364c97aa9680f009300b0753c053219e7e2d16b8515bf7f47644a975`, bytecode exact match), terverifikasi di Etherscan V2 (`#code`, `#readContract`); Sourcify gagal 404 karena API v1 deprecated di hardhat-verify 2.1.4.
+- [TERVERIFIKASI: setRegistrar, registerReport, revokeReport, staticCall] Memisahkan `owner()` (`0x32F54E7938a5d5d2652ee6a1f432Da6eF03F4f93`) dan hot-signer `registrar()` (`0xE803833cD5e1017DB45512CC13FBAb3DD26e24d4`, tersimpan privat 0600 di `~/.config/zakatchain/sepolia-registrar.env`). Smoke test sintetis non-PII lulus penuh termasuk penolakan revoke oleh registrar dan sticky revocation.
+- [TERVERIFIKASI: a4555c8, backend tsc + npm test 177/177, Railway deployment e6f41ede, live HTTPS] Memperbarui guard fail-closed di `backend/blockchain/models/runtimeDatabase.ts` + `runtimeDatabase.test.ts` untuk Sepolia ter-pin + registrar khusus di Railway, memasang env Sepolia (khusus registrar) + `frontend/.env.local` (publik baca-saja), dan memverifikasi live HTTPS Railway: `/health` 200, tanpa token 403, `/health/ready` 200 (`blockchain: healthy`), `/api/public/network` 200 (`Sepolia Testnet`), serta lookup explorer live ke Sepolia.
+
 ## 2026-12-21 — OP2/OP3 · Aktivasi Railway
 - [TERVERIFIKASI: railway service status, docs/PHASE_4_5_AUDIT.md §15] Ekspor backend 6aa28d1 identik dengan c86b132. Deployment manual SUCCESS, Supabase staging dan Storage siap. Diff kontrak serta layanan blockchain terhadap 638bf5f kosong.
 - [TERVERIFIKASI: GET HTTPS, npm run dev, ss] Tanpa token 403. Lewat Vite, kampanye 200, profil dan bukti tanpa sesi 401, origin asing 404 sebelum dan sesudah penghentian layanan lokal. Antrean nol, RPC tetap nonaktif.
