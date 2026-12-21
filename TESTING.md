@@ -311,6 +311,65 @@ Jika logout global gagal setelah sandi berubah, jangan ulangi reset otomatis. Es
 
 ### OP3 #32 · Latihan rilis, uji beban ringan & rollback terisolasi
 
+#### OP3 · Regresi backend dan dua versi lokal, 21 Desember 2026
+
+[TERVERIFIKASI: basis kandidat `56db171561c949e2c3fc1ce31126dcc66ec0d8c9`, pembanding `8cf8af7544845d5c33952bee2d049c376d985608`, Node 26.15.0, SQLite sementara, Express loopback dan stub JSON-RPC]
+
+| Pemeriksaan | Bukti tersensor |
+|---|---|
+| Baseline tanpa patch | TypeScript lulus, OP3 2/2, backend 169/169. |
+| Kandidat | TypeScript lulus, OP3 8/8, backend 175/175 (7 operasi dan 168 inti, 0 dilewati). Enam kasus baru mempertahankan isi DB dan berkas bukti kandidat tanpa menerbitkan target pemulihan. |
+| Penolakan baru | Sidik jari kunci berbeda, berkas bukti hilang, manifest tanpa bukti yang dirujuk DB, DB terpotong, DB hilang, serta pelanggaran FK sintetis meskipun checksum DB cocok. |
+| Latihan lintas versi | Satu skenario tambahan dijalankan terpisah dengan kedua arsip. Skema awal dari versi pembanding, 24 baca dan 6 callback identik pada kandidat menghasilkan 30 respons 200, satu kenaikan saldo dan satu event tambahan. P95 gabungan 219,7 ms. |
+| Pemulihan | Server versi pembanding membuka hasil pemulihan. Waktu sejak awal pemulihan hingga readiness 200 sebesar 984,7 ms pada pengulangan terakhir (sasaran DB1 ≤ 15 menit). Health dan daftar distribusi publik 200. Jumlah baris tujuh tabel, saldo, daftar hash transaksi dan isi bukti cocok dengan snapshot. |
+
+Helper latihan memeriksa sidik jari kunci, checksum DB dan bukti, integritas SQLite, foreign key, hubungan bukti lokal dengan laporan dan inventaris. Pemeriksaan DB bersifat baca-saja. Salinan dibuat di direktori baru dan diperiksa ulang sebelum server beralih. DB dan bukti kandidat tetap tersedia. Manifest berada di memori proses tes. Pencocokan sidik jari tidak menguji dekripsi seluruh data.
+
+**Batas hasil.** Snapshot dibuat tanpa penulis aktif. Saldo setelah pemulihan kembali dari 750.000 ke 500.000 sesuai snapshot. Event kandidat setelah snapshot tidak ikut dipulihkan. Jangan menyimpulkan RPO nol untuk transaksi setelah snapshot. Sebelum latihan staging, sepakati penghentian tulis dan rekonsiliasi event yang masuk sesudah snapshot bersama Reviewer B. Waktu lokal mengecualikan instalasi dan pergantian infrastruktur. Hasil hanya mencakup SQLite, berkas lokal dan dua versi backend dalam satu proses uji. Tidak ada provider aktif, PostgreSQL, Storage jarak jauh atau transaksi chain.
+
+#### OP3 · Rekonsiliasi pascasnapshot pada SQLite sementara
+
+[TERVERIFIKASI: basis PR #67 `bca87d9`, backend/blockchain/tests/op3PostSnapshot.test.ts, 21 Desember 2026] Dua skenario terpisah memakai donasi dan sesi pembayaran yang sudah ada dalam snapshot dengan status PENDING. Hanya hasil pembayaran yang tiba kemudian. Kandidat menerima satu notifikasi sintetis. Setelah rollback ke lokasi baru, pemeriksaan kesiapan HTTP 200 tetap menyisakan satu event yang hilang dalam kedua kasus.
+
+| Hasil provider simulasi | Saldo kandidat | Saldo setelah rollback | Saldo setelah pengiriman ulang | Status akhir pembayaran dan donasi |
+|---|---:|---:|---:|---|
+| SUCCESS | Rp750.000 | Rp500.000 | Rp750.000 | CONFIRMED |
+| FAILED | Rp500.000 | Rp500.000 | Rp500.000 | FAILED |
+
+1. Bandingkan event berdasarkan identitas provider, donasi, sesi, hasil dan nominal donasi. Periksa juga status kedua tabel, saldo, jumlah baris, audit, hash laporan dan isi berkas bukti. Saldo saja tidak mendeteksi event FAILED yang hilang.
+2. Tanda tangan salah ditolak 401. Nominal salah dan identitas event yang sudah dimiliki donasi lain ditolak 409. Inventaris hasil rollback tetap sama dengan snapshot.
+3. Dalam setiap skenario, provider simulasi mengirim enam notifikasi bertanda tangan secara serentak ke endpoint aplikasi. Satu diproses dan lima dikenali sebagai duplikat. Satu pengiriman tambahan juga dikenali sebagai duplikat. Hasil akhir menambahkan tepat satu event dan satu catatan audit terhadap snapshot. Inventaris bisnis cocok dengan kandidat dan sumber tetap utuh.
+
+[TERVERIFIKASI: Node 26.15.0, npx tsc --noEmit, node --import tsx --test dan npm test] Kompilasi lulus. Baseline OP3 8/8, kandidat OP3 10/10, gabungan OP3 dan tes integritas serta webhook pembayaran 28/28. Backend 177/177 (7 operasi dan 170 inti), 0 dilewati. Dua skenario baru juga lulus 2/2 secara terpisah dengan versi pemulihan `8cf8af7`. Gunakan angka dari masing-masing eksekusi secara terpisah karena cakupannya beririsan. Pengujian lokal menggunakan kembali dependensi sementara setelah memastikan lockfile masing-masing versi identik.
+
+**Batas.** Perbandingan inventaris bersifat baca-saja. Perubahan status hanya melalui endpoint lokal. Simulasi mengasumsikan data notifikasi yang tepercaya tersedia untuk pengiriman ulang. Pengujian ini tidak memulihkan sesi atau donasi yang baru dibuat sesudah snapshot, tidak membuktikan kemampuan pengiriman ulang provider nyata, dan tidak memasang mekanisme rekonsiliasi otomatis pada produksi. Jangan menggunakan notifikasi atau rahasia produksi untuk latihan.
+
+**Mengulang dari root Git** setelah patch tersimpan di HEAD. Gunakan shell Bash bersih seperti T0. Gunakan hanya kedua arsip tepercaya. Saat pengujian dengan npm 12.2.3, skrip instalasi sqlite3, bcrypt dan esbuild diizinkan hanya pada manifest sementara sebelum npm ci. Manifest dikembalikan ke versi Git sebelum tes. Tanpa `OP3_COMPARE_PREVIOUS=1`, tes rutin memakai satu versi aplikasi. Hentikan bila pembanding tidak tersedia.
+
+```bash
+(
+  set -euo pipefail
+  umask 077
+  d=$(mktemp -d)
+  mkdir "$d/prior"
+  git archive HEAD backend blockchain | tar -x -C "$d"
+  git archive 8cf8af7544845d5c33952bee2d049c376d985608 backend | tar -x -C "$d/prior"
+  for w in "$d/backend" "$d/prior/backend"; do
+    (cd "$w" && npm ci --no-audit --no-fund && node -e "require('sqlite3')")
+  done
+  cd "$d/backend"
+  export NODE_ENV=test DATABASE_PATH=:memory: UPLOAD_DIR="$d/test-uploads"
+  export PROOF_STORAGE_DRIVER=local BLOCKCHAIN_RPC_URL=http://127.0.0.1:1 BLOCKCHAIN_PRIVATE_KEY=''
+  npx tsc --noEmit
+  node --import tsx --test blockchain/tests/op3ReleaseRollbackDrill.test.ts blockchain/tests/op3PostSnapshot.test.ts
+  OP3_COMPARE_PREVIOUS=1 node --import tsx --test blockchain/tests/op3PostSnapshot.test.ts
+  OP3_COMPARE_PREVIOUS=1 node --import tsx --test --test-name-pattern="isolated release upgrade" blockchain/tests/op3ReleaseRollbackDrill.test.ts
+  npm test
+)
+```
+
+#### Riwayat 19 Desember 2026 · metode lama telah diganti dengan pemulihan ke lokasi baru
+
 [TERVERIFIKASI: basis f2be023, backend/blockchain/tests/op3ReleaseRollbackDrill.test.ts, 19 Desember 2026] Latihan dijalankan pada salinan terisolasi (direktori sementara SQLite WAL + arsip bukti lokal + stub JSON-RPC sehat + server HTTP Express loopback `127.0.0.1` nyata, tanpa menyentuh server staging/produksi, dana nyata, atau jaringan publik).
 
 | Pemeriksaan terisolasi | Perintah / Skenario | Hasil terverifikasi |
@@ -318,7 +377,7 @@ Jika logout global gagal setelah sandi berubah, jangan ulangi reset otomatis. Es
 | Latihan rilis + beban ringan + rollback | `cd backend && npx tsc --noEmit && NODE_ENV=test node --import tsx --test blockchain/tests/op3ReleaseRollbackDrill.test.ts` | **2/2 lulus** (skenario rilis→beban→rollback serta gerbang kesiapan & tolak bukti rusak); suite backend penuh **163/163 lulus** |
 | Snapshot terkoordinasi pra-rilis (`v1`) | `sqlite3 .backup` + salin `uploads/` + manifest SHA-256 + sidik jari kunci (tanpa rahasia) | `campaigns.current_amount=500000`, `donations=2`, `payments=2`, `payment_events=1`, `transactions=1`, `audit_logs=1`, `proofs=1` |
 | Uji beban ringan & idempotensi kandidat (`v2`) | Probe `/health/ready` (`200 ready`) sebelum & sesudah burst 24 permintaan baca serentak (`/health`, `/api/public/transparency`, `/api/public/distributions`, `/api/campaigns`) + 6 callback `POST /api/payments/webhook` bertanda tangan identik serentak | **0 respons `5xx`**, seluruh 30 permintaan `200`, saldo kampanye naik tepat sekali (`500000 -> 750000`), `payment_events` bertambah tepat 1 (`1 -> 2`), **0 duplikasi saldo/event** |
-| Penghentian bersih & rollback ke `v1` | Tutup server kandidat & koneksi DB → hapus `-wal`/`-shm` → pulihkan snapshot SQLite + bukti `v1` → `PRAGMA integrity_check=ok` & `foreign_key_check=0` → boot `v1` & cek `/health/ready` (`200`) | **Paritas 100%** dengan baseline `v1` (`0` duplikasi pembayaran, laporan, objek bukti, atau hash on-chain; SHA-256 bukti & `tx_hash` terkonfirmasi utuh); total durasi rollback jauh di bawah target RTO `DB1` (`≤ 15 menit`) |
+| Penghentian bersih & rollback ke `v1` | Hasil historis simulasi pemulihan snapshot SQLite dan bukti `v1` → `PRAGMA integrity_check=ok` & `foreign_key_check=0` → boot `v1` & cek `/health/ready` (`200`) | **Paritas 100%** dengan baseline `v1` (`0` duplikasi pembayaran, laporan, objek bukti, atau hash on-chain; SHA-256 bukti & `tx_hash` terkonfirmasi utuh); total durasi rollback jauh di bawah target RTO `DB1` (`≤ 15 menit`) |
 | Gerbang pra-cutover & bukti snapshot rusak | Kandidat tanpa `JWT_SECRET` / `storage=misconfigured` → `/health/ready` `503` (sedangkan `/health` tetap `200`); 1 byte diubah pada bukti snapshot → rollback menolak sebelum menyentuh target | **Fail-closed lulus** (cutover tertahan & korupsi bukti terdeteksi deterministik) |
 
 **Batas kejujuran (`D0`):** Simulasi terisolasi di atas **tidak** menggantikan latihan rilis dan rollback pada host staging berizin (`T7` lintas layanan nyata, reverse proxy HTTPS/TLS, kapasitas beban staging, serta review independen Anggota B). Status rilis ke staging/produksi tetap **TUNDA (HOLD)** — lihat keputusan rinci di [HANDOVER.md](HANDOVER.md).
