@@ -1,5 +1,10 @@
 # Session Log
 
+## 2026-12-21 · OP3 #32 · basis 56db171
+- [TERVERIFIKASI: backend/blockchain/tests/op3ReleaseRollbackDrill.test.ts, backend/blockchain/tests/op3Fixture.ts, backend/blockchain/tests/op3Snapshot.ts] Validasi kunci, DB dan bukti sebelum pemulihan ke lokasi baru. Fixture FK terisolasi setelah proteksi alokasi final menolak perubahan.
+- [TERVERIFIKASI: TESTING.md] TypeScript lulus, backend 169/169 menjadi 175/175. OP3 8/8, lintas versi 8cf8af7 dan 56db171 lulus 1/1, waktu sampai siap 984,7 ms.
+- AGENTS.md dan HANDOVER.md diperbarui. HOLD, belum ada akses staging, deploy, push atau merge. Perlu rekonsiliasi event setelah snapshot dan review B.
+
 ## 2026-12-21 — Phase 4.5 DB-06 · Supabase staging
 - [TERVERIFIKASI: Supabase list_migrations, docs/PHASE_4_5_AUDIT.md §9] Proyek Singapura terpisah pada biaya tercantum USD 0/bulan. Migrasi db06_private_zakatchain_staging, 16 tabel privat, role NOLOGIN.
 - [TERVERIFIKASI: backend/blockchain/tests/postgresStagingCases.ts] Tes lokal awal membedakan penolakan UPDATE alokasi karena izin dari penolakan INSERT oleh trigger. Uji staging memakai SAVEPOINT dan ROLLBACK eksplisit. Dua pengecekan ulang mengonfirmasi nol baris dan sequence tak terpakai.

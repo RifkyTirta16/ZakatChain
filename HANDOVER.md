@@ -163,6 +163,8 @@ Catatan akhir giliran cukup memuat ID, commit lokal, langkah reproduksi, hasil t
 
 [TERVERIFIKASI: basis f2be023 + op3ReleaseRollbackDrill.test.ts, TESTING.md, 19 Desember 2026]
 
+[TERVERIFIKASI: TESTING.md bagian OP3, 21 Desember 2026] Basis backend `56db171` lulus 8/8 skenario OP3 dan latihan terpisah dengan versi pembanding `8cf8af7`. Pemulihan memakai direktori baru dan memeriksa sumber serta salinannya. Perubahan sesudah snapshot tetap ada di kandidat asal dan perlu direkonsiliasi sebelum menerima trafik. Reviewer B perlu mengulang latihan dan menilai batas kehilangan data, kapasitas dan HTTPS pada host berizin. Matriks 19 Desember di bawah merupakan riwayat dan tidak memvalidasi rilis baru.
+
 **Keputusan rilis saat ini: TUNDA (HOLD) untuk staging/produksi — SIAP untuk demo lokal terisolasi dan persiapan staging berizin.** Tidak ada deploy publik maupun transaksi dana nyata yang dijalankan.
 
 | Kriteria rilis | Status terverifikasi | Bukti / Catatan risiko tersisa |
