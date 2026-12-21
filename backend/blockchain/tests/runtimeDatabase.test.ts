@@ -47,6 +47,29 @@ test('OP2: Railway fails closed before startup on incomplete, mixed or unsafe co
   ]) assert.throws(() => runtimeDatabaseConfig({ ...config, ...override }, file), invalid);
 });
 
+test('OP2: Railway Sepolia staging pins contract, public HTTPS RPC and delegated registrar only', () => {
+  const ids = { RAILWAY_PROJECT_ID: 'project', RAILWAY_SERVICE_ID: 'service', RAILWAY_ENVIRONMENT_ID: 'env' };
+  const sepolia = {
+    ...hostedConfig(),
+    ...ids,
+    BLOCKCHAIN_RPC_URL: 'https://ethereum-sepolia-rpc.publicnode.com',
+    ZAKAT_CONTRACT_ADDRESS: '0x156c9910cb71de95C167a9731eE352A69E83fF5D',
+    BLOCKCHAIN_PRIVATE_KEY: '0x' + '11'.repeat(32),
+  };
+  // Passes RPC, contract and format guards, then rejects any key other than the delegated registrar.
+  assert.throws(() => runtimeDatabaseConfig(sepolia, file), /Unapproved staging registrar/);
+  for (const override of [
+    { BLOCKCHAIN_RPC_URL: 'http://ethereum-sepolia-rpc.publicnode.com' },
+    { BLOCKCHAIN_RPC_URL: 'https://127.0.0.1:8545' },
+    { BLOCKCHAIN_RPC_URL: 'https://user:pass@ethereum-sepolia-rpc.publicnode.com' },
+    { ZAKAT_CONTRACT_ADDRESS: '0x0000000000000000000000000000000000000001' },
+    { ZAKAT_CONTRACT_ADDRESS: '' },
+    { BLOCKCHAIN_PRIVATE_KEY: '' },
+    { BLOCKCHAIN_PRIVATE_KEY: 'not-a-private-key' },
+    { RAILWAY_PROJECT_ID: undefined, RAILWAY_SERVICE_ID: undefined, RAILWAY_ENVIRONMENT_ID: undefined, RENDER: 'true', RENDER_SERVICE_TYPE: 'web' },
+  ]) assert.throws(() => runtimeDatabaseConfig({ ...sepolia, ...override }, file), invalid);
+});
+
 test('OP2: Render requires protected staging, exact local origin and remote proof storage', () => {
   const config = { ...hostedConfig(), RENDER: 'true', RENDER_SERVICE_TYPE: 'web' };
   // Passing all hosting guards must still reach the original project pin.
