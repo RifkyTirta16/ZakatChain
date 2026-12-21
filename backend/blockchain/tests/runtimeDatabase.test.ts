@@ -70,3 +70,33 @@ test('DB-10: the real server refuses an ambiguous target before listen and does 
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+const publicSample = {
+  ...sample, ZC_STAGING_PUBLIC_HOST: '1', HOST: '0.0.0.0', PORT: '10000', TRUST_PROXY: '1',
+  CORS_ORIGIN: 'https://zakatchain-staging.example.com', PUBLIC_FRONTEND_URL: 'https://zakatchain-staging.example.com',
+};
+
+test('Public staging host: valid config reaches the project-host check without an env file', () => {
+  // Fake project ref: reaching "Unapproved staging host" proves every earlier guard passed.
+  assert.throws(() => runtimeDatabaseConfig(publicSample, local), /Unapproved staging host/);
+});
+
+test('Public staging host: stays opt-in, HTTPS-only and keeps every other staging guard', () => {
+  const changes: NodeJS.ProcessEnv[] = [
+    { ZC_STAGING_PUBLIC_HOST: '0' }, { HOST: '127.0.0.1' }, { HOST: '' }, { PORT: '' }, { TRUST_PROXY: '' },
+    { TRUST_PROXY: 'true' }, { CORS_ORIGIN: '*' }, { CORS_ORIGIN: 'http://zakatchain-staging.example.com' },
+    { CORS_ORIGIN: 'https://a.example.com,https://b.example.com' }, { CORS_ORIGIN: 'https://a.example.com/path' },
+    { PUBLIC_FRONTEND_URL: '' }, { NODE_ENV: 'production' }, { BLOCKCHAIN_RPC_URL: 'https://rpc.example.com' },
+    { BLOCKCHAIN_PRIVATE_KEY: 'not-allowed' }, { DOKU_SECRET_KEY: 'not-allowed' }, { DATABASE_URL: 'invalid' },
+    { ZC_PG_SCHEMA: 'public' }, { NODE_TLS_REJECT_UNAUTHORIZED: '0' },
+  ];
+  for (const override of changes) {
+    assert.throws(() => runtimeDatabaseConfig({ ...publicSample, ...override }, local), invalid, Object.keys(override).join(','));
+  }
+  assert.throws(() => runtimeDatabaseConfig(publicSample, { ...local, envFileNodeEnv: 'production' }), invalid);
+  assert.throws(() => runtimeDatabaseConfig({ ZC_STAGING_PUBLIC_HOST: '1' }, local), invalid);
+  assert.throws(() => runtimeDatabaseConfig({ DATABASE_DRIVER: 'sqlite', ZC_STAGING_PUBLIC_HOST: '1' }, local), invalid);
+  // Without the flag, DB-10 behaviour is unchanged: public bind is still refused.
+  const { ZC_STAGING_PUBLIC_HOST: _flag, ...withoutFlag } = publicSample;
+  assert.throws(() => runtimeDatabaseConfig(withoutFlag, file), invalid);
+});

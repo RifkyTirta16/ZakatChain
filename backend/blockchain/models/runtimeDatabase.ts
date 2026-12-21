@@ -24,6 +24,17 @@ const staging = z.object({
   PROOF_STORAGE_DRIVER: z.enum(['local', 'supabase']).default('local'),
 });
 
+// Opt-in for a persistent HTTPS host (e.g. Render). Everything else in the staging guard still applies.
+const httpsOrigin = z.string().regex(/^https:\/\/[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:\d+)?$/i);
+const publicHost = z.object({
+  ZC_STAGING_PUBLIC_HOST: z.literal('1'),
+  HOST: z.literal('0.0.0.0'),
+  PORT: z.string().regex(/^\d{2,5}$/),
+  CORS_ORIGIN: httpsOrigin,
+  PUBLIC_FRONTEND_URL: httpsOrigin,
+  TRUST_PROXY: z.string().regex(/^[1-9]$/),
+});
+
 type Runtime = { driver: 'sqlite' } | {
   driver: 'postgres';
   schema: 'zakatchain' | 'zc_db10';
@@ -34,11 +45,13 @@ export function runtimeDatabaseConfig(env: NodeJS.ProcessEnv, file: Pick<EnvLoad
   const driver = env.DATABASE_DRIVER ?? 'sqlite';
   if (driver === 'sqlite') {
     if (env.NODE_ENV?.trim().toLowerCase() === 'staging' || file.envFileNodeEnv === 'staging'
-      || Object.keys(env).some(key => key.startsWith('ZC_PG_') && env[key])) throw invalid();
+      || Object.keys(env).some(key => (key.startsWith('ZC_PG_') || key === 'ZC_STAGING_PUBLIC_HOST') && env[key])) throw invalid();
     return { driver };
   }
-  const parsed = staging.safeParse(env);
-  if (!parsed.success || !file.explicit || (file.envFileNodeEnv && file.envFileNodeEnv !== 'staging')) throw invalid();
+  const isPublic = env.ZC_STAGING_PUBLIC_HOST !== undefined;
+  const parsed = (isPublic ? staging.omit({ HOST: true, CORS_ORIGIN: true }) : staging).safeParse(env);
+  // A public host has no env file; its process env is the explicit source, so only the file's NODE_ENV is checked.
+  if (!parsed.success || (!isPublic && !file.explicit) || (isPublic && !publicHost.safeParse(env).success) || (file.envFileNodeEnv && file.envFileNodeEnv !== 'staging')) throw invalid();
   const cfg = parsed.data;
   const host = 'db.' + cfg.ZC_PG_PROJECT_REF + '.supabase.co';
   const forbidden = ['DATABASE_PATH', 'DATABASE_URL', 'BLOCKCHAIN_PRIVATE_KEY', 'ZAKAT_CONTRACT_ADDRESS',

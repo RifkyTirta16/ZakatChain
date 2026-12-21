@@ -32,7 +32,7 @@ export type SessionData = {
 };
 
 export const cookieOptions = () => ({
-  httpOnly: true, secure: process.env.NODE_ENV === 'production', sameSite: 'lax' as const, path: '/',
+  httpOnly: true, secure: process.env.NODE_ENV === 'production' || process.env.ZC_STAGING_PUBLIC_HOST === '1', sameSite: 'lax' as const, path: '/',
 });
 
 export function cookie(req: Request, name: string) {
