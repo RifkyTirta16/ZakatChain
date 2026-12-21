@@ -64,7 +64,8 @@ export function stagingProxy(token: string): express.RequestHandler {
   };
 }
 
-if (process.env.RENDER === 'true') app.use(stagingProxy(process.env.ZC_PROXY_TOKEN ?? ''));
+// Runtime validation requires a token on every supported hosting platform.
+if (process.env.ZC_PROXY_TOKEN !== undefined) app.use(stagingProxy(process.env.ZC_PROXY_TOKEN));
 
 // Security headers standar tanpa dependency eksternal.
 app.use((_req, res, next) => {

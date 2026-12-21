@@ -26,10 +26,14 @@ const staging = z.object({
   PROOF_STORAGE_DRIVER: z.enum(['local', 'supabase']).default('local'),
 });
 
-// A Render service always uses the private staging proxy, including on its first deploy.
-const render = z.object({
-  RENDER: z.literal('true'),
-  RENDER_SERVICE_TYPE: z.literal('web'),
+// A partially configured cloud service must never start as a local SQLite server.
+const railway = z.object({
+  RAILWAY_PROJECT_ID: z.string().trim().min(1),
+  RAILWAY_ENVIRONMENT_ID: z.string().trim().min(1),
+  RAILWAY_SERVICE_ID: z.string().trim().min(1),
+});
+const render = z.object({ RENDER: z.literal('true'), RENDER_SERVICE_TYPE: z.literal('web') });
+const hostedStaging = z.object({
   ZC_PROXY_TOKEN: z.string().regex(/^[a-f0-9]{64}$/),
   HOST: z.literal('0.0.0.0'),
   PORT: z.coerce.number().int().min(1).max(65535),
@@ -50,8 +54,14 @@ type Runtime = { driver: 'sqlite' } | {
 
 export function runtimeDatabaseConfig(env: NodeJS.ProcessEnv, file: Pick<EnvLoadResult, 'explicit' | 'envFileNodeEnv'>): Runtime {
   const driver = env.DATABASE_DRIVER ?? 'sqlite';
-  const hosted = env.RENDER !== undefined || env.ZC_PROXY_TOKEN !== undefined;
-  if (hosted && (driver !== 'postgres' || !render.safeParse(env).success)) throw invalid();
+  const onRailway = Object.keys(env).some(key => key.startsWith('RAILWAY_'));
+  const onRender = env.RENDER !== undefined || env.RENDER_SERVICE_TYPE !== undefined;
+  const hosted = onRailway || onRender || env.ZC_PROXY_TOKEN !== undefined;
+  if (hosted) {
+    const provider = onRailway ? railway : render;
+    if (onRailway === onRender || !provider.safeParse(env).success
+      || driver !== 'postgres' || !hostedStaging.safeParse(env).success) throw invalid();
+  }
   if (driver === 'sqlite') {
     if (env.NODE_ENV?.trim().toLowerCase() === 'staging' || file.envFileNodeEnv === 'staging'
       || Object.keys(env).some(key => key.startsWith('ZC_PG_') && env[key])) throw invalid();
