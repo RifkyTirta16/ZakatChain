@@ -1,5 +1,10 @@
 # Session Log
 
+## 2026-12-21 — OP2/OP3 · Persiapan Railway tanpa kartu
+- [TERVERIFIKASI: 6aa28d1] backend/blockchain/models/runtimeDatabase.ts, backend/blockchain/index.ts, backend/blockchain/tests/runtimeDatabase.test.ts dan frontend/vite.config.ts menambah validasi Railway serta proxy lokal. Diff kontrak dan layanan chain terhadap 638bf5f kosong.
+- [TERVERIFIKASI: docs/PHASE_4_5_AUDIT.md §15] T1 176/176, PG 27/27, T2 20/20, kontrak dan gas masing-masing 27/27. TypeScript, lint, build, pemeriksaan bundel setelah build dan GET dari loopback ke staging lulus.
+- [TERVERIFIKASI: Dashboard Railway] Proyek privat dibuat pada Trial setelah Render meminta kartu. Pengujian HTTPS dari host masih diperlukan sebelum menghentikan API lokal.
+
 ## 2026-12-21 — OP2/OP3 · Persiapan Render Free Singapura
 - [TERVERIFIKASI: 463fc1e, Supabase pg_stat_ssl] Koneksi pooler ke PostgreSQL semula tanpa SSL. Setelah Enforce SSL aktif, TLS 1.3, role dan kesiapan database lulus.
 - [TERVERIFIKASI: docs/PHASE_4_5_AUDIT.md §15] T1 175/175, PG 27/27, T2 20/20, T3 dan gas 27/27. TypeScript, lint, build dan uji konfigurasi proxy lulus.
