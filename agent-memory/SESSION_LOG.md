@@ -1,5 +1,9 @@
 # Session Log
 
+## 2026-12-21 — Deploy staging Render · mode host publik
+- Mode `ZC_STAGING_PUBLIC_HOST=1` di backend/blockchain/models/runtimeDatabase.ts, cookie Secure dan HSTS di utils/authSession.ts dan index.ts, serta render.yaml.
+- [TERVERIFIKASI: tsc, npm test 168/168, test:postgres 27/27] 2 tes baru di tests/runtimeDatabase.test.ts. Belum deploy.
+
 ## 2026-12-21 — Phase 4.5 DB-11 · Pemulihan terpadu
 - [TERVERIFIKASI: backend/blockchain/tests/supabaseRecoveryCases.ts, npm run test:supabase:recovery] Pemulihan 23 baris, 16 tabel dan 12 sequence, identitas dengan sandi baru, MFA, draf dan PNG privat lulus. Ekspektasi duplikat diperbaiki menjadi ALREADY_PROCESSED sesuai backend/blockchain/utils/paymentSettlement.ts.
 - [TERVERIFIKASI: Supabase execute_sql, Dashboard API Keys] Satu kredit dan satu laporan dicabut. Setelah pembersihan kondisi awal cocok dan kunci sementara dicabut.

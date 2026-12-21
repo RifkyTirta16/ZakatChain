@@ -70,6 +70,7 @@ Backend (Express 5 + TS via tsx, port 5000, prefix /api, ESM "type: module"):
 - backend/blockchain/models/postgresAdapter.ts  adapter pg, transaksi per klien dan retry 40001 khusus settlement dan persetujuan bukti.
 - backend/blockchain/models/runtimeDatabase.ts  DB-10, SQLite bawaan dan PostgreSQL khusus staging dengan verifikasi TLS, role dan skema.
 - backend/blockchain/tests/runtimeDatabase.test.ts  DB-10, uji lokal pemilihan driver dan penolakan konfigurasi ambigu.
+- render.yaml                         staging Render saja, rahasia sync:false, host publik opt-in via ZC_STAGING_PUBLIC_HOST=1
 - backend/blockchain/tests/postgresRuntimeStaging.ts  DB-10, uji proses Express di staging berizin, baca, tulis di skema uji dan restart.
 - backend/blockchain/models/sqlDialect.ts  periode UTC, tahun WIB dan pencocokan laporan dengan kampanye opsional di kedua database
 - backend/blockchain/models/postgresSchema.sql  DDL DB-04 untuk cluster uji kosong dengan role zc_backend, dipakai bersama oleh pembungkus staging DB-06
