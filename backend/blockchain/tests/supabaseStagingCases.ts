@@ -11,7 +11,7 @@ type Request = ReturnType<typeof client>;
 const loginPath = '/api/auth/login';
 const mePath = '/api/auth/me';
 
-async function firstLogin(db: Database, request: Request, { email, password, id }: Identity) {
+export async function firstLogin(db: Database, request: Request, { email, password, id }: Identity) {
   const login = await request(loginPath, 200, '', { email, password });
   const cookie = login.cookie(SESSION_COOKIE_NAME);
   const account = await db.get<{ id: number; role: string }>('SELECT id, role FROM users WHERE supabase_id=?', id);
@@ -22,9 +22,9 @@ async function firstLogin(db: Database, request: Request, { email, password, id 
   return { id: account.id, cookie };
 }
 
-async function enrollAdmin(db: Database, request: Request, staff: Identity) {
+export async function enrollAdmin(db: Database, request: Request, staff: Identity) {
   const initial = await firstLogin(db, request, staff);
-  // This fixture assignment exists only inside the outer rollback transaction.
+  // Only the synthetic staff account in the rollback transaction or disposable schema.
   const changed = await db.run(`UPDATE users SET role='ADMIN', token_version=token_version+1
     WHERE id=? AND supabase_id=? AND role='USER'`, initial.id, staff.id);
   assert.equal(changed.changes, 1);
@@ -35,12 +35,13 @@ async function enrollAdmin(db: Database, request: Request, staff: Identity) {
   const row = await findSession(db, ticket.slice(PENDING_COOKIE.length + 1), true);
   const setup = readData(row).setup;
   assert.ok(setup && login.body.mfaRequired === true, 'Expected MFA enrollment');
-  const code = totpAtStep(setup.secret, Math.floor(Date.now() / 30_000));
+  const step = Math.floor(Date.now() / 30_000);
+  const code = totpAtStep(setup.secret, step);
   const verified = await request('/api/auth/mfa/verify', 200, ticket, { code });
   const cookie = verified.cookie(SESSION_COOKIE_NAME);
   const me = await request(mePath, 200, cookie);
   assert.equal((me.body.user as { role: string }).role, 'ADMIN');
-  return { id: initial.id, cookie };
+  return { id: initial.id, cookie, step, secret: setup.secret };
 }
 
 async function denyDirectReads(fixtures: Fixtures, name: string, token: string) {
@@ -58,7 +59,7 @@ async function denyDirectReads(fixtures: Fixtures, name: string, token: string) 
   }
 }
 
-async function verifyProof(base: string, db: Database, png: Buffer, admin: string, fixtures: Fixtures, token: string) {
+export async function verifyProof(base: string, db: Database, png: Buffer, admin: string, fixtures: Fixtures, token: string) {
   const proof = await db.get<{ proof_url: string; file_hash: string }>(
     'SELECT proof_url, file_hash FROM transactions WHERE proof_url IS NOT NULL');
   assert.ok(proof && isRemoteProof(proof.proof_url), 'Expected Storage proof');

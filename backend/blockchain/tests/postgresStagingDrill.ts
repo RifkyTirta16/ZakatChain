@@ -40,17 +40,21 @@ function connections() {
   assert.equal(process.env.NODE_ENV, 'test');
   assert.notEqual(process.env.NODE_TLS_REJECT_UNAUTHORIZED, '0');
   const socket = process.env.ZC_DB09_LOCAL_SOCKET;
+  const integrated = process.argv[2] === '--integrated';
+  assert.ok(!integrated || !socket, 'Integrated recovery requires the pinned staging host');
   const host = socket ?? ('db.' + process.env.ZC_DB07_PROJECT_REF + '.supabase.co');
   assert.ok(socket ? /^\/tmp\/zc-db09\.[a-zA-Z0-9]+$/.test(host) : digest(host) === stagingHostDigest);
   const cert = process.env.ZC_DB07_CA_FILE;
   assert.ok(cert && !process.stdin.isTTY);
   const ca = readFileSync(cert, 'utf8');
   const lines = readFileSync(0, 'utf8').trim().split(/\r?\n/);
-  const [first, second, marker] = lines;
-  assert.ok(lines.length === 3 && first && second && first !== second && marker && /^[a-f0-9]{32}$/.test(marker));
+  const [first, second, marker, publishable, key] = lines;
+  assert.ok(lines.length === (integrated ? 5 : 3) && first && second && first !== second && marker && /^[a-f0-9]{32}$/.test(marker));
+  assert.ok(!integrated || (publishable && key));
   assert.ok([first, second].every(value => /^[a-f0-9]{96}$/.test(value)) && ca.includes('BEGIN CERTIFICATE'));
   const common = { host, port: socket ? 55479 : 5432, database: 'postgres', ca };
   return {
+    auth: integrated && publishable && key ? { url: 'https://' + host.slice(3), publishable, key } : undefined,
     source: { ...common, user: 'zc_db09_writer', password: first, max: 4 },
     target: { ...common, user: 'zc_db09_recovery', password: second, max: 1 },
     marker: 'DB09-' + marker,
@@ -197,7 +201,12 @@ async function main() {
     configure(root);
     await preflight(writer, config.source, 'zc_db09_source', 'zc_db09_restore', config.marker);
     await preflight(recovery, config.target, 'zc_db09_restore', 'zc_db09_source', config.marker);
-    await run(root, config, writer, recovery);
+    if (config.auth) {
+      const { integratedRecovery } = await import('./supabaseRecoveryCases.js');
+      await integratedRecovery({ ...config, auth: config.auth, writer, recovery, png, fields, verifyDraft });
+    } else {
+      await run(root, config, writer, recovery);
+    }
   } finally {
     await Promise.all([writer.close(), recovery.close()]);
     rmSync(root, { force: true, recursive: true });
@@ -206,8 +215,9 @@ async function main() {
 
 main().catch((error: unknown) => {
   const code = error instanceof Error && 'code' in error ? String(error.code) : 'FAILED';
-  const frame = error instanceof Error ? error.stack?.match(/postgres\w+\.ts:\d+:\d+/)?.[0] : '';
+  const frame = error instanceof Error ? error.stack?.match(/(?:postgres|supabase)\w+\.ts:\d+:\d+/g)?.slice(0, 3).join(' ') : '';
   const command = error instanceof Error ? error.message.match(/^(pg_dump|psql) failed( at line \d+)?$/)?.[0] : '';
-  console.error('DB-09', /^[A-Z0-9_]+$/.test(code) ? code : 'FAILED', frame ?? '', command ?? '');
+  console.error(process.argv[2] === '--integrated' ? 'DB-11' : 'DB-09',
+    /^[A-Z0-9_]+$/.test(code) ? code : 'FAILED', frame ?? '', command ?? '');
   process.exitCode = 1;
 });

@@ -82,6 +82,7 @@ Backend (Express 5 + TS via tsx, port 5000, prefix /api, ESM "type: module"):
 - backend/blockchain/tests/supabaseStagingFixtures.ts  DB-08, siklus akun sintetis dan bucket privat sementara pada staging DB-06.
 - backend/blockchain/tests/supabaseStagingCases.ts  DB-08, login Supabase, MFA dan akses bukti melalui Express dan langsung ke Storage.
 - backend/blockchain/tests/postgresStagingDrill.ts  DB-09, konkurensi Express dan verifikasi pemulihan di dua skema sintetis berizin.
+- backend/blockchain/tests/supabaseRecoveryCases.ts  DB-11, pemulihan PostgreSQL, identitas sintetis dan bukti privat di staging terisolasi.
 - backend/blockchain/tests/postgresStagingBackup.ts  DB-09, snapshot pg_dump, restore terbatas dan pembandingan data.
 - backend/blockchain/tests/postgresStagingDrill.sql  DB-09, templat fixture privat dan pembersihan terbatas, hanya sesudah izin.
 - backend/blockchain/tests/postgresAdapter.test.ts  uji konfigurasi, binding dan ID PostgreSQL tanpa server

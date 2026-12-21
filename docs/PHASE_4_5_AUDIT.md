@@ -277,12 +277,39 @@ npm test
 
 [TERVERIFIKASI: npx tsc --noEmit, npm test, npm run test:postgres, npx hardhat compile --force, npm run test:gas, git diff 97fe618] T1 173/173, PG lokal 27/27, T3 serta gas 27/27. Kontrak, layanan blockchain, aturan hash dan pembayaran tidak berubah. Latihan ini belum menguji origin HTTPS, pemulihan terpadu Auth dan Storage, failover setelah COMMIT atau review silang D0.
 
-## 14. Dari staging sampai hanya frontend lokal
+## 14. DB-11 · Pemulihan terpadu di Supabase staging
+
+[TERVERIFIKASI: basis 106cf43df2110192dad0ca534b8384f948a90606, backend/blockchain/tests/supabaseRecoveryCases.ts, npm run test:supabase:recovery] Pada 21 Desember 2026, Express lokal menggunakan dua skema privat PostgreSQL 17.12 lewat TLS 1.3 pada proyek DB-06. Penulis dihentikan sebelum pengambilan snapshot. Kedua akun, draf, laporan, gambar dan pembayaran sandbox seluruhnya sintetis.
+
+| Pemeriksaan | Hasil setelah pemulihan |
+| --- | --- |
+| PostgreSQL | Jumlah dan sidik jari isi 16 tabel cocok sebelum penulisan baru, termasuk 23 baris dan 12 nilai sequence. Sumber tetap identik setelah tes. |
+| Auth | Kedua akun dibuat ulang dengan UUID dan metadata yang sama serta sandi acak baru. Cookie yang sudah logout tetap ditolak 401. Donor tetap USER. ADMIN masuk dengan faktor MFA semula tanpa pendaftaran ulang. |
+| Draf | Pemilik dapat membaca isian. Anonim mendapat 401 dan donor 403. Kunci acak lain serta konteks pemilik yang salah gagal mendekripsi. |
+| Storage | Bukti belum ada di bucket kedua menghasilkan UNAVAILABLE. Setelah PNG dikembalikan dengan nama yang sama, byte, SHA-256 dan hash laporan cocok. Akses langsung publik, anonim dan donor ditolak. Inventaris menemukan satu objek tanpa berkas hilang atau yatim. |
+| BE1 | Konfirmasi pertama menghasilkan PAID. Setelah pemulihan, konfirmasi yang sama menghasilkan ALREADY_PROCESSED, satu pembayaran CONFIRMED, satu event SANDBOX_CONFIRMED dan total Rp150.000. |
+| CH2 | Simulasi status lokal tetap REVOKED dan REJECTED. Permintaan rekonsiliasi oleh ADMIN ditolak 409. Tidak ada signer, pengiriman transaksi, atau perubahan kontrak. |
+
+[TERVERIFIKASI: backend/blockchain/utils/paymentSettlement.ts:85–93,118–124, Supabase execute_sql] Percobaan pertama berhenti karena tes mengharapkan PAID pada pengulangan. Database menunjukkan satu donasi terkonfirmasi dan satu event konfirmasi. Setelah pembersihan, uji ulang dengan ekspektasi duplikat yang benar lulus tanpa mengubah logika pembayaran.
+
+[TERVERIFIKASI: backend/blockchain/tests/supabaseStagingFixtures.ts, backend/blockchain/tests/postgresStagingBackup.ts] Waktu **10.673 ms** dihitung mulai sebelum restore SQL hingga verifikasi ulang sumber, termasuk pembuatan ulang identitas dan pemeriksaan HTTP. [ASUMSI: TESTING.md T6] Sampel ini memenuhi sasaran latihan 15 menit tanpa kehilangan baris snapshot. Pengukuran mengecualikan persiapan skema, pembuatan snapshot dan pembersihan. [Cadangan database Supabase](https://supabase.com/docs/guides/platform/backups) tidak memuat isi objek Storage. PNG disalin terpisah di memori. Kunci enkripsi tetap tersedia dalam proses uji. Latihan tidak memulihkan sandi lama, seluruh layanan Auth, kunci yang hilang, PITR atau proyek lain.
+
+### Mengulang hanya setelah persetujuan
+
+1. Ikuti §12 langkah 1–2 dengan penanda baru per putaran. Pastikan Auth dan Storage kosong. Gunakan kunci sementara hanya untuk proyek DB-06. Skrip menghapus dan membuat ulang dua identitas uji dan membuat dua bucket privat.
+2. Gunakan koneksi langsung dan CA seperti §12 langkah 3 tanpa soket lokal. Dari direktori backend jalankan `npm run test:supabase:recovery` dengan lima baris stdin dari proses tepercaya. Urutannya sandi penulis, sandi pemulihan, penanda, kunci publik dan kunci rahasia sementara. Jangan menulis nilainya ke argumen, berkas, terminal atau log.
+3. Pada hasil apa pun, pastikan pembersihan akun, objek dan bucket selesai. Jalankan pemeriksaan dan pembersihan terbatas §12 langkah 4. Cabut kunci sementara. Jika proses terputus, periksa kepemilikan setiap objek sebelum bertindak dan hentikan bila identitasnya meragukan.
+
+[TERVERIFIKASI: Supabase execute_sql, Dashboard API Keys] Setelah kedua putaran, nol skema dan role uji, akun, identitas, sesi Auth, bucket dan objek. Kunci sementara sudah dicabut. Skema zakatchain tetap kosong dengan 16 tabel RLS dan sembilan sequence pernah terpakai.
+
+[TERVERIFIKASI: npx tsc --noEmit, npm test, npm run test:postgres, npx hardhat compile --force, npm run test:gas, git diff 106cf43] T1 173/173, PostgreSQL lokal 27/27, T3 dan gas masing-masing 27/27. Host asing ditolak sebelum koneksi. Kode runtime tetap sama dan SQLite tetap bawaan. Status rilis HOLD sampai review D0 dan pemeriksaan lingkungan tujuan.
+
+## 15. Dari staging sampai hanya frontend lokal
 
 Urutan usulan setelah persetujuan tahap terkait.
 
-1. **Kompatibilitas API lokal.** Tinjau bukti DB-05 hingga DB-10 bersama reviewer lain. Lengkapi T7 lintas layanan pada lingkungan berizin. Jangan membuka jalur produksi sebelum bukti kesiapan lengkap.
-2. **Staging privat.** Setelah persetujuan, uji pemulihan terkoordinasi PostgreSQL, identitas, objek privat dan kunci di lingkungan terpisah. Uji ulang T1, T3, T7, termasuk kegagalan Storage, RPC, dan DB setelah receipt. Pastikan data lama tidak ikut dalam daftar retry.
+1. **Kompatibilitas API lokal.** Tinjau bukti DB-05 hingga DB-11 bersama reviewer lain. Lengkapi T7 lintas layanan pada lingkungan berizin. Jangan membuka jalur produksi sebelum bukti kesiapan lengkap.
+2. **Staging privat.** Gunakan hasil §14 sebagai acuan. Setelah persetujuan, uji pemulihan kunci dari penyimpanan terpisah dan kegagalan Storage, RPC, serta DB setelah receipt pada host tujuan. Pastikan data lama tidak ikut dalam daftar retry.
 3. **Express di server.** [TERVERIFIKASI: backend/package.json:4, backend/blockchain/index.ts:33–34,63–116,246–253] Jalankan npm start di layanan Node persisten dengan HTTPS, port sesuai host, trust proxy dan origin yang spesifik. Gunakan satu penulis blockchain per signer karena antrean nonce hanya dalam proses di `backend/blockchain/utils/web3.ts:192–205`. Simpan kunci hanya di server. Pisahkan owner dari registrar.
 4. **Sepolia setelah persetujuan deploy.** [TERVERIFIKASI: backend/blockchain/models/db.ts:89–107,228–238, backend/blockchain/utils/web3.ts:250–284] Baris transaksi tidak menyimpan chain ID atau alamat kontrak. Probe memeriksa keberadaan kode, tidak menjamin identitas bytecode. Ikat lingkungan ke satu jaringan dan deployment. Pastikan chain ID 11155111, alamat, bytecode, owner, registrar dan dana uji sesuai sebelum membuka penulisan. Jika salah, hentikan penulisan. Verifikasi kontrak di explorer. Uji satu laporan fiktif, receipt, verifikasi independen, pencabutan owner dan rekonsiliasi. Jangan menulis identitas atau alasan privat ke event. [Sepolia adalah testnet](https://ethereum.org/developers/docs/networks/).
 5. **Frontend saja di laptop.** [TERVERIFIKASI: frontend/src/utils/api.ts:3–16, frontend/vite.config.ts:10–19, frontend/src/web3.ts:13–31, frontend/src/pages/admin/NetworkMonitorPage.tsx:55–68] Saat dev, VITE_API_URL tidak mengganti proxy. Arahkan /api dan /uploads melalui Vite ke Express HTTPS. Cocokkan origin, cookie Secure, HttpOnly, SameSite dan tautan pemulihan dengan URL frontend yang diuji. Jangan melemahkan CSRF atau memakai wildcard. Atur chain ID, alamat dan RPC publik baca-saja tanpa rahasia di browser. Hentikan API lokal dan Hardhat saat uji penerimaan. Dari `frontend/` jalankan hanya `npm run dev`, uji login/MFA, draf, unggah, akses bukti sesuai role, konfirmasi dan explorer. Pastikan tidak ada koneksi ke port lokal 5000 atau 8545.

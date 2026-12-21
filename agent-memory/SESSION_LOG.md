@@ -1,5 +1,10 @@
 # Session Log
 
+## 2026-12-21 — Phase 4.5 DB-11 · Pemulihan terpadu
+- [TERVERIFIKASI: backend/blockchain/tests/supabaseRecoveryCases.ts, npm run test:supabase:recovery] Pemulihan 23 baris, 16 tabel dan 12 sequence, identitas dengan sandi baru, MFA, draf dan PNG privat lulus. Ekspektasi duplikat diperbaiki menjadi ALREADY_PROCESSED sesuai backend/blockchain/utils/paymentSettlement.ts.
+- [TERVERIFIKASI: Supabase execute_sql, Dashboard API Keys] Satu kredit dan satu laporan dicabut. Setelah pembersihan kondisi awal cocok dan kunci sementara dicabut.
+- [TERVERIFIKASI: docs/PHASE_4_5_AUDIT.md §14] TypeScript lulus, T1 173/173, PG lokal, T3 dan gas masing-masing 27/27. Kode runtime tetap. Review D0 dan pengujian host tujuan belum dilakukan.
+
 ## 2026-12-21 — Phase 4.5 DB-10 · Pemilihan database saat startup
 - [TERVERIFIKASI: backend/blockchain/models/runtimeDatabase.ts, backend/blockchain/index.ts] PostgreSQL khusus staging dengan pemeriksaan TLS, hak dan skema sebelum listen. SQLite tetap bawaan. Tidak ada perubahan logika blockchain.
 - [TERVERIFIKASI: backend/blockchain/tests/postgresRuntimeStaging.ts, Supabase execute_sql] GET di zakatchain, lalu akses dicabut sebelum tulis di zc_db10. Sesi bertahan setelah restart dan ditolak setelah logout. Role dan skema uji sudah dihapus.
