@@ -8,12 +8,17 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PostgresDatabase, type PostgresConfig } from '../models/postgresAdapter.js';
 import { configure, exercise } from './postgresHttpCases.js';
+import { stagingFixtures, type Fixtures } from './supabaseStagingFixtures.js';
+import { exerciseSupabase } from './supabaseStagingCases.js';
 
 // Pin the approved staging host. No generic DATABASE_URL or fallback to the main project.
 const stagingHostDigest = '0a6a2871884a2718ce63db0b57ac5076fea85539d980f2b27beae54c4e4159c7';
 const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=', 'base64');
 
-function connection(): PostgresConfig {
+const integrated = process.argv[2] === '--supabase';
+const phase = integrated ? 'DB-08' : 'DB-07';
+
+function connection() {
   assert.equal(process.env.NODE_ENV, 'test');
   assert.notEqual(process.env.NODE_TLS_REJECT_UNAUTHORIZED, '0');
   const ref = process.env.ZC_DB07_PROJECT_REF ?? '';
@@ -22,9 +27,13 @@ function connection(): PostgresConfig {
   const cert = process.env.ZC_DB07_CA_FILE;
   assert.ok(cert && !process.stdin.isTTY, 'Provide the Supabase CA file and pipe a short-lived password');
   const ca = readFileSync(cert, 'utf8');
-  const password = readFileSync(0, 'utf8').trim();
+  const lines = readFileSync(0, 'utf8').trim().split(/\r?\n/);
+  assert.equal(lines.length, integrated ? 3 : 1, 'Unexpected staging input');
+  const [password = '', publishable = '', key = ''] = lines;
   assert.ok(password.length >= 32 && ca.includes('BEGIN CERTIFICATE'), 'Missing staging credentials');
-  return { host, user: 'zc_db07_test', database: 'postgres', port: 5432, ca, password, max: 1 };
+  const config: PostgresConfig = { host, user: 'zc_db07_test', database: 'postgres', port: 5432, ca, password, max: 1 };
+  const fixtures = integrated ? stagingFixtures('https://' + ref + '.supabase.co', publishable, key) : undefined;
+  return { config, fixtures };
 }
 
 async function selectStagingRole(db: PostgresDatabase) {
@@ -91,7 +100,7 @@ class RollbackDatabase extends PostgresDatabase {
       await super.transaction(async () => {
         const tls = await selectStagingRole(this);
         await requireEmpty(this);
-        console.log('DB-07 connected over ' + tls + ' as restricted role on empty staging');
+        console.log(phase, 'connected over ' + tls + ' as restricted role on empty staging');
         await run(this);
         throw discard;
       });
@@ -103,7 +112,7 @@ class RollbackDatabase extends PostgresDatabase {
   }
 }
 
-async function exerciseHttp(db: RollbackDatabase) {
+async function exerciseHttp(db: RollbackDatabase, fixtures?: Fixtures) {
   const { app, setDatabaseForTests } = await import('../index.js');
   // HTTP handlers must retain the adapter's AsyncLocalStorage transaction context.
   const server = createServer(AsyncLocalStorage.bind(app));
@@ -113,7 +122,9 @@ async function exerciseHttp(db: RollbackDatabase) {
     await once(server, 'listening');
     const address = server.address();
     assert.ok(address && typeof address !== 'string');
-    await exercise('http://127.0.0.1:' + address.port, db, png);
+    const base = 'http://127.0.0.1:' + address.port;
+    if (fixtures) await exerciseSupabase(base, db, png, fixtures);
+    else await exercise(base, db, png);
     const summary = await db.get(`SELECT
       (SELECT COUNT(*) FROM users) AS users,
       (SELECT COUNT(*) FROM payment_events WHERE event_type='SANDBOX_CONFIRMED') AS paid,
@@ -121,7 +132,7 @@ async function exerciseHttp(db: RollbackDatabase) {
         AND audit_hash IS NOT NULL AND file_hash IS NOT NULL AND tx_hash IS NULL) AS pending,
       (SELECT COUNT(*) FROM audit_logs WHERE action='FINALIZE_DRAFT') AS finalized`);
     assert.deepEqual(summary, { users: 2, paid: 1, pending: 1, finalized: 1 });
-    console.log('DB-07 HTTP passed: MFA, access, BSZ, mapping, reconciliation, sandbox, drafts, proof MATCH, pending');
+    console.log(phase, 'HTTP passed: MFA, access, BSZ, mapping, reconciliation, sandbox, drafts, proof MATCH, pending');
   } finally {
     await new Promise<void>(resolve => server.close(() => resolve()));
     setDatabaseForTests(undefined);
@@ -129,13 +140,15 @@ async function exerciseHttp(db: RollbackDatabase) {
 }
 
 async function main() {
-  const config = connection();
   const root = mkdtempSync(join(tmpdir(), 'zc-db07-http-'));
   try {
     configure(root);
+    const { config, fixtures } = connection();
     const db = new RollbackDatabase(config);
     try {
-      await db.probe(exerciseHttp);
+      await db.probe(client => fixtures
+        ? fixtures(data => exerciseHttp(client, data))
+        : exerciseHttp(client));
     } finally {
       await db.close();
     }
@@ -148,7 +161,7 @@ async function main() {
     } finally {
       await verifier.close();
     }
-    console.log('DB-07 rollback verified in a new TLS session: 16 empty tables');
+    console.log(phase, 'rollback verified in a new TLS session: 16 empty tables');
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
@@ -156,7 +169,8 @@ async function main() {
 
 main().catch((error: unknown) => {
   const code = error instanceof Error && 'code' in error ? String(error.code) : 'FAILED';
-  const detail = error instanceof assert.AssertionError ? error.message : 'Check staging, role and TLS';
-  console.error('DB-07', code, detail);
+  // Never print assertion operands, provider responses or credentials.
+  const frame = error instanceof Error ? error.stack?.match(/(?:supabaseStaging\w+|postgres\w+)\.ts:\d+:\d+/)?.[0] : '';
+  console.error(phase, /^[A-Z0-9_]+$/.test(code) ? code : 'FAILED', frame ?? 'Check staging, role and TLS');
   process.exitCode = 1;
 });

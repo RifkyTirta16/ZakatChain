@@ -208,11 +208,28 @@ npm test
 
 **Batas DB-07.** RPC sengaja nonaktif. Login lokal sintetis, bukti di direktori sementara dan pembayaran sandbox. Supabase Auth email, Storage hosted, pooler, konkurensi cloud, commit permanen, backup dan pemulihan hosted belum diuji. Driver pg 8.23.1 memperingatkan bahwa kueri yang tumpang tindih pada satu klien perlu diurutkan sebelum beralih ke pg 9. Review silang D0 masih diperlukan.
 
-## 11. Dari staging sampai hanya frontend lokal
+## 11. DB-08 · Auth, Storage privat dan PostgreSQL di Supabase staging
+
+[TERVERIFIKASI: basis cd18684f1d275e4dfc211d23efe205fe5e76f310, backend/blockchain/tests/postgresStagingHttp.ts, backend/blockchain/tests/supabaseStagingCases.ts, backend/blockchain/tests/supabaseStagingFixtures.ts, npm run test:supabase:staging] Pada 21 Desember 2026, Express di loopback memakai tiga layanan proyek terpisah zakatchain-db06-staging. PostgreSQL 17 diakses lewat TLS 1.3 dengan role terbatas DB-07. Server biasa tetap memakai SQLite.
+
+| Pemeriksaan T7 | Hasil pengulangan |
+| --- | --- |
+| AU2 dan sesi | Dua akun sintetis terkonfirmasi lewat Auth Admin tanpa mengirim email. Login email memetakan UUID dan profil ke USER walau metadata memuat ADMIN. Perubahan role satu akun hanya di transaksi uji membatalkan sesi lama. Login ADMIN meminta MFA 202, tiket ditolak 401 pada rute privat, TOTP diterima. Kedua sesi aplikasi ditolak 401 setelah logout. |
+| SE3 dan bukti | Satu PNG di bucket privat. Unduhan melalui Express menghasilkan 401 tanpa sesi, 403 untuk USER, 200 untuk ADMIN dengan no-store, isi identik dan hash sesuai. Akses Storage langsung lewat jalur publik, anonim dengan publishable key serta token USER masing-masing 400. Pengulangan finalisasi 409 menyisakan satu objek teracu, nol objek yatim dan nol berkas hilang. |
+| Integritas | [TERVERIFIKASI: backend/blockchain/tests/postgresHttpCases.ts] BSZ, peta, rekonsiliasi dan sandbox lulus. Satu konfirmasi pembayaran dan satu audit finalisasi. Pemeriksaan laporan MATCH, PENDING_BLOCKCHAIN dan tx_hash kosong. RPC loopback nonaktif, tanpa signer atau deploy. |
+| Pembersihan | [TERVERIFIKASI: Supabase execute_sql, query_logs, Dashboard API Keys] Putaran pertama menyisakan satu PNG setelah DELETE 400. Berkas 68 byte dicocokkan sebelum dihapus bersama bucket uji. Setelah header JSON dibatasi ke permintaan berisi data, pengulangan penuh lulus. Koneksi kedua memeriksa rollback 16 tabel. Nol baris aplikasi, akun, identitas, sesi Auth, bucket dan objek. Sembilan sequence telah terpakai. Kunci sementara dicabut, role uji NOLOGIN tanpa keanggotaan atau sesi aktif. |
+
+**Cara mengulang dengan izin staging.** Ikuti prasyarat DB-07 di salinan terisolasi dan pastikan Auth serta Storage kosong. Buat satu secret key khusus pengujian di proyek yang sama. Dari `backend/` gunakan `npm run test:supabase:staging` dengan tiga baris stdin dari pengelola rahasia, berurutan sandi PostgreSQL sementara, publishable key dan secret key staging. Jangan memakai argumen, log atau berkas konfigurasi aktif untuk nilai tersebut. Host di luar target DB-06 ditolak sebelum koneksi. Tes rutin tetap lokal.
+
+**Jika proses terputus.** Rollback SQL tidak membersihkan Auth atau Storage. Periksa akun dan bucket acak milik putaran tersebut. Cocokkan identitas dan isi bukti sintetis sebelum membersihkannya lewat API resmi. Jangan menghapus objek lain atau memodifikasi tabel internal. Selalu cabut kunci dan akses role DB-07, lalu periksa ulang jumlah data dan sesi secara independen.
+
+[TERVERIFIKASI: npx tsc --noEmit, npm test, npm run test:postgres, npx hardhat compile --force, npm run test:gas, git diff cd18684] TypeScript lulus, T1 169/169, PostgreSQL lokal 27/27, T3 27/27 dan laporan gas atas 27 kasus yang sama. Kode runtime, kontrak dan aturan hash tetap. Peringatan pg tentang kueri bersamaan pada satu klien masih muncul. DB-08 belum mencakup pengiriman email, origin HTTPS untuk Express, konkurensi cloud, pemulihan hosted, commit permanen atau review silang D0.
+
+## 12. Dari staging sampai hanya frontend lokal
 
 Urutan usulan setelah persetujuan tahap terkait.
 
-1. **Kompatibilitas API lokal.** Tinjau bukti DB-05 hingga DB-07 bersama reviewer lain. Lengkapi T7 lintas layanan pada lingkungan berizin. Jangan membuka jalur produksi sebelum bukti kesiapan lengkap.
+1. **Kompatibilitas API lokal.** Tinjau bukti DB-05 hingga DB-08 bersama reviewer lain. Lengkapi T7 lintas layanan pada lingkungan berizin. Jangan membuka jalur produksi sebelum bukti kesiapan lengkap.
 2. **Staging privat.** Setelah persetujuan, uji isolasi Auth/Storage, konkurensi pada koneksi terpisah, backup dan restore. Gunakan pasangan identitas serta bukti buatan khusus staging. Uji ulang T1, T3, T7, termasuk kegagalan Storage, RPC, dan DB setelah receipt. Pastikan data lama tidak ikut dalam daftar retry.
 3. **Express di server.** [TERVERIFIKASI: backend/package.json:4, backend/blockchain/index.ts:33–34,63–116,246–253] Jalankan npm start di layanan Node persisten dengan HTTPS, port sesuai host, trust proxy dan origin yang spesifik. Gunakan satu penulis blockchain per signer karena antrean nonce hanya dalam proses di `backend/blockchain/utils/web3.ts:192–205`. Simpan kunci hanya di server. Pisahkan owner dari registrar.
 4. **Sepolia setelah persetujuan deploy.** [TERVERIFIKASI: backend/blockchain/models/db.ts:89–107,228–238, backend/blockchain/utils/web3.ts:250–284] Baris transaksi tidak menyimpan chain ID atau alamat kontrak. Probe memeriksa keberadaan kode, tidak menjamin identitas bytecode. Ikat lingkungan ke satu jaringan dan deployment. Pastikan chain ID 11155111, alamat, bytecode, owner, registrar dan dana uji sesuai sebelum membuka penulisan. Jika salah, hentikan penulisan. Verifikasi kontrak di explorer. Uji satu laporan fiktif, receipt, verifikasi independen, pencabutan owner dan rekonsiliasi. Jangan menulis identitas atau alasan privat ke event. [Sepolia adalah testnet](https://ethereum.org/developers/docs/networks/).

@@ -1,5 +1,10 @@
 # Session Log
 
+## 2026-12-21 — Phase 4.5 DB-08 · Integrasi Supabase staging
+- [TERVERIFIKASI: backend/blockchain/tests/supabaseStagingCases.ts, backend/blockchain/tests/postgresStagingHttp.ts] Dua login email sintetis, profil, MFA ADMIN, unduhan privat, penolakan akses langsung, MATCH dan PENDING_BLOCKCHAIN lulus bersama di PostgreSQL TLS.
+- [TERVERIFIKASI: backend/blockchain/tests/supabaseStagingFixtures.ts, Supabase query_logs, execute_sql, Dashboard API Keys] DELETE awal 400, sisa PNG diverifikasi dan dibersihkan. Header JSON hanya untuk permintaan berisi data. Uji ulang dari kosong lulus, rollback dan pembersihan terverifikasi, kunci dicabut dan role nonaktif.
+- [TERVERIFIKASI: docs/PHASE_4_5_AUDIT.md §11] T1 169/169, PG lokal 27/27, T3 dan gas 27/27. Peringatan pg lama masih muncul. Tanpa email, perubahan runtime atau deploy.
+
 ## 2026-12-21 — Phase 4.5 DB-07 · Express dan Supabase staging
 - [TERVERIFIKASI: backend/blockchain/tests/postgresStagingHttp.ts, backend/blockchain/tests/postgresHttpCases.ts] TLS dengan CA dan hostname tervalidasi. MFA lokal, akses bukti, BSZ dinamis, sandbox, rekonsiliasi, hash MATCH dan PENDING_BLOCKCHAIN.
 - [TERVERIFIKASI: Supabase execute_sql, list_migrations] Rollback diverifikasi pada koneksi baru. Nol baris di 16 tabel, nol sesi role uji. NOLOGIN, sandi dikosongkan dan keanggotaan dicabut.

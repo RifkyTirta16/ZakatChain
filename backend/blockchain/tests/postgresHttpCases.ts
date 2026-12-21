@@ -184,14 +184,17 @@ async function finalize(db: Database, request: Request, admin: string, donor: st
   return row.proof_url;
 }
 
-export async function exercise(base: string, db: Database, png: Buffer) {
+type Session = Awaited<ReturnType<typeof signIn>>;
+
+export async function exercise(base: string, db: Database, png: Buffer, sessions?: { donor: Session; admin: Session }) {
   const request = client(base);
   await curlStatus(base + '/health', 200);
   await curlStatus(base + '/api/transactions', 401);
   const { checks } = (await request('/health/ready')).body;
   assert.equal((checks as Json).database, 'ok');
-  const donor = await signIn(db, request, false);
-  const { cookie } = await signIn(db, request, true);
+  assert.equal((checks as Json).storage, 'ok');
+  const donor = sessions?.donor ?? await signIn(db, request, false);
+  const { cookie } = sessions?.admin ?? await signIn(db, request, true);
   await curlStatus(base + '/api/transactions', 403, donor.cookie);
   await curlStatus(base + '/api/transactions/invalid', 400, cookie);
   const donationId = await seed(db, donor.id);
