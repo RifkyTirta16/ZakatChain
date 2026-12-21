@@ -1,5 +1,6 @@
 
 import { envLoadResult } from './utils/loadEnv.js';
+import { timingSafeEqual } from 'node:crypto';
 import express from 'express';
 import cors from 'cors';
 import multer from 'multer';
@@ -46,6 +47,24 @@ const resolveTrustProxy = (raw?: string): boolean | number | string => {
 
 app.disable('x-powered-by');
 app.set('trust proxy', resolveTrustProxy(process.env.TRUST_PROXY));
+const runtime = runtimeDatabaseConfig(process.env, envLoadResult);
+
+export function stagingProxy(token: string): express.RequestHandler {
+  if (!/^[a-f0-9]{64}$/.test(token)) throw new Error('Invalid staging token');
+  const expected = Buffer.from(token);
+  return (req, res, next) => {
+    res.setHeader('Cache-Control', 'private, no-store');
+    if (req.method === 'GET' && req.path === '/health') return next();
+    const supplied = Buffer.from(req.get('x-zc-proxy-token') ?? '');
+    delete req.headers['x-zc-proxy-token'];
+    if (supplied.length !== expected.length || !timingSafeEqual(supplied, expected)) {
+      return res.status(403).json({ error: 'Access denied' });
+    }
+    next();
+  };
+}
+
+if (process.env.RENDER === 'true') app.use(stagingProxy(process.env.ZC_PROXY_TOKEN ?? ''));
 
 // Security headers standar tanpa dependency eksternal.
 app.use((_req, res, next) => {
@@ -129,7 +148,6 @@ app.use(express.json({
   }
 }));
 
-const runtime = runtimeDatabaseConfig(process.env, envLoadResult);
 let dbInstance: Promise<Database> | undefined;
 
 // Test servers borrow an already isolated database. Only the caller owns its lifetime.
