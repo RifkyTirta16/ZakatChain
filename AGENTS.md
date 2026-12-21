@@ -99,6 +99,7 @@ Backend (Express 5 + TS via tsx, port 5000, prefix /api, ESM "type: module"):
 - backend/blockchain/utils/totp.ts  TOTP, URI autentikator dan pembuatan faktor
 - backend/blockchain/tests/phaseTwo.test.ts  regresi MFA lokal dan email
 - backend/blockchain/tests/profile.test.ts  regresi profil lokal dan Supabase
+- backend/blockchain/tests/recoveryOrigin.test.ts  validasi origin pemulihan sebelum permintaan ke provider simulasi
 - backend/blockchain/tests/supabaseAuth.test.ts  tes integrasi auth terisolasi
 - backend/blockchain/utils/paymentSettlement.ts  validasi pasangan pembayaran/donasi dan perubahan saldo atomik
 - backend/blockchain/utils/proofStorage.ts  unggah, baca dan unduh bukti lokal atau Supabase Storage privat

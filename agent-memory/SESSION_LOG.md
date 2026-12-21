@@ -62,6 +62,12 @@
 - backend/blockchain/controllers/transactionController.ts memeriksa pasangan dua kali. backend/blockchain/tests/transaction.test.ts menguji 404/409.
 - Setelah sandbox membatasi proses Node, uji terisolasi lulus API 165, UI 20, kontrak 27 termasuk uji ulang gas. TypeScript, build, lint lulus. curl 401/403/400/409/201 dengan RPC nonaktif. Review D0 tertunda.
 
+## 2026-12-20 · AU2 #26 · basis 8cf8af7
+- [TERVERIFIKASI: backend/blockchain/utils/supabaseAuth.ts, backend/blockchain/tests/recoveryOrigin.test.ts] HTTP loopback dibatasi ke development/test. Regresi 202 menjadi 503 tanpa panggilan provider.
+- [TERVERIFIKASI: TESTING.md] TypeScript dan 166/166 tes lulus setelah melengkapi arsip uji dengan sumber kontrak. Peta tes di AGENTS.md diperbarui.
+- Hanya simulasi lokal. T7 HTTPS, SOP dua petugas dan review B tertunda.
+- [TERVERIFIKASI: git merge-file, 21 Desember 2026] Entri AU2 di kedua log ditempatkan setelah Phase 4 agar tidak bertabrakan dengan catatan Phase 4.5 di main 56db171.
+
 ## 2026-12-20 — DOC2 #33 · Integrasi dari 79a2bb6
 - [TERVERIFIKASI: git merge-base dan perbandingan isi Git] Peta e85292d, explorer 4acd7b0, distribusi 18c96c4, pembayaran 8ccf555, transaksi efc6527. Perbedaan lintas branch hanya pada dokumentasi dan memori.
 - [TERVERIFIKASI: npm test, tsc, lint, build, Hardhat] API 164/164, frontend 17/17, kontrak 27/27 dan laporan gas 27/27. Tidak ada perubahan Solidity, implementasi hash atau skema.

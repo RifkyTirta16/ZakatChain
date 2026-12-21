@@ -263,6 +263,17 @@ Jika logout global gagal setelah sandi berubah, jangan ulangi reset otomatis. Es
 - Petugas kedua secara independen memeriksa identitas, akun, mandat serta risiko pengambilalihan. Catat dua keputusan terpisah. Bila bukti kurang atau tidak ada mekanisme pemulihan resmi yang diaudit, hentikan pemulihan dan eskalasikan ke penanggung jawab keamanan. Jangan menghapus faktor lewat SQL, menurunkan role atau menonaktifkan MFA.
 - Hanya setelah mekanisme dan izin tersedia, uji pencabutan sesi serta tiket, pemasangan ulang oleh pemilik dan penolakan faktor lama di staging. Kedua petugas memeriksa audit, role tetap, login baru wajib MFA dan pemberitahuan lewat kanal tepercaya sebelum menutup insiden. Jika pemeriksaan gagal, pertahankan status terblokir.
 
+#### AU2 · Audit backend lokal 20 Desember 2026
+
+[TERVERIFIKASI: basis `8cf8af7544845d5c33952bee2d049c376d985608`, `backend/blockchain/tests/recoveryOrigin.test.ts`, curl loopback] Semua panggilan autentikasi eksternal disimulasikan.
+
+- Baseline autentikasi 22/22. Sebelum perbaikan, simulasi mode staging menerima origin HTTP lokal (202). Setelah perbaikan, konfigurasi yang sama menghasilkan 503 tanpa permintaan ke provider atau cookie pemulihan.
+- `AUTH_REDIRECT_ORIGIN` memuat skema, host dan port opsional. Garis miring penutup boleh ada. Tolak kredensial, path tambahan, query dan fragmen. HTTP hanya berlaku untuk localhost atau 127.0.0.1 dalam mode development atau test eksplisit. Konfigurasi tanpa mode memerlukan HTTPS.
+- Dua belas kasus dalam satu tes HTTP. Curl menghasilkan 202 untuk HTTPS sah dengan provider simulasi, 400 untuk input kosong dan 401 untuk identitas tanpa sesi. Permintaan pemulihan bersifat publik. Uji role tetap ada di suite MFA.
+- [TERVERIFIKASI: Node 26.15.0, npx tsc --noEmit, npm test] Kompilasi lulus. Arsip awal hanya berisi backend sehingga satu tes ABI gagal membaca sumber kontrak (164/165). Setelah menyertakan sumber kontrak dari SHA yang sama, suite kandidat lulus 7/7 operasi dan 159/159 inti. Tidak ada deploy atau transaksi.
+- Untuk pengulangan berizin, periksa origin HTTPS non-loopback milik tim, tujuan reset yang sama di daftar izin provider dan cookie Secure melalui proksi. [TERVERIFIKASI: `backend/blockchain/utils/authSession.ts:34–36`] Cookie Secure memerlukan NODE_ENV=production. Pisahkan host, akun dan data staging dari produksi. Validasi format origin tidak membuktikan kepemilikan domain atau pengiriman email.
+- Keputusan SOP kehilangan autentikator dan cadangan masih tertunda. Catat ID insiden tersensor, dua keputusan independen, waktu, hasil pencabutan sesi dan tiket, bukti pemasangan ulang serta keputusan Reviewer B. Tanpa mekanisme resmi dan kedua persetujuan, hentikan pemulihan. Pengujian lokal ini tidak memenuhi T7 staging.
+
 #### Bukti uji live parsial pada tenant Supabase aktif (tersensor · `108bbbf`)
 
 [TERVERIFIKASI: basis 108bbbf, DB SQLite sementara terisolasi + Express loopback + tenant Supabase aktif, 19 Desember 2026 02:49–03:02 WIB] Seluruh rahasia, alamat email, kata sandi, tautan, kode PKCE, cookie, dan token disensor; tidak ada data yang ditulis ke `backend/database.sqlite` aktif.
