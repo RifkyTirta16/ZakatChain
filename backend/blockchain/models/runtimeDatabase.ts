@@ -1,6 +1,7 @@
 import { createHash, X509Certificate } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { isAbsolute } from 'node:path';
+import { Wallet } from 'ethers';
 import { z } from 'zod';
 import { initDb, type Database } from './db.js';
 import { PostgresDatabase, type PostgresConfig } from './postgresAdapter.js';
@@ -10,6 +11,10 @@ import { resolveDatabasePath, type EnvLoadResult } from '../utils/runtimeEnv.js'
 const hostDigest = '0a6a2871884a2718ce63db0b57ac5076fea85539d980f2b27beae54c4e4159c7';
 const sessionPooler = 'aws-1-ap-southeast-1.pooler.supabase.com';
 const localOrigin = 'http://127.0.0.1:5173';
+const disabledRpc = 'http://127.0.0.1:1';
+const sepoliaContract = '0x156c9910cb71de95c167a9731ee352a69e83ff5d';
+const sepoliaRegistrar = '0xe803833cd5e1017db45512cc13fbab3dd26e24d4';
+const privateKeyPattern = /^(0x)?[0-9a-fA-F]{64}$/;
 const invalid = () => new Error('Invalid staging database configuration');
 const staging = z.object({
   NODE_ENV: z.literal('staging'),
@@ -20,7 +25,7 @@ const staging = z.object({
   ZC_PG_SCHEMA: z.enum(['zakatchain', 'zc_db10']).default('zakatchain'),
   HOST: z.enum(['127.0.0.1', '0.0.0.0']).optional(),
   CORS_ORIGIN: z.string().regex(/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/).optional(),
-  BLOCKCHAIN_RPC_URL: z.literal('http://127.0.0.1:1'),
+  BLOCKCHAIN_RPC_URL: z.string().trim().min(1),
   JWT_SECRET: z.string().trim().min(32),
   AUTH_ENCRYPTION_KEY: z.string().regex(/^[a-f0-9]{64}$/i),
   PROOF_STORAGE_DRIVER: z.enum(['local', 'supabase']).default('local'),
@@ -72,9 +77,9 @@ export function runtimeDatabaseConfig(env: NodeJS.ProcessEnv, file: Pick<EnvLoad
   const cfg = parsed.data;
   if (!hosted && cfg.HOST === '0.0.0.0') throw invalid();
   const host = 'db.' + cfg.ZC_PG_PROJECT_REF + '.supabase.co';
-  const forbidden = ['DATABASE_PATH', 'DATABASE_URL', 'BLOCKCHAIN_PRIVATE_KEY', 'ZAKAT_CONTRACT_ADDRESS',
-    'DOKU_SECRET_KEY', 'DOKU_CLIENT_ID', 'PGOPTIONS', 'PGSSLMODE'];
+  const forbidden = ['DATABASE_PATH', 'DATABASE_URL', 'DOKU_SECRET_KEY', 'DOKU_CLIENT_ID', 'PGOPTIONS', 'PGSSLMODE'];
   if (forbidden.some(key => env[key]?.trim()) || env.NODE_TLS_REJECT_UNAUTHORIZED === '0') throw invalid();
+  validateStagingBlockchain(env, onRailway);
   const project = 'https://' + cfg.ZC_PG_PROJECT_REF + '.supabase.co';
   if (env.SUPABASE_URL && env.SUPABASE_URL.replace(/\/$/, '') !== project) throw invalid();
   if (Boolean(env.SUPABASE_URL) !== Boolean(env.SUPABASE_PUBLISHABLE_KEY)) throw invalid();
@@ -90,6 +95,38 @@ export function runtimeDatabaseConfig(env: NodeJS.ProcessEnv, file: Pick<EnvLoad
     host: hosted ? sessionPooler : host, port: 5432, database: 'postgres', user,
     max: hosted ? 2 : 4, ca, password: cfg.ZC_PG_PASSWORD,
   } };
+}
+
+function isPublicHttpsRpc(raw: string): boolean {
+  try {
+    const url = new URL(raw);
+    if (url.protocol !== 'https:' || url.username || url.password) return false;
+    const host = url.hostname.toLowerCase();
+    return Boolean(host) && host !== 'localhost' && !host.endsWith('.local')
+      && !/^(127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|0\.|::1$|\[::1\]$)/.test(host);
+  } catch {
+    return false;
+  }
+}
+
+// Allow either disabled RPC or the pinned Sepolia deployment with its delegated registrar only.
+function validateStagingBlockchain(env: NodeJS.ProcessEnv, onRailway: boolean): void {
+  const rpc = env.BLOCKCHAIN_RPC_URL?.trim() ?? '';
+  const contract = env.ZAKAT_CONTRACT_ADDRESS?.trim() ?? '';
+  const key = env.BLOCKCHAIN_PRIVATE_KEY?.trim() ?? '';
+  if (rpc === disabledRpc) {
+    if (contract || key) throw invalid();
+    return;
+  }
+  if (!onRailway || !isPublicHttpsRpc(rpc)) throw invalid();
+  if (contract.toLowerCase() !== sepoliaContract || !privateKeyPattern.test(key)) throw invalid();
+  let signerAddress: string;
+  try {
+    signerAddress = new Wallet(key).address.toLowerCase();
+  } catch {
+    throw invalid();
+  }
+  if (signerAddress !== sepoliaRegistrar) throw new Error('Unapproved staging registrar');
 }
 
 function readCA(path: string) {
