@@ -165,6 +165,14 @@ Catatan akhir giliran cukup memuat ID, commit lokal, langkah reproduksi, hasil t
 
 [TERVERIFIKASI: TESTING.md bagian OP3, 21 Desember 2026] Basis backend `56db171` lulus 8/8 skenario OP3 dan latihan terpisah dengan versi pembanding `8cf8af7`. Pemulihan memakai direktori baru dan memeriksa sumber serta salinannya. Perubahan sesudah snapshot tetap ada di kandidat asal dan perlu direkonsiliasi sebelum menerima trafik. Reviewer B perlu mengulang latihan dan menilai batas kehilangan data, kapasitas dan HTTPS pada host berizin. Matriks 19 Desember di bawah merupakan riwayat dan tidak memvalidasi rilis baru.
 
+[TERVERIFIKASI: TESTING.md bagian OP3, simulasi pascasnapshot pada basis bca87d9] Kesiapan HTTP 200 dapat terjadi saat event pembayaran masih hilang. Bahkan saldo yang cocok belum cukup untuk mendeteksi kegagalan pembayaran yang belum tercatat.
+
+**Usulan pemeriksaan Reviewer B sebelum trafik dibuka kembali**
+
+1. Tetapkan batas waktu snapshot dan penghentian tulis. Pertahankan kandidat asal serta bukti tanpa menimpanya. Catat rentang waktu yang perlu diperiksa.
+2. Cocokkan sumber tepercaya dengan hasil pemulihan berdasarkan identitas event, sesi, donasi, nominal dan status. Jika sumber tidak lengkap, sesi tidak ada atau identitas bertentangan, pertahankan HOLD dan eskalasikan. Jangan menulis saldo secara manual.
+3. Hanya dalam latihan berizin, gunakan prosedur pengiriman ulang resmi yang disepakati. Periksa selisih dua arah, duplikasi, catatan audit, saldo dan bukti. Catat hasil tersensor dan minta persetujuan reviewer independen. Tetap HOLD bila ada selisih yang belum dijelaskan.
+
 **Keputusan rilis saat ini: TUNDA (HOLD) untuk staging/produksi — SIAP untuk demo lokal terisolasi dan persiapan staging berizin.** Tidak ada deploy publik maupun transaksi dana nyata yang dijalankan.
 
 | Kriteria rilis | Status terverifikasi | Bukti / Catatan risiko tersisa |
