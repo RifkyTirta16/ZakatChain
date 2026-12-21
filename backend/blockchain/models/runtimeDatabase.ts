@@ -1,0 +1,91 @@
+import { createHash, X509Certificate } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { isAbsolute } from 'node:path';
+import { z } from 'zod';
+import { initDb, type Database } from './db.js';
+import { PostgresDatabase, type PostgresConfig } from './postgresAdapter.js';
+import { databaseReady } from '../utils/readiness.js';
+import { resolveDatabasePath, type EnvLoadResult } from '../utils/runtimeEnv.js';
+
+const hostDigest = '0a6a2871884a2718ce63db0b57ac5076fea85539d980f2b27beae54c4e4159c7';
+const invalid = () => new Error('Invalid staging database configuration');
+const staging = z.object({
+  NODE_ENV: z.literal('staging'),
+  DATABASE_DRIVER: z.literal('postgres'),
+  ZC_PG_PROJECT_REF: z.string().regex(/^[a-z0-9]{20}$/),
+  ZC_PG_CA_FILE: z.string().refine(isAbsolute),
+  ZC_PG_PASSWORD: z.string().min(32).max(256),
+  ZC_PG_SCHEMA: z.enum(['zakatchain', 'zc_db10']).default('zakatchain'),
+  HOST: z.literal('127.0.0.1').optional(),
+  CORS_ORIGIN: z.string().regex(/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/).optional(),
+  BLOCKCHAIN_RPC_URL: z.literal('http://127.0.0.1:1'),
+  JWT_SECRET: z.string().trim().min(32),
+  AUTH_ENCRYPTION_KEY: z.string().regex(/^[a-f0-9]{64}$/i),
+  PROOF_STORAGE_DRIVER: z.enum(['local', 'supabase']).default('local'),
+});
+
+type Runtime = { driver: 'sqlite' } | {
+  driver: 'postgres';
+  schema: 'zakatchain' | 'zc_db10';
+  connection: PostgresConfig;
+};
+
+export function runtimeDatabaseConfig(env: NodeJS.ProcessEnv, file: Pick<EnvLoadResult, 'explicit' | 'envFileNodeEnv'>): Runtime {
+  const driver = env.DATABASE_DRIVER ?? 'sqlite';
+  if (driver === 'sqlite') {
+    if (env.NODE_ENV?.trim().toLowerCase() === 'staging' || file.envFileNodeEnv === 'staging'
+      || Object.keys(env).some(key => key.startsWith('ZC_PG_') && env[key])) throw invalid();
+    return { driver };
+  }
+  const parsed = staging.safeParse(env);
+  if (!parsed.success || !file.explicit || (file.envFileNodeEnv && file.envFileNodeEnv !== 'staging')) throw invalid();
+  const cfg = parsed.data;
+  const host = 'db.' + cfg.ZC_PG_PROJECT_REF + '.supabase.co';
+  const forbidden = ['DATABASE_PATH', 'DATABASE_URL', 'BLOCKCHAIN_PRIVATE_KEY', 'ZAKAT_CONTRACT_ADDRESS',
+    'DOKU_SECRET_KEY', 'DOKU_CLIENT_ID', 'PGOPTIONS', 'PGSSLMODE'];
+  if (forbidden.some(key => env[key]?.trim()) || env.NODE_TLS_REJECT_UNAUTHORIZED === '0') throw invalid();
+  const project = 'https://' + cfg.ZC_PG_PROJECT_REF + '.supabase.co';
+  if (env.SUPABASE_URL && env.SUPABASE_URL.replace(/\/$/, '') !== project) throw invalid();
+  if (Boolean(env.SUPABASE_URL) !== Boolean(env.SUPABASE_PUBLISHABLE_KEY)) throw invalid();
+  if (env.SUPABASE_URL && !env.SUPABASE_PUBLISHABLE_KEY?.startsWith('sb_publishable_')) throw invalid();
+  if (cfg.PROOF_STORAGE_DRIVER === 'local' && !isAbsolute(env.UPLOAD_DIR ?? '')) throw invalid();
+  if (cfg.PROOF_STORAGE_DRIVER === 'supabase' && (!env.SUPABASE_URL || !env.SUPABASE_PROOF_BUCKET
+    || !env.SUPABASE_STORAGE_SECRET_KEY?.startsWith('sb_secret_'))) throw invalid();
+  if (createHash('sha256').update(host).digest('hex') !== hostDigest) throw new Error('Unapproved staging host');
+  const ca = readCA(cfg.ZC_PG_CA_FILE);
+  return { driver: 'postgres', schema: cfg.ZC_PG_SCHEMA, connection: {
+    host, port: 5432, database: 'postgres', user: 'zc_db10_runtime', max: 4, ca, password: cfg.ZC_PG_PASSWORD,
+  } };
+}
+
+function readCA(path: string) {
+  try {
+    const ca = readFileSync(path, 'utf8');
+    if (new X509Certificate(ca).ca) return ca;
+  } catch {
+    // File paths and certificate details stay out of startup diagnostics.
+  }
+  throw invalid();
+}
+
+export async function openRuntimeDatabase(runtime: Runtime): Promise<Database> {
+  if (runtime.driver === 'sqlite') return initDb(resolveDatabasePath());
+  const db = new PostgresDatabase(runtime.connection);
+  try {
+    const row = await db.get<{ safe: boolean }>(`
+      SELECT s.ssl AND s.version IN ('TLSv1.2','TLSv1.3')
+        AND current_database()='postgres' AND current_user=session_user AND current_user='zc_db10_runtime'
+        AND current_setting('search_path')=? AND current_setting('transaction_read_only')='off'
+        AND NOT (r.rolsuper OR r.rolbypassrls OR r.rolcreatedb OR r.rolcreaterole OR r.rolreplication)
+        AND NOT has_schema_privilege(current_schema(),'CREATE')
+        AND NOT has_table_privilege('audit_logs','UPDATE,DELETE,TRUNCATE')
+        AND NOT has_table_privilege('transactions','DELETE,TRUNCATE')
+        AND (current_schema()='zakatchain' OR NOT has_schema_privilege('zakatchain','USAGE,CREATE')) AS safe
+      FROM pg_stat_ssl s JOIN pg_roles r ON r.rolname=session_user WHERE s.pid=pg_backend_pid()`, runtime.schema);
+    if (!row?.safe || !await databaseReady(db, runtime.schema)) throw invalid();
+    return db;
+  } catch {
+    await db.close();
+    throw new Error('Staging database unavailable or unsafe');
+  }
+}

@@ -250,11 +250,38 @@ npm test
 
 [TERVERIFIKASI: npx tsc --noEmit, npm test, npm run test:postgres, npx hardhat compile --force, npm run test:gas, git diff 3784755] T1 169/169, PG lokal 27/27, T3 dan gas masing-masing 27/27. Host yang tidak disetujui ditolak sebelum koneksi. Tidak ada perubahan runtime atau kontrak. Review D0 masih diperlukan sebelum keputusan rilis.
 
-## 13. Dari staging sampai hanya frontend lokal
+## 13. DB-10 · Pilihan PostgreSQL saat Express dimulai
+
+[TERVERIFIKASI: basis 97fe618ccb7807ac5531383b4a1c352210ee6821, backend/blockchain/index.ts, backend/blockchain/models/runtimeDatabase.ts, backend/blockchain/utils/readiness.ts] Proses Express memilih satu driver. Tanpa konfigurasi staging, SQLite tetap dibuka saat diperlukan. Mode PostgreSQL memeriksa host DB-06, TLS, role, search_path, hak audit, 16 tabel dengan RLS, 12 FK dan enam trigger pelindung sebelum membuka port. Kegagalan startup menghentikan proses. Server tidak mencoba SQLite setelah kegagalan PostgreSQL.
+
+### Hasil OP1, OP2 dan T7
+
+[TERVERIFIKASI: backend/blockchain/tests/runtimeDatabase.test.ts, backend/blockchain/tests/postgresRuntimeStaging.ts, npm run test:postgres:runtime, Supabase execute_sql] Express dijalankan sebagai proses Node dengan NODE_ENV=staging, tanpa injeksi database tes. Pada 21 Desember 2026, PostgreSQL staging memakai versi 17.12.
+
+| Pemeriksaan | Hasil |
+| --- | --- |
+| Konfigurasi | Empat tes lokal meliputi pemilihan SQLite, target ambigu, host asing, TLS tidak aman dan penolakan sebelum listen. Tidak ada berkas SQLite di target yang ditolak. |
+| Skema zakatchain | Role sementara mewarisi hak aplikasi zc_backend. Skrip hanya mengirim GET. Kesiapan database ok, blockchain degraded sesuai RPC nonaktif. Empat permintaan kampanye bersamaan mendapat 200. Tanpa sesi 401, ID tidak valid 400. |
+| Isolasi | Keanggotaan zc_backend dicabut dan akses role ke zakatchain diperiksa sebelum uji tulis. Kedua mode menolak search_path yang tidak sesuai sebelum listen. |
+| Skema zc_db10 | Satu akun USER lokal sintetis dan satu audit registrasi. Akses transaksi ditolak 403. Setelah SIGTERM dan startup ulang dengan kunci uji yang sama, sesi lama mengembalikan USER yang sama. Setelah logout sesi ditolak 401. |
+| Pembersihan | Verifikasi setelah SIGTERM menunjukkan nol koneksi role dan nol sesi pengguna aktif. Skema dan role latihan dihapus setelah pemeriksaan penanda. Skema asli tetap 16 tabel RLS, nol baris, sembilan sequence pernah terpakai. Nol akun Auth, bucket dan objek. |
+
+### Mengulang di staging yang disetujui
+
+1. Pastikan staging DB-06 kosong dan tidak ada penulis lain. Gunakan salinan terisolasi, CA resmi dengan path absolut dan koneksi langsung port 5432. Periksa [panduan koneksi Supabase](https://supabase.com/docs/guides/database/connecting-to-postgres). Jangan gunakan role postgres, URL database generik atau kredensial proyek aktif.
+2. Setelah persetujuan, buat role zc_db10_runtime berumur pendek dengan batas empat koneksi, tanpa hak administrasi. Tandai kepemilikan putaran. Untuk uji GET, berikan keanggotaan zc_backend dengan INHERIT TRUE dan SET FALSE, search_path hanya zakatchain. Dari direktori backend tetapkan ZC_PG_PROJECT_REF dan ZC_PG_CA_FILE. Alirkan sandi acak melalui stdin ke `npm run test:postgres:runtime -- --read`. Role ini memiliki hak aplikasi, sehingga pembatasan GET berlaku pada skenario uji.
+3. Setelah semua koneksi ditutup, cabut keanggotaan tersebut. Buat skema latihan zc_db10 dari `backend/blockchain/models/postgresSchema.sql` dengan nama skema dan role khusus uji. Batasi akses skema, tabel, sequence dan fungsi dari PUBLIC, anon, authenticated dan service_role. Periksa penanda, RLS, search_path khusus zc_db10 dan ketiadaan hak pada zakatchain. Jalankan `npm run test:postgres:runtime -- --write-fixture` dengan sandi melalui stdin. Skrip menyiapkan ENV_FILE kosong, direktori unggahan dan kunci lokal acak untuk kedua proses.
+4. Setelah uji berhasil atau gagal, tutup proses, nonaktifkan login dan periksa kepemilikan serta sesi. Bersihkan hanya objek uji yang disetujui. Periksa ulang kondisi awal melalui koneksi independen. Jangan memindahkan arsip, membuka RPC atau menjalankan seeder.
+
+**Batas konfigurasi.** [TERVERIFIKASI: backend/.env.example, backend/blockchain/models/runtimeDatabase.ts] Untuk proses biasa dengan izin staging, sediakan ENV_FILE khusus, NODE_ENV=staging, DATABASE_DRIVER=postgres, ZC_PG_PROJECT_REF, ZC_PG_CA_FILE, ZC_PG_PASSWORD dari pengelola rahasia, JWT_SECRET acak, AUTH_ENCRYPTION_KEY acak 64 digit heksadesimal dan UPLOAD_DIR absolut untuk bukti lokal. Gunakan BLOCKCHAIN_RPC_URL=http://127.0.0.1:1 dan bind loopback. Kosongkan DATABASE_PATH, DATABASE_URL, signer, alamat kontrak dan kredensial DOKU. ZC_PG_SCHEMA bawaan zakatchain. Batasi CORS ke satu origin loopback. Setelah role uji dicabut, akses baru memerlukan provisioning ulang. Untuk kembali ke SQLite, hentikan proses dan mulai ulang dengan konfigurasi lokal asli tanpa variabel ZC_PG_*. Tidak ada migrasi otomatis atau sinkronisasi dua arah. CLI tetap memakai SQLite.
+
+[TERVERIFIKASI: npx tsc --noEmit, npm test, npm run test:postgres, npx hardhat compile --force, npm run test:gas, git diff 97fe618] T1 173/173, PG lokal 27/27, T3 serta gas 27/27. Kontrak, layanan blockchain, aturan hash dan pembayaran tidak berubah. Latihan ini belum menguji origin HTTPS, pemulihan terpadu Auth dan Storage, failover setelah COMMIT atau review silang D0.
+
+## 14. Dari staging sampai hanya frontend lokal
 
 Urutan usulan setelah persetujuan tahap terkait.
 
-1. **Kompatibilitas API lokal.** Tinjau bukti DB-05 hingga DB-09 bersama reviewer lain. Lengkapi T7 lintas layanan pada lingkungan berizin. Jangan membuka jalur produksi sebelum bukti kesiapan lengkap.
+1. **Kompatibilitas API lokal.** Tinjau bukti DB-05 hingga DB-10 bersama reviewer lain. Lengkapi T7 lintas layanan pada lingkungan berizin. Jangan membuka jalur produksi sebelum bukti kesiapan lengkap.
 2. **Staging privat.** Setelah persetujuan, uji pemulihan terkoordinasi PostgreSQL, identitas, objek privat dan kunci di lingkungan terpisah. Uji ulang T1, T3, T7, termasuk kegagalan Storage, RPC, dan DB setelah receipt. Pastikan data lama tidak ikut dalam daftar retry.
 3. **Express di server.** [TERVERIFIKASI: backend/package.json:4, backend/blockchain/index.ts:33–34,63–116,246–253] Jalankan npm start di layanan Node persisten dengan HTTPS, port sesuai host, trust proxy dan origin yang spesifik. Gunakan satu penulis blockchain per signer karena antrean nonce hanya dalam proses di `backend/blockchain/utils/web3.ts:192–205`. Simpan kunci hanya di server. Pisahkan owner dari registrar.
 4. **Sepolia setelah persetujuan deploy.** [TERVERIFIKASI: backend/blockchain/models/db.ts:89–107,228–238, backend/blockchain/utils/web3.ts:250–284] Baris transaksi tidak menyimpan chain ID atau alamat kontrak. Probe memeriksa keberadaan kode, tidak menjamin identitas bytecode. Ikat lingkungan ke satu jaringan dan deployment. Pastikan chain ID 11155111, alamat, bytecode, owner, registrar dan dana uji sesuai sebelum membuka penulisan. Jika salah, hentikan penulisan. Verifikasi kontrak di explorer. Uji satu laporan fiktif, receipt, verifikasi independen, pencabutan owner dan rekonsiliasi. Jangan menulis identitas atau alasan privat ke event. [Sepolia adalah testnet](https://ethereum.org/developers/docs/networks/).

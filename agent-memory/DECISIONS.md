@@ -42,3 +42,7 @@ Express memeriksa sesi dan role sebelum mengirim berkas yang tercatat dan cocok 
 ## DEC-014 — 2026-12-15 — Draf privat dan laporan final
 
 [TERVERIFIKASI: backend/blockchain/controllers/transactionController.ts, backend/blockchain/tests/proofStorage.test.ts] Simpan isian draf terenkripsi di tabel terpisah untuk mencegah laporan parsial masuk agregat, rekonsiliasi, dan antrean audit. Alternatif status draf di tabel transaksi memerlukan perubahan semua kueri pembaca. Berkas baru dikirim saat finalisasi untuk menghindari penyimpanan lampiran sementara. Kunci data inti segera setelah hash dibuat agar isinya tetap sama selama proses RPC. Verifikasi bukti untuk setiap pendaftaran baru, termasuk pemulihan lokal. Pertahankan riwayat lama tanpa penggantian hash. Pencabutan administratif dan penilaian auditor tetap terpisah dari isi laporan.
+
+## DEC-015 — 2026-12-21 — PostgreSQL khusus runtime staging
+
+[TERVERIFIKASI: backend/blockchain/models/runtimeDatabase.ts, backend/blockchain/index.ts, docs/PHASE_4_5_AUDIT.md §13] Express memilih satu driver saat startup. SQLite tetap bawaan untuk menjaga arsip lokal. PostgreSQL memerlukan pilihan eksplisit, host staging yang disetujui, TLS dengan CA, role terbatas serta pemeriksaan skema sebelum listen. Jika gagal, hentikan startup agar sesi, pembayaran dan audit tidak terpisah di dua database. Perubahan driver memerlukan restart dengan konfigurasi terpisah. Tidak ada migrasi arsip, perubahan CLI atau deploy blockchain.

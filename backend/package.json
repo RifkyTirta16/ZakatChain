@@ -7,6 +7,7 @@
     "test:postgres:staging": "NODE_ENV=test node --import tsx blockchain/tests/postgresStagingHttp.ts",
     "test:supabase:staging": "NODE_ENV=test node --import tsx blockchain/tests/postgresStagingHttp.ts --supabase",
     "test:postgres:drill": "NODE_ENV=test node --import tsx blockchain/tests/postgresStagingDrill.ts",
+    "test:postgres:runtime": "NODE_ENV=test node --import tsx blockchain/tests/postgresRuntimeStaging.ts",
     "test:ops": "NODE_ENV=test node --import tsx --test --test-concurrency=1 blockchain/tests/op1ConfigGuards.test.ts blockchain/tests/op2ReadinessMonitoring.test.ts",
     "test:core": "NODE_ENV=test node --import tsx --test --test-concurrency=2 \"blockchain/tests/!(op1ConfigGuards|op2ReadinessMonitoring).test.ts\"",
     "seed:poverty": "node --import tsx blockchain/seed_poverty.ts",

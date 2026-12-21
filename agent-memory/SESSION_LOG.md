@@ -1,5 +1,10 @@
 # Session Log
 
+## 2026-12-21 — Phase 4.5 DB-10 · Pemilihan database saat startup
+- [TERVERIFIKASI: backend/blockchain/models/runtimeDatabase.ts, backend/blockchain/index.ts] PostgreSQL khusus staging dengan pemeriksaan TLS, hak dan skema sebelum listen. SQLite tetap bawaan. Tidak ada perubahan logika blockchain.
+- [TERVERIFIKASI: backend/blockchain/tests/postgresRuntimeStaging.ts, Supabase execute_sql] GET di zakatchain, lalu akses dicabut sebelum tulis di zc_db10. Sesi bertahan setelah restart dan ditolak setelah logout. Role dan skema uji sudah dihapus.
+- [TERVERIFIKASI: docs/PHASE_4_5_AUDIT.md §13] T1 173/173, PostgreSQL lokal 27/27, T3 dan gas 27/27. Review D0 dan pemulihan terpadu masih tertunda.
+
 ## 2026-12-21 — Phase 4.5 DB-09 · Konkurensi dan pemulihan staging
 - [TERVERIFIKASI: backend/blockchain/tests/postgresConcurrencyCases.ts, backend/blockchain/tests/postgresStagingDrill.ts] Enam webhook sah satu kredit, persetujuan setelah pencabutan 409, putus sebelum commit tidak mengubah saldo.
 - [TERVERIFIKASI: backend/blockchain/tests/postgresStagingBackup.ts, npm run test:postgres:drill] Pemulihan dan verifikasi lokal 142 ms, Supabase TLS 3.929 ms. Isi 16 tabel dan 12 sequence cocok, draf privat terbaca pemilik, PNG MATCH, REVOKED tetap.
