@@ -19,16 +19,36 @@ const sample = {
 };
 const invalid = /Invalid staging database configuration/;
 
-test('OP2: Render requires protected staging, exact local origin and remote proof storage', () => {
+function hostedConfig() {
   const origin = 'http://127.0.0.1:5173';
-  const config = {
-    ...sample, RENDER: 'true', RENDER_SERVICE_TYPE: 'web', ZC_PROXY_TOKEN: random(),
+  return {
+    ...sample, ZC_PROXY_TOKEN: random(),
     HOST: '0.0.0.0', PORT: '10000', TRUST_PROXY: '1', ZC_PG_SCHEMA: 'zakatchain',
     PROOF_STORAGE_DRIVER: 'supabase', SUPABASE_PROOF_BUCKET: 'zc-staging-proofs',
     SUPABASE_URL: 'https://' + sample.ZC_PG_PROJECT_REF + '.supabase.co',
     SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_' + random(), SUPABASE_STORAGE_SECRET_KEY: 'sb_secret_' + random(),
     CORS_ORIGIN: origin, PUBLIC_FRONTEND_URL: origin, AUTH_REDIRECT_ORIGIN: origin,
   };
+}
+
+test('OP2: Railway fails closed before startup on incomplete, mixed or unsafe configuration', () => {
+  const ids = { RAILWAY_PROJECT_ID: 'project', RAILWAY_SERVICE_ID: 'service', RAILWAY_ENVIRONMENT_ID: 'env' };
+  const config = { ...hostedConfig(), ...ids };
+  assert.throws(() => runtimeDatabaseConfig(config, file), /Unapproved staging host/);
+  assert.throws(() => runtimeDatabaseConfig(hostedConfig(), file), invalid);
+  for (const key of [...Object.keys(ids), 'RAILWAY_DEPLOYMENT_ID']) {
+    assert.throws(() => runtimeDatabaseConfig({ [key]: 'partial' }, local), invalid);
+  }
+  for (const override of [
+    { RAILWAY_PROJECT_ID: undefined }, { RAILWAY_SERVICE_ID: '' }, { RAILWAY_ENVIRONMENT_ID: ' ' },
+    { RENDER: 'true', RENDER_SERVICE_TYPE: 'web' }, { ZC_PROXY_TOKEN: undefined }, { ZC_PROXY_TOKEN: 'test' },
+    { DATABASE_DRIVER: 'sqlite' }, { PROOF_STORAGE_DRIVER: 'local' }, { CORS_ORIGIN: '*' },
+    { PORT: '' }, { TRUST_PROXY: 'true' }, { BLOCKCHAIN_PRIVATE_KEY: random() }, { ZAKAT_CONTRACT_ADDRESS: random() },
+  ]) assert.throws(() => runtimeDatabaseConfig({ ...config, ...override }, file), invalid);
+});
+
+test('OP2: Render requires protected staging, exact local origin and remote proof storage', () => {
+  const config = { ...hostedConfig(), RENDER: 'true', RENDER_SERVICE_TYPE: 'web' };
   // Passing all hosting guards must still reach the original project pin.
   assert.throws(() => runtimeDatabaseConfig(config, file), /Unapproved staging host/);
   for (const override of [

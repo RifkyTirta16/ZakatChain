@@ -1,5 +1,7 @@
 # Active Task / Recovery Checkpoint
 
+**2026-12-21 · OP2/OP3 Railway staging** [TERVERIFIKASI: 6aa28d1, c86b132, docs/PHASE_4_5_AUDIT.md §15] Deployment manual SUCCESS, proxy Vite aktif di laptop uji. Jalankan npm run dev dari frontend lalu buka http://127.0.0.1:5173. Layanan lokal port 5000 dihentikan setelah verifikasi dan token deploy dicabut. Berikutnya uji lintas peran dengan data sintetis setelah izin. Pantau kredit Trial. Tanpa upgrade, signer, dana atau data riil.
+
 **2026-12-21 · OP2/OP3 Render staging** [TERVERIFIKASI: 463fc1e, docs/PHASE_4_5_AUDIT.md §15] Guard token dan proxy Vite lulus tes. Enforce SSL staging aktif, pooler TLS 1.3 lulus. Dashboard Render menunggu login untuk impor rahasia. Jangan hentikan API lokal atau aktifkan berkas proxy sebelum HTTPS lolos. Catatan DB-12 di branch lokal tirta/db12-staging-activation, commit 8ef8bb0.
 
 **2026-12-21 · Phase 4.5 DB-11** [TERVERIFIKASI: docs/PHASE_4_5_AUDIT.md §14, basis 106cf43] Pemulihan sintetis PostgreSQL, UUID Auth, MFA dan PNG privat lulus dalam 10.673 ms. Konfirmasi ulang tetap satu kredit, rekonsiliasi REVOKED mendapat 409. Objek uji dibersihkan dan kunci sementara dicabut. SQLite tetap bawaan. Berikutnya review D0 dan keputusan hosting staging. Belum ada migrasi permanen atau deploy.
