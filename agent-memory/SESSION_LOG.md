@@ -1,5 +1,10 @@
 # Session Log
 
+## 2026-12-21 — OP2/OP3 · Persiapan Render Free Singapura
+- [TERVERIFIKASI: 463fc1e, Supabase pg_stat_ssl] Koneksi pooler ke PostgreSQL semula tanpa SSL. Setelah Enforce SSL aktif, TLS 1.3, role dan kesiapan database lulus.
+- [TERVERIFIKASI: docs/PHASE_4_5_AUDIT.md §15] T1 175/175, PG 27/27, T2 20/20, T3 dan gas 27/27. TypeScript, lint, build dan uji konfigurasi proxy lulus.
+- [TERVERIFIKASI: Dashboard Render] Login untuk pemasangan rahasia dan verifikasi HTTPS masih tertunda. Konfigurasi sementara tetap memakai API lokal.
+
 ## 2026-12-21 — Phase 4.5 DB-11 · Pemulihan terpadu
 - [TERVERIFIKASI: backend/blockchain/tests/supabaseRecoveryCases.ts, npm run test:supabase:recovery] Pemulihan 23 baris, 16 tabel dan 12 sequence, identitas dengan sandi baru, MFA, draf dan PNG privat lulus. Ekspektasi duplikat diperbaiki menjadi ALREADY_PROCESSED sesuai backend/blockchain/utils/paymentSettlement.ts.
 - [TERVERIFIKASI: Supabase execute_sql, Dashboard API Keys] Satu kredit dan satu laporan dicabut. Setelah pembersihan kondisi awal cocok dan kunci sementara dicabut.

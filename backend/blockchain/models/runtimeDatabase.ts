@@ -8,6 +8,8 @@ import { databaseReady } from '../utils/readiness.js';
 import { resolveDatabasePath, type EnvLoadResult } from '../utils/runtimeEnv.js';
 
 const hostDigest = '0a6a2871884a2718ce63db0b57ac5076fea85539d980f2b27beae54c4e4159c7';
+const sessionPooler = 'aws-1-ap-southeast-1.pooler.supabase.com';
+const localOrigin = 'http://127.0.0.1:5173';
 const invalid = () => new Error('Invalid staging database configuration');
 const staging = z.object({
   NODE_ENV: z.literal('staging'),
@@ -16,12 +18,28 @@ const staging = z.object({
   ZC_PG_CA_FILE: z.string().refine(isAbsolute),
   ZC_PG_PASSWORD: z.string().min(32).max(256),
   ZC_PG_SCHEMA: z.enum(['zakatchain', 'zc_db10']).default('zakatchain'),
-  HOST: z.literal('127.0.0.1').optional(),
+  HOST: z.enum(['127.0.0.1', '0.0.0.0']).optional(),
   CORS_ORIGIN: z.string().regex(/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/).optional(),
   BLOCKCHAIN_RPC_URL: z.literal('http://127.0.0.1:1'),
   JWT_SECRET: z.string().trim().min(32),
   AUTH_ENCRYPTION_KEY: z.string().regex(/^[a-f0-9]{64}$/i),
   PROOF_STORAGE_DRIVER: z.enum(['local', 'supabase']).default('local'),
+});
+
+// A Render service always uses the private staging proxy, including on its first deploy.
+const render = z.object({
+  RENDER: z.literal('true'),
+  RENDER_SERVICE_TYPE: z.literal('web'),
+  ZC_PROXY_TOKEN: z.string().regex(/^[a-f0-9]{64}$/),
+  HOST: z.literal('0.0.0.0'),
+  PORT: z.coerce.number().int().min(1).max(65535),
+  TRUST_PROXY: z.literal('1'),
+  PROOF_STORAGE_DRIVER: z.literal('supabase'),
+  SUPABASE_PROOF_BUCKET: z.literal('zc-staging-proofs'),
+  ZC_PG_SCHEMA: z.literal('zakatchain'),
+  CORS_ORIGIN: z.literal(localOrigin),
+  AUTH_REDIRECT_ORIGIN: z.literal(localOrigin),
+  PUBLIC_FRONTEND_URL: z.literal(localOrigin),
 });
 
 type Runtime = { driver: 'sqlite' } | {
@@ -32,6 +50,8 @@ type Runtime = { driver: 'sqlite' } | {
 
 export function runtimeDatabaseConfig(env: NodeJS.ProcessEnv, file: Pick<EnvLoadResult, 'explicit' | 'envFileNodeEnv'>): Runtime {
   const driver = env.DATABASE_DRIVER ?? 'sqlite';
+  const hosted = env.RENDER !== undefined || env.ZC_PROXY_TOKEN !== undefined;
+  if (hosted && (driver !== 'postgres' || !render.safeParse(env).success)) throw invalid();
   if (driver === 'sqlite') {
     if (env.NODE_ENV?.trim().toLowerCase() === 'staging' || file.envFileNodeEnv === 'staging'
       || Object.keys(env).some(key => key.startsWith('ZC_PG_') && env[key])) throw invalid();
@@ -40,6 +60,7 @@ export function runtimeDatabaseConfig(env: NodeJS.ProcessEnv, file: Pick<EnvLoad
   const parsed = staging.safeParse(env);
   if (!parsed.success || !file.explicit || (file.envFileNodeEnv && file.envFileNodeEnv !== 'staging')) throw invalid();
   const cfg = parsed.data;
+  if (!hosted && cfg.HOST === '0.0.0.0') throw invalid();
   const host = 'db.' + cfg.ZC_PG_PROJECT_REF + '.supabase.co';
   const forbidden = ['DATABASE_PATH', 'DATABASE_URL', 'BLOCKCHAIN_PRIVATE_KEY', 'ZAKAT_CONTRACT_ADDRESS',
     'DOKU_SECRET_KEY', 'DOKU_CLIENT_ID', 'PGOPTIONS', 'PGSSLMODE'];
@@ -53,8 +74,11 @@ export function runtimeDatabaseConfig(env: NodeJS.ProcessEnv, file: Pick<EnvLoad
     || !env.SUPABASE_STORAGE_SECRET_KEY?.startsWith('sb_secret_'))) throw invalid();
   if (createHash('sha256').update(host).digest('hex') !== hostDigest) throw new Error('Unapproved staging host');
   const ca = readCA(cfg.ZC_PG_CA_FILE);
+  // Check the direct host pin first. Only the corresponding tenant can use this pooler.
+  const user = hosted ? 'zc_db10_runtime.' + cfg.ZC_PG_PROJECT_REF : 'zc_db10_runtime';
   return { driver: 'postgres', schema: cfg.ZC_PG_SCHEMA, connection: {
-    host, port: 5432, database: 'postgres', user: 'zc_db10_runtime', max: 4, ca, password: cfg.ZC_PG_PASSWORD,
+    host: hosted ? sessionPooler : host, port: 5432, database: 'postgres', user,
+    max: hosted ? 2 : 4, ca, password: cfg.ZC_PG_PASSWORD,
   } };
 }
 

@@ -1,5 +1,7 @@
 # Active Task / Recovery Checkpoint
 
+**2026-12-21 · OP2/OP3 Render staging** [TERVERIFIKASI: 463fc1e, docs/PHASE_4_5_AUDIT.md §15] Guard token dan proxy Vite lulus tes. Enforce SSL staging aktif, pooler TLS 1.3 lulus. Dashboard Render menunggu login untuk impor rahasia. Jangan hentikan API lokal atau aktifkan berkas proxy sebelum HTTPS lolos. Catatan DB-12 di branch lokal tirta/db12-staging-activation, commit 8ef8bb0.
+
 **2026-12-21 · Phase 4.5 DB-11** [TERVERIFIKASI: docs/PHASE_4_5_AUDIT.md §14, basis 106cf43] Pemulihan sintetis PostgreSQL, UUID Auth, MFA dan PNG privat lulus dalam 10.673 ms. Konfirmasi ulang tetap satu kredit, rekonsiliasi REVOKED mendapat 409. Objek uji dibersihkan dan kunci sementara dicabut. SQLite tetap bawaan. Berikutnya review D0 dan keputusan hosting staging. Belum ada migrasi permanen atau deploy.
 
 **2026-12-21 · Phase 4.5 DB-10** [TERVERIFIKASI: docs/PHASE_4_5_AUDIT.md §13, basis 97fe618] PostgreSQL staging lulus startup Express nyata, GET di zakatchain serta registrasi, sesi, restart dan logout di zc_db10. Role dan skema sementara sudah dihapus. SQLite tetap bawaan. T1 173/173, PG lokal dan T3 27/27. Berikutnya review D0 dan rencana pemulihan lintas layanan setelah izin. Belum ada deploy atau migrasi arsip.

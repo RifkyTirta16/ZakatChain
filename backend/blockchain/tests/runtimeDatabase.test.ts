@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
+import { once } from 'node:events';
+import express from 'express';
 import { mkdtempSync, existsSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -16,6 +18,55 @@ const sample = {
   AUTH_ENCRYPTION_KEY: random(), UPLOAD_DIR: '/tmp/db10-fixture', BLOCKCHAIN_RPC_URL: 'http://127.0.0.1:1',
 };
 const invalid = /Invalid staging database configuration/;
+
+test('OP2: Render requires protected staging, exact local origin and remote proof storage', () => {
+  const origin = 'http://127.0.0.1:5173';
+  const config = {
+    ...sample, RENDER: 'true', RENDER_SERVICE_TYPE: 'web', ZC_PROXY_TOKEN: random(),
+    HOST: '0.0.0.0', PORT: '10000', TRUST_PROXY: '1', ZC_PG_SCHEMA: 'zakatchain',
+    PROOF_STORAGE_DRIVER: 'supabase', SUPABASE_PROOF_BUCKET: 'zc-staging-proofs',
+    SUPABASE_URL: 'https://' + sample.ZC_PG_PROJECT_REF + '.supabase.co',
+    SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_' + random(), SUPABASE_STORAGE_SECRET_KEY: 'sb_secret_' + random(),
+    CORS_ORIGIN: origin, PUBLIC_FRONTEND_URL: origin, AUTH_REDIRECT_ORIGIN: origin,
+  };
+  // Passing all hosting guards must still reach the original project pin.
+  assert.throws(() => runtimeDatabaseConfig(config, file), /Unapproved staging host/);
+  for (const override of [
+    { RENDER: '' }, { RENDER_SERVICE_TYPE: 'worker' }, { ZC_PROXY_TOKEN: '' }, { ZC_PROXY_TOKEN: 'test' },
+    { DATABASE_DRIVER: 'sqlite' }, { HOST: '127.0.0.1' }, { PORT: '65536' }, { TRUST_PROXY: 'true' },
+    { ZC_PG_SCHEMA: 'zc_db10' }, { CORS_ORIGIN: '*' }, { AUTH_REDIRECT_ORIGIN: 'https://example.com' },
+    { PROOF_STORAGE_DRIVER: 'local' }, { BLOCKCHAIN_PRIVATE_KEY: random() }, { BLOCKCHAIN_RPC_URL: 'https://example.com' },
+  ]) assert.throws(() => runtimeDatabaseConfig({ ...config, ...override }, file), invalid);
+  assert.throws(() => runtimeDatabaseConfig({ RENDER: 'true' }, local), invalid);
+});
+
+test('OP3: staging proxy only exposes liveness and strips its token before application handlers', async () => {
+  const { stagingProxy } = await import('../index.js');
+  const app = express();
+  const token = random();
+  assert.throws(() => stagingProxy(''));
+  app.use(stagingProxy(token));
+  app.use((req, res) => res.sendStatus(req.get('x-zc-proxy-token') ? 500 : 204));
+  const server = app.listen(0, '127.0.0.1');
+  try {
+    await once(server, 'listening');
+    const address = server.address();
+    assert.ok(address && typeof address !== 'string');
+    const base = 'http://127.0.0.1:' + address.port;
+    assert.equal((await fetch(base + '/health')).status, 204);
+    assert.equal((await fetch(base + '/health', { method: 'POST' })).status, 403);
+    for (const route of ['/health/ready', '/api/campaigns', '/uploads/fixture.png', '/api/auth/login']) {
+      for (const value of ['', 'short', random(), token]) {
+        const response = await fetch(base + route, { headers: { 'x-zc-proxy-token': value } });
+        assert.equal(response.status, value === token ? 204 : 403);
+        assert.match(response.headers.get('cache-control') ?? '', /no-store/);
+        await response.body?.cancel();
+      }
+    }
+  } finally {
+    await new Promise<void>(resolve => server.close(() => resolve()));
+  }
+});
 
 test('DB-10: SQLite remains the default for existing servers', () => {
   for (const env of [{}, { DATABASE_DRIVER: 'sqlite', DATABASE_PATH: ':memory:' }, { NODE_ENV: 'production' }]) {
