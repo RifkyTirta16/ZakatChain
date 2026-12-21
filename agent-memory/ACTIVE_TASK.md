@@ -1,5 +1,7 @@
 # Active Task / Recovery Checkpoint
 
+**2026-12-21 · Phase 4.5 DB-09** [TERVERIFIKASI: docs/PHASE_4_5_AUDIT.md §12, basis 3784755] Konkurensi dan pemulihan PostgreSQL staging lulus. Satu kredit dari enam webhook, pencabutan tetap berlaku, putus sebelum commit dibatalkan. Pemulihan 18 baris dan 12 sequence cocok dalam 3.929 ms, dua skema dan role uji dibersihkan. T1 169/169, PG 27/27, T3 27/27. Runtime tetap SQLite. Berikutnya review D0 dan rencana pemulihan lintas layanan setelah izin.
+
 **2026-12-21 · Phase 4.5 DB-08** [TERVERIFIKASI: docs/PHASE_4_5_AUDIT.md §11, basis cd18684] Express lokal lulus uji Supabase Auth, Storage privat dan PostgreSQL TLS bersama setelah koreksi pembersihan bucket sintetis. Nol data aplikasi, akun, sesi Auth, bucket dan objek. Role uji nonaktif, kunci sementara dicabut. T1 169/169, PG lokal 27/27, T3 27/27. Runtime tetap SQLite. Berikutnya review D0, konkurensi pg dan pemulihan staging setelah izin.
 
 **2026-12-21 · Phase 4.5 DB-07** [TERVERIFIKASI: docs/PHASE_4_5_AUDIT.md §10, basis 06b308e] Express lulus uji TLS 1.3 langsung ke Supabase staging 17.12. Nol baris setelah rollback, sembilan sequence terpakai. Login sementara dinonaktifkan, keanggotaan dicabut. T1 169/169, PG lokal 27/27, T3 27/27. Server biasa tetap SQLite. Berikutnya review D0, rencana Auth/Storage dan pemulihan staging setelah izin. Periksa peringatan konkurensi satu klien sebelum pg 9.

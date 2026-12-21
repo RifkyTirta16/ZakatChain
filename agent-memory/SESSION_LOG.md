@@ -1,5 +1,10 @@
 # Session Log
 
+## 2026-12-21 — Phase 4.5 DB-09 · Konkurensi dan pemulihan staging
+- [TERVERIFIKASI: backend/blockchain/tests/postgresConcurrencyCases.ts, backend/blockchain/tests/postgresStagingDrill.ts] Enam webhook sah satu kredit, persetujuan setelah pencabutan 409, putus sebelum commit tidak mengubah saldo.
+- [TERVERIFIKASI: backend/blockchain/tests/postgresStagingBackup.ts, npm run test:postgres:drill] Pemulihan dan verifikasi lokal 142 ms, Supabase TLS 3.929 ms. Isi 16 tabel dan 12 sequence cocok, draf privat terbaca pemilik, PNG MATCH, REVOKED tetap.
+- [TERVERIFIKASI: Supabase execute_sql, docs/PHASE_4_5_AUDIT.md §12] Dua skema dan role latihan dihapus, skema asli tetap kosong. T1 169/169, PG 27/27, T3 dan gas 27/27. Tanpa perubahan runtime atau deploy.
+
 ## 2026-12-21 — Phase 4.5 DB-08 · Integrasi Supabase staging
 - [TERVERIFIKASI: backend/blockchain/tests/supabaseStagingCases.ts, backend/blockchain/tests/postgresStagingHttp.ts] Dua login email sintetis, profil, MFA ADMIN, unduhan privat, penolakan akses langsung, MATCH dan PENDING_BLOCKCHAIN lulus bersama di PostgreSQL TLS.
 - [TERVERIFIKASI: backend/blockchain/tests/supabaseStagingFixtures.ts, Supabase query_logs, execute_sql, Dashboard API Keys] DELETE awal 400, sisa PNG diverifikasi dan dibersihkan. Header JSON hanya untuk permintaan berisi data. Uji ulang dari kosong lulus, rollback dan pembersihan terverifikasi, kunci dicabut dan role nonaktif.
