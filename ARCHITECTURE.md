@@ -7,7 +7,7 @@ flowchart LR
   U[Peramban] --> V[React dan Vite]
   V -->|API dan cookie| E[Express]
   V -->|Baca RPC via viem| R[Ethereum RPC]
-  E -->|Sesi dan peran| D[(SQLite)]
+  E -->|Sesi dan peran| D[(SQLite bawaan atau PostgreSQL staging)]
   E -->|Email dan PKCE| A[Supabase Auth]
   E -->|Berkas| S[Disk privat atau Supabase Storage]
   E -->|Checkout| P[DOKU]
@@ -17,6 +17,8 @@ flowchart LR
 ```
 
 ## Siapa yang memegang data
+
+[TERVERIFIKASI: backend/blockchain/models/runtimeDatabase.ts, docs/PHASE_4_5_AUDIT.md §13] DB-10 memilih satu database untuk Express saat startup. PostgreSQL dibatasi ke staging loopback yang disetujui. Tidak ada perpindahan otomatis ke SQLite, migrasi PostgreSQL dari server, atau pergantian driver CLI. Lihat DEC-015.
 
 [TERVERIFIKASI: backend/blockchain/models/db.ts, pemeriksaan schema setelah seed] SQLite memiliki 16 tabel aplikasi dan satu view `sealed_distribution_ids`. Perubahan skema saat ini dijalankan dalam `initDb` saat pertama kali API memerlukan DB atau saat CLI membukanya. `GET /health` tidak memanggil migrasi.
 

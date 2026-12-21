@@ -3,8 +3,8 @@ import { envLoadResult } from './utils/loadEnv.js';
 import express from 'express';
 import cors from 'cors';
 import multer from 'multer';
-import { initDb, type Database } from './models/db.js';
-import { resolveDatabasePath } from './utils/runtimeEnv.js';
+import type { Database } from './models/db.js';
+import { openRuntimeDatabase, runtimeDatabaseConfig } from './models/runtimeDatabase.js';
 import { evaluateReadiness } from './utils/readiness.js';
 import transactionRoutes from './routes/transactionRoutes.js';
 import authRoutes from './routes/authRoutes.js';
@@ -129,7 +129,8 @@ app.use(express.json({
   }
 }));
 
-let dbInstance: ReturnType<typeof initDb> | undefined;
+const runtime = runtimeDatabaseConfig(process.env, envLoadResult);
+let dbInstance: Promise<Database> | undefined;
 
 // Test servers borrow an already isolated database. Only the caller owns its lifetime.
 let testDatabase: Database | undefined;
@@ -141,7 +142,7 @@ export function setDatabaseForTests(database: Database | undefined) {
 const getSharedDb = () => {
   if (process.env.NODE_ENV === 'test' && testDatabase) return Promise.resolve(testDatabase);
   // Concurrent first requests must share the same migration and connection.
-  dbInstance ??= initDb(resolveDatabasePath()).catch(error => {
+  dbInstance ??= openRuntimeDatabase(runtime).catch(error => {
     dbInstance = undefined;
     throw error;
   });
@@ -155,7 +156,7 @@ app.get('/health', (_req, res) => {
 
 app.get('/health/ready', async (_req, res) => {
   res.setHeader('Cache-Control', 'no-store');
-  const snapshot = await evaluateReadiness(getSharedDb);
+  const snapshot = await evaluateReadiness(getSharedDb, runtime.driver === 'postgres' ? runtime.schema : 'zakatchain');
   res.status(snapshot.ready ? 200 : 503).json(snapshot);
 });
 
@@ -175,8 +176,8 @@ app.use(async (req, res, next) => {
   try {
     req.db = await getSharedDb();
     next();
-  } catch (error: any) {
-    console.error('[DATABASE INITIALIZATION ERROR]', error);
+  } catch {
+    console.error('[DATABASE INITIALIZATION ERROR]');
     res.status(503).json({ error: 'Database is unavailable' });
   }
 });
@@ -252,18 +253,23 @@ if (process.env.NODE_ENV !== 'test') {
   if (process.env.NODE_ENV === 'production' && !process.env.ZAKAT_CONTRACT_ADDRESS?.trim()) {
     console.warn('[CONFIG WARNING] ZAKAT_CONTRACT_ADDRESS is not configured in production; on-chain verification will report Degraded.');
   }
+  // PostgreSQL must pass all checks before any routes are reachable. SQLite stays lazy.
+  if (runtime.driver === 'postgres') await getSharedDb();
   const listenHost = resolveListenHost();
   const server = app.listen(PORT, listenHost, (err?: Error) => {
     if (err) {
       console.error('[SERVER START ERROR]', err.message);
+      if (dbInstance) void dbInstance.then(db => db.close()).catch(() => undefined);
       process.exitCode = 1;
       return;
     }
-    console.log(`Server running on http://${listenHost}:${PORT}`);
+    const address = server.address();
+    const port = address && typeof address === 'object' ? address.port : PORT;
+    console.log(`Server running on http://${listenHost}:${port}`);
   });
 
   const shutdown = (signal: string) => {
-    console.log(`[SHUTDOWN] Received ${signal}, closing HTTP server and SQLite handle...`);
+    console.log(`[SHUTDOWN] Received ${signal}, closing HTTP server and database...`);
     server.close(async () => {
       try {
         if (dbInstance) {

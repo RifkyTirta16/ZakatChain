@@ -1,5 +1,30 @@
 # Session Log
 
+## 2026-12-21 — Phase 4.5 DB-11 · Pemulihan terpadu
+- [TERVERIFIKASI: backend/blockchain/tests/supabaseRecoveryCases.ts, npm run test:supabase:recovery] Pemulihan 23 baris, 16 tabel dan 12 sequence, identitas dengan sandi baru, MFA, draf dan PNG privat lulus. Ekspektasi duplikat diperbaiki menjadi ALREADY_PROCESSED sesuai backend/blockchain/utils/paymentSettlement.ts.
+- [TERVERIFIKASI: Supabase execute_sql, Dashboard API Keys] Satu kredit dan satu laporan dicabut. Setelah pembersihan kondisi awal cocok dan kunci sementara dicabut.
+- [TERVERIFIKASI: docs/PHASE_4_5_AUDIT.md §14] TypeScript lulus, T1 173/173, PG lokal, T3 dan gas masing-masing 27/27. Kode runtime tetap. Review D0 dan pengujian host tujuan belum dilakukan.
+
+## 2026-12-21 — Phase 4.5 DB-10 · Pemilihan database saat startup
+- [TERVERIFIKASI: backend/blockchain/models/runtimeDatabase.ts, backend/blockchain/index.ts] PostgreSQL khusus staging dengan pemeriksaan TLS, hak dan skema sebelum listen. SQLite tetap bawaan. Tidak ada perubahan logika blockchain.
+- [TERVERIFIKASI: backend/blockchain/tests/postgresRuntimeStaging.ts, Supabase execute_sql] GET di zakatchain, lalu akses dicabut sebelum tulis di zc_db10. Sesi bertahan setelah restart dan ditolak setelah logout. Role dan skema uji sudah dihapus.
+- [TERVERIFIKASI: docs/PHASE_4_5_AUDIT.md §13] T1 173/173, PostgreSQL lokal 27/27, T3 dan gas 27/27. Review D0 dan pemulihan terpadu masih tertunda.
+
+## 2026-12-21 — Phase 4.5 DB-09 · Konkurensi dan pemulihan staging
+- [TERVERIFIKASI: backend/blockchain/tests/postgresConcurrencyCases.ts, backend/blockchain/tests/postgresStagingDrill.ts] Enam webhook sah satu kredit, persetujuan setelah pencabutan 409, putus sebelum commit tidak mengubah saldo.
+- [TERVERIFIKASI: backend/blockchain/tests/postgresStagingBackup.ts, npm run test:postgres:drill] Pemulihan dan verifikasi lokal 142 ms, Supabase TLS 3.929 ms. Isi 16 tabel dan 12 sequence cocok, draf privat terbaca pemilik, PNG MATCH, REVOKED tetap.
+- [TERVERIFIKASI: Supabase execute_sql, docs/PHASE_4_5_AUDIT.md §12] Dua skema dan role latihan dihapus, skema asli tetap kosong. T1 169/169, PG 27/27, T3 dan gas 27/27. Tanpa perubahan runtime atau deploy.
+
+## 2026-12-21 — Phase 4.5 DB-08 · Integrasi Supabase staging
+- [TERVERIFIKASI: backend/blockchain/tests/supabaseStagingCases.ts, backend/blockchain/tests/postgresStagingHttp.ts] Dua login email sintetis, profil, MFA ADMIN, unduhan privat, penolakan akses langsung, MATCH dan PENDING_BLOCKCHAIN lulus bersama di PostgreSQL TLS.
+- [TERVERIFIKASI: backend/blockchain/tests/supabaseStagingFixtures.ts, Supabase query_logs, execute_sql, Dashboard API Keys] DELETE awal 400, sisa PNG diverifikasi dan dibersihkan. Header JSON hanya untuk permintaan berisi data. Uji ulang dari kosong lulus, rollback dan pembersihan terverifikasi, kunci dicabut dan role nonaktif.
+- [TERVERIFIKASI: docs/PHASE_4_5_AUDIT.md §11] T1 169/169, PG lokal 27/27, T3 dan gas 27/27. Peringatan pg lama masih muncul. Tanpa email, perubahan runtime atau deploy.
+
+## 2026-12-21 — Phase 4.5 DB-07 · Express dan Supabase staging
+- [TERVERIFIKASI: backend/blockchain/tests/postgresStagingHttp.ts, backend/blockchain/tests/postgresHttpCases.ts] TLS dengan CA dan hostname tervalidasi. MFA lokal, akses bukti, BSZ dinamis, sandbox, rekonsiliasi, hash MATCH dan PENDING_BLOCKCHAIN.
+- [TERVERIFIKASI: Supabase execute_sql, list_migrations] Rollback diverifikasi pada koneksi baru. Nol baris di 16 tabel, nol sesi role uji. NOLOGIN, sandi dikosongkan dan keanggotaan dicabut.
+- [TERVERIFIKASI: docs/PHASE_4_5_AUDIT.md §10] T1 169/169, PG 27/27, T3 dan gas 27/27. Peringatan pg untuk kueri bersamaan pada satu klien. Tidak ada deploy atau perubahan runtime.
+
 ## 2026-12-21 — Phase 4.5 DB-06 · Supabase staging
 - [TERVERIFIKASI: Supabase list_migrations, docs/PHASE_4_5_AUDIT.md §9] Proyek Singapura terpisah pada biaya tercantum USD 0/bulan. Migrasi db06_private_zakatchain_staging, 16 tabel privat, role NOLOGIN.
 - [TERVERIFIKASI: backend/blockchain/tests/postgresStagingCases.ts] Tes lokal awal membedakan penolakan UPDATE alokasi karena izin dari penolakan INSERT oleh trigger. Uji staging memakai SAVEPOINT dan ROLLBACK eksplisit. Dua pengecekan ulang mengonfirmasi nol baris dan sequence tak terpakai.

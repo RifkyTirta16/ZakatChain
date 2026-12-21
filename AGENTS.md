@@ -67,7 +67,10 @@ Backend (Express 5 + TS via tsx, port 5000, prefix /api, ESM "type: module"):
 - backend/blockchain/middleware/       auth.ts (authenticate, authorize, authorizeSelfOr),
                                        rateLimit.ts, upload.ts (multer)
 - backend/blockchain/models/db.ts      init SQLite + migrasi aditif (FK on, WAL on), dispatch transaksi per adapter
-- backend/blockchain/models/postgresAdapter.ts  adapter pg, transaksi per klien dan retry 40001 khusus settlement dan persetujuan bukti. Server tetap SQLite.
+- backend/blockchain/models/postgresAdapter.ts  adapter pg, transaksi per klien dan retry 40001 khusus settlement dan persetujuan bukti.
+- backend/blockchain/models/runtimeDatabase.ts  DB-10, SQLite bawaan dan PostgreSQL khusus staging dengan verifikasi TLS, role dan skema.
+- backend/blockchain/tests/runtimeDatabase.test.ts  DB-10, uji lokal pemilihan driver dan penolakan konfigurasi ambigu.
+- backend/blockchain/tests/postgresRuntimeStaging.ts  DB-10, uji proses Express di staging berizin, baca, tulis di skema uji dan restart.
 - backend/blockchain/models/sqlDialect.ts  periode UTC, tahun WIB dan pencocokan laporan dengan kampanye opsional di kedua database
 - backend/blockchain/models/postgresSchema.sql  DDL DB-04 untuk cluster uji kosong dengan role zc_backend, dipakai bersama oleh pembungkus staging DB-06
 - backend/blockchain/tests/postgresSchemaCases.ts  paritas katalog SQLite, akses terbatas, finalisasi serentak, trigger dan rollback
@@ -75,6 +78,13 @@ Backend (Express 5 + TS via tsx, port 5000, prefix /api, ESM "type: module"):
 - backend/blockchain/tests/postgresConcurrencyCases.ts  DB-05, batas retry, webhook serentak dan konflik persetujuan bukti dengan pencabutan
 - backend/blockchain/tests/postgresRecoveryCases.ts  DB-05, Auth simulasi, kegagalan audit dan rekonsiliasi via RPC loopback baca-saja
 - backend/blockchain/tests/postgresStagingCases.ts  DB-06, SQL staging privat, rollback eksplisit dan pemeriksaan hash. Tidak menghubungi Supabase otomatis.
+- backend/blockchain/tests/postgresStagingHttp.ts  DB-07, uji Express ke staging lewat TLS dengan role sementara, savepoint dan rollback. Perlu izin staging.
+- backend/blockchain/tests/supabaseStagingFixtures.ts  DB-08, siklus akun sintetis dan bucket privat sementara pada staging DB-06.
+- backend/blockchain/tests/supabaseStagingCases.ts  DB-08, login Supabase, MFA dan akses bukti melalui Express dan langsung ke Storage.
+- backend/blockchain/tests/postgresStagingDrill.ts  DB-09, konkurensi Express dan verifikasi pemulihan di dua skema sintetis berizin.
+- backend/blockchain/tests/supabaseRecoveryCases.ts  DB-11, pemulihan PostgreSQL, identitas sintetis dan bukti privat di staging terisolasi.
+- backend/blockchain/tests/postgresStagingBackup.ts  DB-09, snapshot pg_dump, restore terbatas dan pembandingan data.
+- backend/blockchain/tests/postgresStagingDrill.sql  DB-09, templat fixture privat dan pembersihan terbatas, hanya sesudah izin.
 - backend/blockchain/tests/postgresAdapter.test.ts  uji konfigurasi, binding dan ID PostgreSQL tanpa server
 - backend/blockchain/tests/postgresAdapter.integration.ts  npm run test:postgres memakai cluster privat sekali pakai, termasuk uji pg_dump dan pg_restore tanpa Supabase
 - backend/blockchain/services/chainWriteService.ts  antrean tulis, nonce, receipt dan status SQLite bersama audit

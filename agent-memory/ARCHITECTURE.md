@@ -3,6 +3,7 @@
 [TERVERIFIKASI: b459f1e, 16 Desember 2026] Sinkron dengan [alur, katalog HTTP dan batas kepercayaan](../ARCHITECTURE.md). Gunakan [hasil pengujian](../TESTING.md) untuk status terkini.
 
 ## Struktur dan titik integrasi
+- **DB-10, DEC-015** [TERVERIFIKASI: backend/blockchain/index.ts, backend/blockchain/models/runtimeDatabase.ts, backend/blockchain/utils/readiness.ts] Express memakai SQLite secara bawaan. PostgreSQL staging memeriksa TLS, role dan skema sebelum listen, menggunakan pool maksimal empat koneksi dan menutupnya saat shutdown. Sesi, role, audit dan laporan memakai database yang sama. CLI tetap SQLite. Lihat docs/PHASE_4_5_AUDIT.md §13.
 - `blockchain/` merupakan workspace kontrak tunggal (DEC-007). Hardhat 2.29, Solidity 0.8.24 dan optimizer 200 runs. Hook di `blockchain/hardhat.config.cjs` melakukan deploy dan replay saat node lokal dimulai. Gunakan tes sementara tanpa menyalakan node.
 - `backend/blockchain/index.ts` memuat Express 5, validasi Zod, autentikasi dan router. SQLite memakai FK, WAL dan busy_timeout 5000. `backend/blockchain/utils/web3.ts` mengantrekan penulisan ethers dalam satu proses. Periksa receipt dan mempool sebelum retry.
 - `frontend/src/MainApp.tsx` mengatur React Router. `frontend/src/utils/api.ts` mengirim sesi ke API. `frontend/src/web3.ts` mengatur pembacaan jaringan via viem. Nilai VITE_* dapat dibaca publik.

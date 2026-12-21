@@ -1,5 +1,15 @@
 # Active Task / Recovery Checkpoint
 
+**2026-12-21 · Phase 4.5 DB-11** [TERVERIFIKASI: docs/PHASE_4_5_AUDIT.md §14, basis 106cf43] Pemulihan sintetis PostgreSQL, UUID Auth, MFA dan PNG privat lulus dalam 10.673 ms. Konfirmasi ulang tetap satu kredit, rekonsiliasi REVOKED mendapat 409. Objek uji dibersihkan dan kunci sementara dicabut. SQLite tetap bawaan. Berikutnya review D0 dan keputusan hosting staging. Belum ada migrasi permanen atau deploy.
+
+**2026-12-21 · Phase 4.5 DB-10** [TERVERIFIKASI: docs/PHASE_4_5_AUDIT.md §13, basis 97fe618] PostgreSQL staging lulus startup Express nyata, GET di zakatchain serta registrasi, sesi, restart dan logout di zc_db10. Role dan skema sementara sudah dihapus. SQLite tetap bawaan. T1 173/173, PG lokal dan T3 27/27. Berikutnya review D0 dan rencana pemulihan lintas layanan setelah izin. Belum ada deploy atau migrasi arsip.
+
+**2026-12-21 · Phase 4.5 DB-09** [TERVERIFIKASI: docs/PHASE_4_5_AUDIT.md §12, basis 3784755] Konkurensi dan pemulihan PostgreSQL staging lulus. Satu kredit dari enam webhook, pencabutan tetap berlaku, putus sebelum commit dibatalkan. Pemulihan 18 baris dan 12 sequence cocok dalam 3.929 ms, dua skema dan role uji dibersihkan. T1 169/169, PG 27/27, T3 27/27. Runtime tetap SQLite. Berikutnya review D0 dan rencana pemulihan lintas layanan setelah izin.
+
+**2026-12-21 · Phase 4.5 DB-08** [TERVERIFIKASI: docs/PHASE_4_5_AUDIT.md §11, basis cd18684] Express lokal lulus uji Supabase Auth, Storage privat dan PostgreSQL TLS bersama setelah koreksi pembersihan bucket sintetis. Nol data aplikasi, akun, sesi Auth, bucket dan objek. Role uji nonaktif, kunci sementara dicabut. T1 169/169, PG lokal 27/27, T3 27/27. Runtime tetap SQLite. Berikutnya review D0, konkurensi pg dan pemulihan staging setelah izin.
+
+**2026-12-21 · Phase 4.5 DB-07** [TERVERIFIKASI: docs/PHASE_4_5_AUDIT.md §10, basis 06b308e] Express lulus uji TLS 1.3 langsung ke Supabase staging 17.12. Nol baris setelah rollback, sembilan sequence terpakai. Login sementara dinonaktifkan, keanggotaan dicabut. T1 169/169, PG lokal 27/27, T3 27/27. Server biasa tetap SQLite. Berikutnya review D0, rencana Auth/Storage dan pemulihan staging setelah izin. Periksa peringatan konkurensi satu klien sebelum pg 9.
+
 **2026-12-21 · Phase 4.5 DB-06** [TERVERIFIKASI: docs/PHASE_4_5_AUDIT.md §9, basis ce55da5] SQL di staging Supabase terpisah PostgreSQL 17.12 lulus. Role zc_backend NOLOGIN, RLS 16/16, nol baris setelah rollback. T1 169/169, PG lokal 27/27 dan T3 27/27. Server tetap SQLite. Berikutnya review D0 dan persetujuan koneksi pg TLS dengan role login khusus staging. Jangan menjalankan ulang bootstrap atau memindahkan arsip.
 
 **2026-12-21 · Phase 4.5 DB-05** [TERVERIFIKASI: docs/PHASE_4_5_AUDIT.md §8, basis 5580402] DB-05 terisolasi lulus T1 169/169, dua putaran PostgreSQL 27/27 dan T3 27/27. Konflik pembayaran dan persetujuan bukti ditangani khusus SQLSTATE 40001. Layanan blockchain dan hash tetap. Berikutnya review D0 dan rencana staging PostgreSQL 17 setelah izin. Server tetap SQLite, tanpa deploy.

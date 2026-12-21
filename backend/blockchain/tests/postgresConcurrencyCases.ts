@@ -24,7 +24,7 @@ async function waitForLock(pg: PostgresDatabase, statement: string, expected: nu
   assert.fail('Expected ' + expected + ' blocked writers for ' + statement);
 }
 
-async function webhookRace({ base, pg, owner }: HttpContext) {
+export async function webhookRace({ base, pg, owner }: HttpContext, staging = false) {
   const campaign = await pg.run("INSERT INTO campaigns(title,target_amount) VALUES('DB05',500000)");
   const donation = await pg.run(`INSERT INTO donations(campaign_id,amount,payment_reference)
     VALUES(?,250000,'parallel')`, campaign.lastID);
@@ -43,7 +43,9 @@ async function webhookRace({ base, pg, owner }: HttpContext) {
   assert.equal((await send(1)).code, 409);
   const calls: ReturnType<typeof send>[] = [];
   await owner.transaction(async () => {
-    await owner.get('SELECT id FROM zakatchain.donations WHERE id=? FOR UPDATE', donation.lastID);
+    const lock = staging ? 'SELECT id FROM donations WHERE id=? FOR UPDATE'
+      : 'SELECT id FROM zakatchain.donations WHERE id=? FOR UPDATE';
+    await owner.get(lock, donation.lastID);
     calls.push(send(), send());
     await waitForLock(pg, 'UPDATE donations', 2);
     // Match the six deliveries in OP3, including requests queued behind the pool limit.
@@ -99,7 +101,7 @@ async function sealedReport(pg: PostgresDatabase, digest: string) {
   });
 }
 
-async function proofRace({ pg, base, owner }: HttpContext, cookie: string, digest: string) {
+export async function proofRace({ pg, base, owner }: HttpContext, cookie: string, digest: string, staging = false) {
   const ref = await sealedReport(pg, digest);
   const req = { db: pg } as Request;
   await recordChainChange(req, { ...ref, status: 'CONFIRMED', action: 'REGISTER_CONFIRMED' });
@@ -111,13 +113,14 @@ async function proofRace({ pg, base, owner }: HttpContext, cookie: string, diges
     await response.arrayBuffer();
     return response.status;
   };
-  // Hold the revocation just before commit, then let the approval read the old snapshot.
+  // Staging cannot lock the entire audit table. Queue revocation first on the report row.
   const pending = await owner.transaction(async () => {
-    await owner.exec('LOCK TABLE zakatchain.audit_logs IN SHARE MODE');
+    if (staging) await owner.get('SELECT id FROM transactions WHERE id=? FOR UPDATE', ref.id);
+    else await owner.exec('LOCK TABLE zakatchain.audit_logs IN SHARE MODE');
     const revoke = recordChainChange(req, {
       ...ref, status: 'REVOKED', action: 'REVOKE_ON_CHAIN', reason: 'DB05 simulation',
     });
-    await waitForLock(pg, 'INSERT INTO audit_logs', 1);
+    await waitForLock(pg, staging ? 'UPDATE transactions SET blockchain_status' : 'INSERT INTO audit_logs', 1);
     const approval = approve();
     await waitForLock(pg, 'UPDATE transactions SET proof_status', 1);
     return { revoke, approval };
