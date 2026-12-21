@@ -99,6 +99,7 @@ Backend (Express 5 + TS via tsx, port 5000, prefix /api, ESM "type: module"):
 - backend/blockchain/utils/readiness.ts   pemeriksaan kesiapan `/health/ready` (DB, config, storage, RPC, antrean) tanpa PII/rahasia
 - backend/blockchain/tests/op2ReadinessMonitoring.test.ts  regresi liveness vs readiness, simulasi kegagalan dependensi, loopback bind & restart bersih
 - backend/blockchain/tests/op3ReleaseRollbackDrill.test.ts  latihan rilis, beban ringan, idempotensi webhook serentak & rollback terisolasi OP3
+- backend/blockchain/tests/op3PostSnapshot.test.ts  OP3 deteksi selisih dan pengiriman ulang notifikasi sintetis setelah rollback
 - backend/blockchain/tests/op3Fixture.ts  data fiktif, RPC simulasi dan server loopback untuk latihan satu atau dua versi
 - backend/blockchain/tests/op3Snapshot.ts  manifest SQLite dan bukti, pemeriksaan baca-saja dan pemulihan ke lokasi sementara baru
 - backend/blockchain/tests/op1ConfigGuards.test.ts  regresi urutan dotenv, guard produksi/ambigu, tanpa RPC implisit dan konsistensi 2 lokasi

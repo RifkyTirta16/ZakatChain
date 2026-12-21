@@ -10,6 +10,11 @@
 - [TERVERIFIKASI: TESTING.md] TypeScript lulus, backend 169/169 menjadi 175/175. OP3 8/8, lintas versi 8cf8af7 dan 56db171 lulus 1/1, waktu sampai siap 984,7 ms.
 - AGENTS.md dan HANDOVER.md diperbarui. HOLD, belum ada akses staging, deploy, push atau merge. Perlu rekonsiliasi event setelah snapshot dan review B.
 
+## 2026-12-21 · OP3 #32 · rekonsiliasi pascasnapshot
+- [TERVERIFIKASI: backend/blockchain/tests/op3PostSnapshot.test.ts] Satu event hilang saat readiness 200, termasuk FAILED tanpa selisih saldo. Simulasi ulang bertanda tangan tidak menggandakan saldo atau audit.
+- [TERVERIFIKASI: TESTING.md, basis bca87d9] TypeScript lulus, OP3 10/10, gabungan pembayaran 28/28, backend 177/177 dan dua versi 2/2.
+- HANDOVER.md dan AGENTS.md diperbarui. HOLD untuk sesi baru setelah snapshot, review dan latihan staging. Tidak ada perubahan aplikasi.
+
 ## 2026-12-21 — Phase 4.5 DB-05 · Konflik dan pemulihan PostgreSQL
 - [TERVERIFIKASI: backend/blockchain/tests/postgresConcurrencyCases.ts] Sebelumnya webhook duplikat dan approval yang beradu dengan pencabutan menghasilkan 500. Sesudah perbaikan enam webhook 200 dengan satu kredit, approval 409 dan pencabutan tetap berlaku.
 - [TERVERIFIKASI: backend/blockchain/models/postgresAdapter.ts, backend/blockchain/utils/paymentSettlement.ts, backend/blockchain/controllers/proofController.ts] Dua pengulangan maksimal untuk abort 40001 di dua jalur tersebut. Tanpa retry RPC.

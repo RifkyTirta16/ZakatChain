@@ -316,6 +316,23 @@ Helper latihan memeriksa sidik jari kunci, checksum DB dan bukti, integritas SQL
 
 **Batas hasil.** Snapshot dibuat tanpa penulis aktif. Saldo setelah pemulihan kembali dari 750.000 ke 500.000 sesuai snapshot. Event kandidat setelah snapshot tidak ikut dipulihkan. Jangan menyimpulkan RPO nol untuk transaksi setelah snapshot. Sebelum latihan staging, sepakati penghentian tulis dan rekonsiliasi event yang masuk sesudah snapshot bersama Reviewer B. Waktu lokal mengecualikan instalasi dan pergantian infrastruktur. Hasil hanya mencakup SQLite, berkas lokal dan dua versi backend dalam satu proses uji. Tidak ada provider aktif, PostgreSQL, Storage jarak jauh atau transaksi chain.
 
+#### OP3 · Rekonsiliasi pascasnapshot pada SQLite sementara
+
+[TERVERIFIKASI: basis PR #67 `bca87d9`, backend/blockchain/tests/op3PostSnapshot.test.ts, 21 Desember 2026] Dua skenario terpisah memakai donasi dan sesi pembayaran yang sudah ada dalam snapshot dengan status PENDING. Hanya hasil pembayaran yang tiba kemudian. Kandidat menerima satu notifikasi sintetis. Setelah rollback ke lokasi baru, pemeriksaan kesiapan HTTP 200 tetap menyisakan satu event yang hilang dalam kedua kasus.
+
+| Hasil provider simulasi | Saldo kandidat | Saldo setelah rollback | Saldo setelah pengiriman ulang | Status akhir pembayaran dan donasi |
+|---|---:|---:|---:|---|
+| SUCCESS | Rp750.000 | Rp500.000 | Rp750.000 | CONFIRMED |
+| FAILED | Rp500.000 | Rp500.000 | Rp500.000 | FAILED |
+
+1. Bandingkan event berdasarkan identitas provider, donasi, sesi, hasil dan nominal donasi. Periksa juga status kedua tabel, saldo, jumlah baris, audit, hash laporan dan isi berkas bukti. Saldo saja tidak mendeteksi event FAILED yang hilang.
+2. Tanda tangan salah ditolak 401. Nominal salah dan identitas event yang sudah dimiliki donasi lain ditolak 409. Inventaris hasil rollback tetap sama dengan snapshot.
+3. Dalam setiap skenario, provider simulasi mengirim enam notifikasi bertanda tangan secara serentak ke endpoint aplikasi. Satu diproses dan lima dikenali sebagai duplikat. Satu pengiriman tambahan juga dikenali sebagai duplikat. Hasil akhir menambahkan tepat satu event dan satu catatan audit terhadap snapshot. Inventaris bisnis cocok dengan kandidat dan sumber tetap utuh.
+
+[TERVERIFIKASI: Node 26.15.0, npx tsc --noEmit, node --import tsx --test dan npm test] Kompilasi lulus. Baseline OP3 8/8, kandidat OP3 10/10, gabungan OP3 dan tes integritas serta webhook pembayaran 28/28. Backend 177/177 (7 operasi dan 170 inti), 0 dilewati. Dua skenario baru juga lulus 2/2 secara terpisah dengan versi pemulihan `8cf8af7`. Gunakan angka dari masing-masing eksekusi secara terpisah karena cakupannya beririsan. Pengujian lokal menggunakan kembali dependensi sementara setelah memastikan lockfile masing-masing versi identik.
+
+**Batas.** Perbandingan inventaris bersifat baca-saja. Perubahan status hanya melalui endpoint lokal. Simulasi mengasumsikan data notifikasi yang tepercaya tersedia untuk pengiriman ulang. Pengujian ini tidak memulihkan sesi atau donasi yang baru dibuat sesudah snapshot, tidak membuktikan kemampuan pengiriman ulang provider nyata, dan tidak memasang mekanisme rekonsiliasi otomatis pada produksi. Jangan menggunakan notifikasi atau rahasia produksi untuk latihan.
+
 **Mengulang dari root Git** setelah patch tersimpan di HEAD. Gunakan shell Bash bersih seperti T0. Gunakan hanya kedua arsip tepercaya. Saat pengujian dengan npm 12.2.3, skrip instalasi sqlite3, bcrypt dan esbuild diizinkan hanya pada manifest sementara sebelum npm ci. Manifest dikembalikan ke versi Git sebelum tes. Tanpa `OP3_COMPARE_PREVIOUS=1`, tes rutin memakai satu versi aplikasi. Hentikan bila pembanding tidak tersedia.
 
 ```bash
@@ -333,7 +350,8 @@ Helper latihan memeriksa sidik jari kunci, checksum DB dan bukti, integritas SQL
   export NODE_ENV=test DATABASE_PATH=:memory: UPLOAD_DIR="$d/test-uploads"
   export PROOF_STORAGE_DRIVER=local BLOCKCHAIN_RPC_URL=http://127.0.0.1:1 BLOCKCHAIN_PRIVATE_KEY=''
   npx tsc --noEmit
-  node --import tsx --test blockchain/tests/op3ReleaseRollbackDrill.test.ts
+  node --import tsx --test blockchain/tests/op3ReleaseRollbackDrill.test.ts blockchain/tests/op3PostSnapshot.test.ts
+  OP3_COMPARE_PREVIOUS=1 node --import tsx --test blockchain/tests/op3PostSnapshot.test.ts
   OP3_COMPARE_PREVIOUS=1 node --import tsx --test --test-name-pattern="isolated release upgrade" blockchain/tests/op3ReleaseRollbackDrill.test.ts
   npm test
 )
