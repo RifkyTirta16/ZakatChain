@@ -95,3 +95,7 @@
     - **[LOW] Role Hydrated & Status Badges (RESOLVED):** `badgeStatus.ts` menambahkan `PROOF_REJECTED`/`CHAIN_UNAVAILABLE`/`NOT_FOUND_ON_CHAIN`, dan `OnChainExplorer.tsx` menerima prop `user` terhidrasi dari `MainApp.tsx`.
   - **Open / External Infrastructure Only:**
     - Deployment nyata ke **Ethereum Sepolia Testnet** (+ transfer `owner()` ke **Safe Multisig** nyata dan pengisian alamat terverifikasi di `README.md`) menunggu operator mengisi `blockchain/.env` serta konfirmasi deployment jaringan publik.
+
+[TERVERIFIKASI: 6e1e2e7, TESTING.md bagian AU2] AU2 #26 — Origin HTTP wajib pada Railway bertentangan dengan reset staging. Verifikasi MFA simultan pada PostgreSQL dapat memberi 503 akibat konflik serialisasi. Lihat bagian audit AU2 untuk reproduksi.
+
+[TERVERIFIKASI: basis 6e1e2e7, TESTING.md bagian AU2-02] AU2-02 terkoreksi lokal untuk empat kasus pemasangan MFA simultan. Konflik berulang di luar batas retry tetap dapat menghasilkan 503. AU2-01 belum berubah.

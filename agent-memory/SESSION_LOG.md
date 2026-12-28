@@ -613,3 +613,11 @@
 - Menambal dependensi produksi (`npm audit fix --omit=dev` di backend/frontend -> `0 vulnerabilities`; `nodemon` dipindah ke `devDependencies`), menambah `transferOwnership` di `ZakatVerify.sol`, serta menambah kolom aditif `token_version`, `failed_login_attempts`, dan `locked_until` pada `users` (`db.ts`).
 - Mengganti sesi `localStorage.zakat_token` menjadi cookie `HttpOnly; SameSite=Lax` (`auth.ts`, `authController.ts`, `MainApp.tsx`, `api.ts`, `navConfig.ts`, serta seluruh halaman frontend), menambah `/auth/me`, `/auth/logout`, pencabutan token saat ubah sandi/role, lockout akun brute-force + audit log, CSRF `Origin`/`Referer` guard, CSP/HSTS/Permissions-Policy, `/uploads` setelah DB middleware (`Content-Disposition: attachment` + `CSP: sandbox`, `ProofsPage.tsx` `baseURL` fix), validasi `amount`/timestamp DOKU + ownership `getPaymentStatus`, handling JSON rusak (`400`), serta pagination query.
 - Verifikasi: `security_hardening_verify.mjs` (`ALL_SECURITY_AND_BROWSER_CHECKS_PASSED` lintas API + Chromium), `hardhat compile --force`, `backend tsc --noEmit`, `frontend tsc -b && oxlint (0/0) && vite build` lulus bersih.
+
+[TERVERIFIKASI: 6e1e2e7, TESTING.md bagian AU2] Audit AU2 #26 lokal di codex/au2-postgres-railway-audit. Hanya dokumentasi.
+T1 186/186, PostgreSQL 27/27. Eksperimen AU2 PostgreSQL 17 lulus, 4 gagal, 1 dilewati.
+Reset hosted 503 sebelum provider. Belum ada akses staging.
+
+[TERVERIFIKASI: basis 6e1e2e7, TESTING.md bagian AU2-02] AU2-02 memakai runWithSerializationRetry pada verifyMfa. Fixture HTTP bersama untuk SQLite dan PostgreSQL.
+Empat kasus gagal sebelum perbaikan, lulus sesudahnya dengan satu sesi aktif dan satu audit per akun.
+TypeScript lulus, backend 186/186 dan PostgreSQL 32/32. Tidak ada akses staging.

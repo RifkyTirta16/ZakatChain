@@ -157,3 +157,7 @@
 ## Remaining / Next Action
 - **Review, Push & Merge PR:** Tinjau commit di `feat/web3-portfolio-audit-tests` lalu push/merge ke `main`.
 - **Deployment Ulang Lokal / Sepolia:** Karena `ZakatVerify.sol` diperbarui, restart `npm run node:local` agar Hardhat lokal men-deploy bytecode baru (termasuk `registrar()` & `Ownable2Step`), atau jalankan `npm run deploy:sepolia` + `npm run verify:sepolia -- <ADDR>` lalu transfer `owner()` ke Safe Multisig dan isi tabel registri `README.md`.
+
+[TERVERIFIKASI: 6e1e2e7, TESTING.md bagian AU2] AU2 #26 masih terbuka. Sepakati origin HTTPS, uji regresi konkurensi MFA PostgreSQL, lalu T7 berizin dan review SOP dua petugas.
+
+[TERVERIFIKASI: basis 6e1e2e7, TESTING.md bagian AU2-02] AU2-02 lulus lokal. Tersisa review B, AU2-01, T7 HTTPS berizin dan persetujuan SOP dua petugas. Issue #26 tetap terbuka.
