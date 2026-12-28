@@ -97,6 +97,7 @@ Backend (Express 5 + TS via tsx, port 5000, prefix /api, ESM "type: module"):
 - backend/blockchain/controllers/recoveryController.ts  pemulihan kata sandi email dengan PKCE
 - backend/blockchain/utils/authSession.ts  tiket MFA, sesi SQLite dan token Supabase terenkripsi
 - backend/blockchain/utils/totp.ts  TOTP, URI autentikator dan pembuatan faktor
+- backend/blockchain/tests/mfaFixture.ts  fixture HTTP MFA bersama untuk SQLite dan PostgreSQL lokal
 - backend/blockchain/tests/phaseTwo.test.ts  regresi MFA lokal dan email
 - backend/blockchain/tests/profile.test.ts  regresi profil lokal dan Supabase
 - backend/blockchain/tests/recoveryOrigin.test.ts  validasi origin pemulihan sebelum permintaan ke provider simulasi

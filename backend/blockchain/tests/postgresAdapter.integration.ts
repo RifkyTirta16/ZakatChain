@@ -11,7 +11,7 @@ import { initDb, runInTransaction, type Database } from '../models/db.js';
 import { PostgresDatabase } from '../models/postgresAdapter.js';
 import { registerSchemaCases } from './postgresSchemaCases.js';
 import { rehearseStaging } from './postgresStagingCases.js';
-import { runConcurrencyCases } from './postgresConcurrencyCases.js';
+import { runConcurrencyCases, runMfaRaces } from './postgresConcurrencyCases.js';
 import { compareHttp, withPostgresHttp } from './postgresHttpCases.js';
 import { generateAuditHash } from '../utils/crypto.js';
 import { requireAuditLog } from '../utils/auditLogger.js';
@@ -295,3 +295,5 @@ test('DB-05: isolated PostgreSQL under contention and service failures', async t
   await withPostgresHttp(root, { ...connection, database: 'zc_races' },
     context => runConcurrencyCases(t, context, digest));
 });
+
+test('AU2-02: concurrent MFA enrollment consumes one ticket once', t => runMfaRaces(t, pg, admin));

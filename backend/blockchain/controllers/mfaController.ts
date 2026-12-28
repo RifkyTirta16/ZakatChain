@@ -1,6 +1,7 @@
 import { timingSafeEqual } from 'node:crypto';
 import type { Request, Response } from 'express';
-import { runInTransaction, type Database } from '../models/db.js';
+import type { Database } from '../models/db.js';
+import { runWithSerializationRetry } from '../models/postgresAdapter.js';
 import {
   CHALLENGE_TTL, PENDING_COOKIE, SESSION_COOKIE_NAME, cookie, cookieOptions, digest, emailData, findSession,
   invalidSession, readData, requiresMfa, revokeSessions, seal, sendSession, signSession, storeSession, unseal,
@@ -101,7 +102,8 @@ export async function verifyMfa(req: Request, res: Response) {
   try {
     const ticket = cookie(req, PENDING_COOKIE);
     if (!ticket) throw invalidSession();
-    const result = await runInTransaction(req.db, () => acceptChallenge(req, ticket, parsed.data.code));
+    // Retry only the DB work. A fresh read rejects a ticket consumed by a concurrent request.
+    const result = await runWithSerializationRetry(req.db, () => acceptChallenge(req, ticket, parsed.data.code));
     if (result.kind === 'invalid') return res.status(401).json({ error: 'Kode salah atau telah digunakan. Coba kode baru.' });
     if (result.kind === 'setup') return res.status(202).json({ mfaRequired: true, setup: result.setup });
     return sendSession(res, result.user, result.sid);

@@ -291,6 +291,21 @@ Jika logout global gagal setelah sandi berubah, jangan ulangi reset otomatis. Es
 
 **Status `#26 AU2` tetap tertunda (`In Progress`):** seluruh alur teknis auth/email/MFA/`scope=global` sudah terverifikasi live pada tenant Supabase aktif (origin lokal), namun penutupan resmi masih menunggu (1) pengulangan pada origin **staging HTTPS** (bukan `http:` loopback) dan (2) persetujuan **SOP pemulihan MFA 2 petugas** + review Anggota B.
 
+#### AU2 #26 · Audit kompatibilitas Railway dan PostgreSQL lokal
+
+[TERVERIFIKASI: 6e1e2e7, Node 26.15.0, PostgreSQL 18.7] Dari backend, `tsc --noEmit` lulus, `npm test` 186/186 (7 operasi + 179 inti), `npm run test:postgres` 27/27. Subset phaseTwo, profile, supabaseAuth dan runtimeDatabase 30/30, termasuk dalam regresi. Tidak mengakses staging.
+
+- **Reset sandi terblokir pada konfigurasi hosted.** [TERVERIFIKASI: backend/blockchain/models/runtimeDatabase.ts:13–21,41–70 dan backend/blockchain/utils/supabaseAuth.ts:96–111] Mode staging mengunci origin frontend, CORS dan redirect ke loopback HTTP. Dalam proses lokal terisolasi, panggil requestPasswordRecovery dengan origin tersebut dan fetch simulasi penghitung. Hasil 503 sebelum panggilan provider (0). HTTP loopback hanya diterima pada development/test. Mengganti redirect saja ke HTTPS ditolak saat startup. Sepakati origin frontend HTTPS dengan owner, selaraskan validasi ketiga origin dan daftar redirect provider, periksa cookie Secure serta CSRF, pertahankan pembatasan proxy. Jangan melonggarkan validasi HTTP.
+- **MFA serentak.** [TERVERIFIKASI: backend/blockchain/tests/phaseTwo.test.ts:95–105, backend/blockchain/controllers/mfaController.ts:99–110, backend/blockchain/models/postgresAdapter.ts:21–36,159] Eksperimen terpisah di salinan sementara. Gunakan cluster Unix socket tanpa TCP, DB baru per kasus, peran zc_backend dan backend/blockchain/models/postgresSchema.sql sesuai harness integrasi. Ganti fixture SQLite pada salinan phaseTwo, profile dan supabaseAuth dengan PostgresDatabase. Provider disimulasikan. Dari 22 kasus, 17 lulus, 4 gagal, 1 dilewati karena trigger RAISE khusus SQLite pada backend/blockchain/tests/profile.test.ts:104. Dua verifikasi simultan dengan tiket dan kode sama menghasilkan 200/503 alih-alih 200/401 pada ADMIN dan AUDITOR lokal maupun email. PostgreSQL mencatat empat konflik serialisasi. Tidak terlihat dua respons sukses. Pernyataan uji setelah kegagalan tersebut belum dievaluasi pada empat kasus ini.
+
+#### AU2-02 · Verifikasi MFA serentak pada PostgreSQL
+
+[TERVERIFIKASI: perubahan lokal berbasis 6e1e2e7, backend/blockchain/tests/postgresConcurrencyCases.ts, runMfaRaces] Dari backend dengan biner PostgreSQL lokal, jalankan `npm run test:postgres`. Harness membuat cluster sementara tanpa TCP. Uji menahan penulisan faktor hingga dua transaksi menunggu lock setelah membaca tiket yang sama. Provider email disimulasikan.
+
+- Sebelum perbaikan, keempat kombinasi ADMIN/AUDITOR dan lokal/email memberi 200 dan 503. Setelah perbaikan semuanya memberi 200 dan 401. Respons gagal tidak menerbitkan cookie sesi, tiket yang diulang ditolak, satu sesi aktif dapat mengakses rute privat dan satu audit MFA_ENROLLED tercatat.
+- Verifikasi mengulang seluruh transaksi lokal hanya untuk SQLSTATE 40001, maksimal tiga percobaan termasuk yang pertama. Tiket dibaca ulang pada setiap percobaan. Pengiriman respons berada di luar transaksi. Tidak ada panggilan provider dalam operasi yang diulang.
+- `tsc --noEmit` lulus, `npm test` 186/186 (7 + 179), `npm run test:postgres` 32/32 termasuk satu induk dan empat subtes baru, tanpa kasus dilewati. Cakupan konkurensi baru terbatas pada pemasangan faktor. T7 HTTPS, AU2-01, SOP dua petugas dan review B masih tertunda.
+
 ### SE3 #27 · Bukti live bucket privat Supabase Storage, matriks 5 peran & fallback lokal
 
 [TERVERIFIKASI: basis 083d859, Supabase MCP execute_sql/get_advisors, T1 proofStorage+upload 17/17, dan uji live DB sementara terisolasi terhadap bucket privat `zakat-proofs-staging`, 19 Desember 2026 03:22–03:35 WIB] Seluruh kunci rahasia server Storage, URL proyek, token, dan cookie disensor; tidak ada data yang ditulis ke `backend/database.sqlite` aktif dan tidak ada objek remote yang dihapus.

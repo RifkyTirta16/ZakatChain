@@ -7,6 +7,8 @@ import { runWithSerializationRetry, type PostgresDatabase } from '../models/post
 import { recordChainChange } from '../services/chainWriteService.js';
 import { hashNewRecord } from '../utils/recordIntegrity.js';
 import { emailMapping, recoverReceipt } from './postgresRecoveryCases.js';
+import { getCookie, readSetup, setup } from './mfaFixture.js';
+import { SESSION_COOKIE_NAME } from '../utils/authSession.js';
 import { client, signIn, type HttpContext } from './postgresHttpCases.js';
 
 // Observe blocked writes on separate clients. Sleeping alone can accidentally test serial delivery.
@@ -149,4 +151,32 @@ export async function runConcurrencyCases(t: TestContext, context: HttpContext, 
     () => emailMapping(context));
   await t.test("DB-05: recover after audit failure using a visible hash without resubmission",
     async () => recoverReceipt(context, cookie, await sealedReport(pg, digest)));
+}
+
+export async function runMfaRaces(t: TestContext, pg: PostgresDatabase, owner: PostgresDatabase) {
+  for (const role of ['ADMIN', 'AUDITOR']) {
+    for (const remote of [false, true]) {
+      await t.test(role + (remote ? ' simulated Supabase' : ' local'), async sub => {
+        const { username, login, verify, access } = await setup(sub, role, remote, pg);
+        const { pending, code } = await readSetup(await login());
+        const calls: Promise<Response>[] = [];
+        // Both transactions must read the same pending ticket before either can enroll.
+        await owner.transaction(async () => {
+          await owner.exec('LOCK TABLE zakatchain.mfa_factors IN SHARE MODE');
+          calls.push(verify(pending, code), verify(pending, code));
+          await waitForLock(pg, 'INSERT INTO mfa_factors', 2);
+        });
+        const results = await Promise.all(calls);
+        assert.deepEqual(results.map(r => r.status).sort(), [200, 401]);
+        assert.ok(!getCookie(results.find(r => !r.ok)!, SESSION_COOKIE_NAME));
+        const session = getCookie(results.find(r => r.ok)!, SESSION_COOKIE_NAME);
+        assert.equal((await access(session)).status, 200);
+        assert.equal((await verify(pending, code)).status, 401);
+        assert.deepEqual(await pg.get(`SELECT
+          (SELECT count(*) FROM auth_sessions WHERE user_id=u.id AND state='active' AND expires_at>?) AS sessions,
+          (SELECT count(*) FROM audit_logs WHERE entity_id=u.id AND action='MFA_ENROLLED') AS enrollments
+          FROM users u WHERE username=?`, Date.now(), username), { sessions: 1, enrollments: 1 });
+      });
+    }
+  }
 }
